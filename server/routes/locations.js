@@ -26,10 +26,38 @@ router.post('/shelves', async (req, res) => {
 
 router.put('/shelves/:id', async (req, res) => {
   try {
-    const { location, notes } = req.body;
+    const { shelf_code, location, notes } = req.body;
+    let changes = [];
+    if (shelf_code !== undefined) {
+      const renamed = await Shelf.rename(req.params.id, shelf_code);
+      if (!renamed) return res.status(404).json({ error: 'Shelf not found' });
+      changes = renamed.changes;
+    }
     const shelf = await Shelf.update(req.params.id, { location, notes });
     if (!shelf) return res.status(404).json({ error: 'Shelf not found' });
-    res.json(shelf);
+    res.json({ ...shelf, relabeled: changes });
+  } catch (error) {
+    sendError(res, error, 400);
+  }
+});
+
+router.put('/shelves/:id/move-boxes', async (req, res) => {
+  try {
+    const { shelf_id } = req.body;
+    if (!shelf_id) return res.status(400).json({ error: 'shelf_id is required' });
+    const changes = await Shelf.moveBoxes(req.params.id, shelf_id);
+    if (!changes) return res.status(404).json({ error: 'Shelf not found' });
+    res.json({ moved: changes });
+  } catch (error) {
+    sendError(res, error, 400);
+  }
+});
+
+router.delete('/shelves/:id', async (req, res) => {
+  try {
+    const shelf = await Shelf.delete(req.params.id);
+    if (!shelf) return res.status(404).json({ error: 'Shelf not found' });
+    res.json({ message: 'Shelf deleted' });
   } catch (error) {
     sendError(res, error, 400);
   }

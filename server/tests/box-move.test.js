@@ -78,3 +78,52 @@ test('boxes report how many items they hold', async () => {
   assert.deepEqual(counts, { [full.storage_id]: 2, [empty.storage_id]: 0 });
   assert.equal(Number((await Box.getAll()).find((b) => b.id === full.id).item_count), 2);
 });
+
+test('renaming a shelf renumbers its boxes; empty shelves can be deleted', async () => {
+  const shelf = await Shelf.create('RT21', 'Garage');
+  const b1 = await Box.create(shelf.id);
+  const b2 = await Box.create(shelf.id, null, 'Custom name');
+  await Shelf.create('RS22', 'Shed');
+
+  await assert.rejects(Shelf.rename(shelf.id, 'RS22'), /already exists/);
+  await assert.rejects(Shelf.rename(shelf.id, '  '), /required/);
+  assert.equal(await Shelf.rename('missing', 'X'), null);
+
+  const { shelf: renamed, changes } = await Shelf.rename(shelf.id, 'RS21');
+  assert.equal(renamed.shelf_code, 'RS21');
+  assert.deepEqual(changes.map((c) => [c.old_storage_id, c.new_storage_id]), [['RT21-B01', 'RS21-B01'], ['RT21-B02', 'RS21-B02']]);
+  const one = await Box.getWithShelf(b1.id);
+  assert.equal(one.storage_id, 'RS21-B01');
+  assert.equal(one.box_name, 'RS21-B01');
+  assert.equal(one.shelf_code, 'RS21');
+  const two = await Box.getWithShelf(b2.id);
+  assert.equal(two.storage_id, 'RS21-B02');
+  assert.equal(two.box_name, 'Custom name');
+
+  await assert.rejects(Shelf.delete(shelf.id), /still has boxes/);
+  await Box.delete(b1.id);
+  await Box.delete(b2.id);
+  assert.deepEqual(await Shelf.delete(shelf.id), { id: shelf.id });
+  assert.equal(await Shelf.getById(shelf.id), null);
+  assert.equal(await Shelf.delete(shelf.id), null);
+});
+
+test('moving all boxes of a shelf keeps the shelf and reports old and new labels', async () => {
+  const from = await Shelf.create('AT21', 'Garage');
+  const to = await Shelf.create('AS22', 'Shed');
+  const a = await Box.create(from.id);
+  await Box.create(from.id);
+  await Box.create(to.id);
+  const item = await Item.create({ name: 'Nut', item_type: 'nut', category_id: null, box_id: a.id, quantity: 1 });
+
+  await assert.rejects(Shelf.moveBoxes(from.id, from.id), /different/);
+  await assert.rejects(Shelf.moveBoxes(from.id, 'missing'), /not found/);
+  assert.equal(await Shelf.moveBoxes('missing', to.id), null);
+
+  const changes = await Shelf.moveBoxes(from.id, to.id);
+  assert.deepEqual(changes.map((c) => [c.old_storage_id, c.new_storage_id, c.item_count]), [['AT21-B01', 'AS22-B02', 1], ['AT21-B02', 'AS22-B03', 0]]);
+  assert.equal((await Item.getById(item.id)).storage_id, 'AS22-B02');
+  assert.equal((await Box.getByShelfId(from.id)).length, 0);
+  assert.ok(await Shelf.getById(from.id));
+  assert.deepEqual(await Shelf.moveBoxes(from.id, to.id), []);
+});

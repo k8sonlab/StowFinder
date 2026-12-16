@@ -197,6 +197,69 @@ export class Shelf {
     await exec(sql, [location, notes, id]);
     return await Shelf.getById(id);
   }
+
+  // Rename a shelf (T21 -> S21). Its boxes are renumbered to match (T21-B01 -> S21-B01) and
+  // auto-generated box names follow; custom names are kept. Items reference boxes by id.
+  static async rename(id, new_code) {
+    const ph = (n) => (isPostgresDB() ? `$${n}` : '?');
+    const shelf = await Shelf.getById(id);
+    if (!shelf) return null;
+    const code = String(new_code ?? '').trim();
+    if (!code) throw new Error('Shelf code is required');
+    if (code === shelf.shelf_code) return { shelf, changes: [] };
+
+    const clash = await Shelf.getByCode(code);
+    if (clash && clash.id !== id) throw new Error(`Shelf ${code} already exists`);
+
+    const boxes = await query(`SELECT * FROM boxes WHERE shelf_id = ${ph(1)}`, [id]);
+    const renamed = boxes.map((box) => {
+      const storage_id = box.storage_id && box.storage_id.startsWith(`${shelf.shelf_code}-`)
+        ? code + box.storage_id.slice(shelf.shelf_code.length)
+        : box.storage_id;
+      const box_name = !box.box_name || box.box_name === box.storage_id ? storage_id : box.box_name;
+      return { id: box.id, storage_id, box_name };
+    });
+    for (const box of renamed) {
+      const taken = await Box.getByStorageId(box.storage_id);
+      if (taken && taken.shelf_id !== id) throw new Error(`Box ${box.storage_id} already exists`);
+    }
+
+    // Two steps in a transaction-free store: rename the boxes first, then the shelf
+    for (const box of renamed) {
+      await exec(`UPDATE boxes SET storage_id = ${ph(1)}, box_name = ${ph(2)} WHERE id = ${ph(3)}`, [box.storage_id, box.box_name, box.id]);
+    }
+    await exec(`UPDATE shelves SET shelf_code = ${ph(1)} WHERE id = ${ph(2)}`, [code, id]);
+    const changes = boxes
+      .map((box, i) => ({ old_storage_id: box.storage_id, new_storage_id: renamed[i].storage_id, box_name: renamed[i].box_name }))
+      .sort((x, y) => x.old_storage_id.localeCompare(y.old_storage_id));
+    return { shelf: await Shelf.getById(id), changes };
+  }
+
+  // Move every box of a shelf to another shelf. Each box takes the next free number on the target;
+  // the source shelf stays (empty). Returns the old -> new labels so the boxes can be relabelled.
+  static async moveBoxes(from_id, to_id) {
+    if (from_id === to_id) throw new Error('Choose a different shelf');
+    const from = await Shelf.getById(from_id);
+    if (!from) return null;
+    if (!(await Shelf.getById(to_id))) throw new Error('Target shelf not found');
+    const changes = [];
+    for (const box of await Box.getByShelfId(from_id)) {
+      const moved = await Box.move(box.id, to_id);
+      changes.push({ old_storage_id: box.storage_id, new_storage_id: moved.storage_id, box_name: moved.box_name, item_count: Number(box.item_count) || 0 });
+    }
+    return changes;
+  }
+
+  // Only empty shelves can be deleted. Returns null when the shelf does not exist.
+  static async delete(id) {
+    const ph = isPostgresDB() ? '$1' : '?';
+    const shelf = await Shelf.getById(id);
+    if (!shelf) return null;
+    const row = await queryOne(`SELECT COUNT(*) AS count FROM boxes WHERE shelf_id = ${ph}`, [id]);
+    if (Number(row?.count) > 0) throw new Error('Cannot delete a shelf that still has boxes. Delete or move its boxes first.');
+    await exec(`DELETE FROM shelves WHERE id = ${ph}`, [id]);
+    return { id };
+  }
 }
 
 // Every table that links to a box, so a box can report how many items it holds
@@ -1421,4 +1484,4 @@ export class WasherBearing {
 
     return result;
   }
-}
+}

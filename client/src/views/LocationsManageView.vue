@@ -27,6 +27,7 @@
       <h2>🏭 Shelf {{ selectedShelf.shelf_code }}</h2>
       <div class="manage-item">
         <div v-if="editing?.kind === 'shelf'" class="item-content edit-row">
+          <input v-model="editing.shelf_code" placeholder="Shelf Code" aria-label="Shelf code" />
           <input v-model="editing.location" placeholder="Location/Description" />
           <input v-model="editing.notes" placeholder="Notes" />
         </div>
@@ -35,11 +36,41 @@
           <small v-if="selectedShelf.notes">{{ selectedShelf.notes }}</small>
         </div>
         <template v-if="editing?.kind === 'shelf'">
-          <button @click="saveEdit" class="btn-icon" title="Save" :aria-label="`Save shelf ${selectedShelf.shelf_code}`"><AppIcon name="save" /></button>
+          <button @click="saveEdit" class="btn-icon" title="Save" :disabled="!editing.shelf_code.trim()" :aria-label="`Save shelf ${selectedShelf.shelf_code}`"><AppIcon name="save" /></button>
           <button @click="editing = null" class="btn-icon" title="Cancel"><AppIcon name="close" /></button>
         </template>
         <button v-else @click="startEdit('shelf', selectedShelf)" class="btn-icon" title="Edit" :aria-label="`Edit shelf ${selectedShelf.shelf_code}`"><AppIcon name="edit" /></button>
-        <button @click="deleteShelf(selectedShelf.id)" class="btn-icon" title="Delete" :aria-label="`Delete shelf ${selectedShelf.shelf_code}`"><AppIcon name="trash" /></button>
+        <button v-if="selectedBoxes.length && otherShelves.length && !movingAll" @click="startMoveAll" class="btn-icon" title="Move all boxes to another shelf" :aria-label="`Move all boxes of shelf ${selectedShelf.shelf_code}`"><AppIcon name="move" /></button>
+        <button @click="deleteShelf(selectedShelf)" class="btn-icon" title="Delete" :aria-label="`Delete shelf ${selectedShelf.shelf_code}`"><AppIcon name="trash" /></button>
+      </div>
+
+      <div v-if="movingAll" class="manage-item">
+        <div class="item-content edit-row">
+          <strong>Move all {{ selectedBoxes.length }} {{ selectedBoxes.length === 1 ? 'box' : 'boxes' }} to</strong>
+          <select v-model="movingAll.shelf_id" aria-label="Target shelf for all boxes">
+            <option value="" disabled>Choose a shelf…</option>
+            <option v-for="shelf in otherShelves" :key="shelf.id" :value="shelf.id">{{ shelf.shelf_code }}{{ shelf.location ? ' - ' + shelf.location : '' }}</option>
+          </select>
+        </div>
+        <button @click="confirmMoveAll" class="btn-icon" title="Move all" :disabled="!movingAll.shelf_id" aria-label="Confirm moving all boxes"><AppIcon name="check" /></button>
+        <button @click="movingAll = null" class="btn-icon" title="Cancel"><AppIcon name="close" /></button>
+      </div>
+
+      <div v-if="relabel" class="relabel-panel">
+        <h3>🏷️ New labels</h3>
+        <p class="hint">{{ relabel.title }}</p>
+        <table>
+          <thead><tr><th>Old label</th><th></th><th>New label</th><th>Name</th><th>Items</th></tr></thead>
+          <tbody>
+            <tr v-for="row in relabel.rows" :key="row.old_storage_id">
+              <td>{{ row.old_storage_id }}</td><td>→</td><td><strong>{{ row.new_storage_id }}</strong></td><td>{{ row.box_name }}</td><td>{{ row.item_count ?? '' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="manage-form">
+          <button @click="printRelabel" class="btn-primary">🖨️ Print</button>
+          <button @click="relabel = null" class="btn-primary btn-secondary">Dismiss</button>
+        </div>
       </div>
 
       <h3>📦 Boxes</h3>
@@ -108,6 +139,8 @@ const newShelf = ref({ shelf_code: '', location: '', notes: '' });
 const newBoxName = ref('');
 const editing = ref(null);
 const moving = ref(null);
+const movingAll = ref(null);
+const relabel = ref(null);
 
 const selectedShelf = computed(() => shelves.value.find((shelf) => shelf.id === selected.value));
 const selectedBoxes = computed(() => boxes.value.filter((box) => box.shelf_id === selected.value));
@@ -117,6 +150,8 @@ const otherShelves = computed(() => shelves.value.filter((shelf) => shelf.id !==
 const select = (value) => {
   selected.value = value;
   moving.value = null;
+  movingAll.value = null;
+  relabel.value = null;
   editing.value = null;
   newBoxName.value = '';
 };
@@ -124,7 +159,7 @@ const select = (value) => {
 const startEdit = (kind, row) => {
   moving.value = null;
   editing.value = kind === 'shelf'
-    ? { kind, id: row.id, location: row.location || '', notes: row.notes || '' }
+    ? { kind, id: row.id, shelf_code: row.shelf_code, location: row.location || '', notes: row.notes || '' }
     : { kind, id: row.id, box_name: row.box_name || '', box_type: row.box_type || '' };
 };
 
@@ -145,7 +180,9 @@ const confirmMove = async (box) => {
   if (!target) return;
   const confirmed = await confirmAction({
     title: `Move box "${box.storage_id}" to shelf ${target.shelf_code}?`,
-    message: 'The box gets a new number on the new shelf. All its items move with it.'
+    message: 'The box gets a new number on the new shelf. All its items move with it.',
+    confirmLabel: 'Move',
+    danger: false
   });
   if (!confirmed) return;
   try {
@@ -159,12 +196,67 @@ const confirmMove = async (box) => {
   }
 };
 
+const startMoveAll = () => {
+  editing.value = null;
+  moving.value = null;
+  movingAll.value = { shelf_id: '' };
+};
+
+const confirmMoveAll = async () => {
+  const source = selectedShelf.value;
+  const target = shelves.value.find((shelf) => shelf.id === movingAll.value?.shelf_id);
+  if (!source || !target) return;
+  const count = selectedBoxes.value.length;
+  const confirmed = await confirmAction({
+    title: `Move all ${count} ${count === 1 ? 'box' : 'boxes'} from ${source.shelf_code} to ${target.shelf_code}?`,
+    message: `Each box gets the next free number on ${target.shelf_code}. Shelf ${source.shelf_code} stays, empty. All items move with their boxes.`,
+    confirmLabel: 'Move all',
+    danger: false
+  });
+  if (!confirmed) return;
+  try {
+    const response = await locationsService.moveShelfBoxes(source.id, target.id);
+    movingAll.value = null;
+    await loadBoxes();
+    relabel.value = { title: `Boxes moved from ${source.shelf_code} to ${target.shelf_code}. Relabel them:`, rows: response?.data?.moved || [] };
+  } catch (error) {
+    console.error('Error moving boxes:', error);
+    notifyError(errorMessage(error, 'Could not move the boxes.'));
+  }
+};
+
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Prints in a separate window so only the list ends up on paper
+const printRelabel = () => {
+  if (!relabel.value) return;
+  const rows = relabel.value.rows.map((row) => `<tr><td>${escapeHtml(row.old_storage_id)}</td><td>→</td><td><strong>${escapeHtml(row.new_storage_id)}</strong></td><td>${escapeHtml(row.box_name)}</td><td>${escapeHtml(row.item_count)}</td></tr>`).join('');
+  const win = window.open('', '_blank');
+  if (!win) {
+    notifyError('The print window was blocked. Allow pop-ups for this site and try again.');
+    return;
+  }
+  win.document.write(`<!DOCTYPE html><html><head><title>Box relabel list</title><style>
+    body{font-family:sans-serif;margin:24px}table{border-collapse:collapse;width:100%}
+    th,td{border:1px solid #888;padding:8px 12px;text-align:left;font-size:18px}th{background:#eee}</style></head>
+    <body><h2>${escapeHtml(relabel.value.title)}</h2>
+    <table><thead><tr><th>Old label</th><th></th><th>New label</th><th>Name</th><th>Items</th></tr></thead><tbody>${rows}</tbody></table></body></html>`);
+  win.document.close();
+  win.focus();
+  win.print();
+};
+
 const saveEdit = async () => {
   const { kind, id, ...fields } = editing.value;
   try {
     if (kind === 'shelf') {
-      await locationsService.updateShelf(id, fields);
+      const oldCode = selectedShelf.value?.shelf_code;
+      const response = await locationsService.updateShelf(id, { ...fields, shelf_code: fields.shelf_code.trim() });
       await loadShelves();
+      const changes = response?.data?.relabeled || [];
+      if (changes.length) {
+        relabel.value = { title: `Shelf ${oldCode} renamed to ${response.data.shelf_code}. Relabel these boxes:`, rows: changes };
+      }
     } else {
       await locationsService.updateBox(id, fields);
     }
@@ -213,12 +305,21 @@ const addShelf = async () => {
   }
 };
 
-// The API has no shelf deletion yet, so explain that up front instead of asking for a confirmation first
-const deleteShelf = (id) => {
-  const hasBoxes = boxes.value.some(box => box.shelf_id === id);
-  notifyInfo(hasBoxes
-    ? 'Cannot delete a shelf that still has boxes. Delete its boxes first.'
-    : 'Shelf deletion is not available yet.');
+const deleteShelf = async (shelf) => {
+  if (boxes.value.some((box) => box.shelf_id === shelf.id)) {
+    notifyInfo('Cannot delete a shelf that still has boxes. Delete or move its boxes first.');
+    return;
+  }
+  const confirmed = await confirmAction({ title: `Delete shelf "${shelf.shelf_code}"?`, message: 'This cannot be undone.' });
+  if (!confirmed) return;
+  try {
+    await locationsService.deleteShelf(shelf.id);
+    select('');
+    await loadShelves();
+  } catch (error) {
+    console.error('Error deleting shelf:', error);
+    notifyError(errorMessage(error, 'Could not delete the shelf.'));
+  }
 };
 
 const nextBoxName = computed(() => {
@@ -461,6 +562,32 @@ onMounted(async () => {
   padding: 6px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
+}
+
+.relabel-panel {
+  margin: 15px 0;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  overflow-x: auto;
+}
+
+.relabel-panel table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.relabel-panel th,
+.relabel-panel td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+
+.btn-secondary {
+  background: var(--text-muted);
 }
 
 .btn-danger {
