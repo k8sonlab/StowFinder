@@ -223,6 +223,33 @@ async function runMigrations() {
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )`,
         
+        `CREATE TABLE IF NOT EXISTS photos (
+          id UUID PRIMARY KEY,
+          caption VARCHAR(255) NOT NULL DEFAULT '',
+          mime_type VARCHAR(50) NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          data BYTEA NOT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )`,
+
+        `CREATE TABLE IF NOT EXISTS photo_hotspots (
+          id UUID PRIMARY KEY,
+          photo_id UUID NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+          x DOUBLE PRECISION NOT NULL,
+          y DOUBLE PRECISION NOT NULL,
+          w DOUBLE PRECISION NOT NULL,
+          h DOUBLE PRECISION NOT NULL,
+          target_type VARCHAR(20) NOT NULL,
+          target_id UUID,
+          label VARCHAR(100) NOT NULL DEFAULT '',
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )`,
+
+        `CREATE INDEX IF NOT EXISTS idx_photo_hotspots_photo ON photo_hotspots(photo_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_photo_hotspots_target ON photo_hotspots(target_type, target_id)`,
         `CREATE INDEX IF NOT EXISTS idx_items_category ON items(category_id)`,
         `CREATE INDEX IF NOT EXISTS idx_items_box ON items(box_id)`,
         `CREATE INDEX IF NOT EXISTS idx_items_name ON items(name)`,
@@ -475,6 +502,33 @@ async function runMigrations() {
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )`,
 
+        `CREATE TABLE IF NOT EXISTS photos (
+          id TEXT PRIMARY KEY,
+          caption TEXT NOT NULL DEFAULT '',
+          mime_type TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          data BLOB NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_DATETIME,
+          updated_at DATETIME DEFAULT CURRENT_DATETIME
+        )`,
+
+        `CREATE TABLE IF NOT EXISTS photo_hotspots (
+          id TEXT PRIMARY KEY,
+          photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+          x REAL NOT NULL,
+          y REAL NOT NULL,
+          w REAL NOT NULL,
+          h REAL NOT NULL,
+          target_type TEXT NOT NULL,
+          target_id TEXT,
+          label TEXT NOT NULL DEFAULT '',
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_DATETIME
+        )`,
+
+        `CREATE INDEX IF NOT EXISTS idx_photo_hotspots_photo ON photo_hotspots(photo_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_photo_hotspots_target ON photo_hotspots(target_type, target_id)`,
         `CREATE INDEX IF NOT EXISTS idx_items_category ON items(category_id)`,
         `CREATE INDEX IF NOT EXISTS idx_items_box ON items(box_id)`,
         `CREATE INDEX IF NOT EXISTS idx_items_name ON items(name)`,

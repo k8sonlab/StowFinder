@@ -184,6 +184,44 @@ export async function execMultiple(statements) {
 }
 
 /**
+ * Run several statements ({ sql, params }) as one transaction: all of them apply or none do.
+ */
+export async function execTransaction(statements) {
+  if (isPostgres) {
+    const client = await getDatabase().connect();
+    try {
+      await client.query('BEGIN');
+      for (const { sql, params = [] } of statements) await client.query(sql, params);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+    return;
+  }
+  const database = getDatabase();
+  database.exec('BEGIN');
+  try {
+    for (const { sql, params = [] } of statements) {
+      const statement = database.prepare(sql);
+      try {
+        statement.bind(params.map((value) => (value === undefined ? null : value)));
+        statement.step();
+      } finally {
+        statement.free();
+      }
+    }
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+  saveSQLiteDatabase();
+}
+
+/**
  * Clear application data without dropping the schema.
  */
 export async function clearApplicationData({ preserveLocations = false } = {}) {
@@ -220,7 +258,7 @@ export async function dumpTables(tables) {
     const rows = await query(`SELECT * FROM ${table}`);
     // PostgreSQL parses TIMESTAMP columns as local time; writing them back the same way keeps the stored value unchanged
     data[table] = rows.map(row => Object.fromEntries(
-      Object.entries(row).map(([column, value]) => [column, value instanceof Date ? localTimestamp(value) : value])
+      Object.entries(row).map(([column, value]) => [column, value instanceof Date ? localTimestamp(value) : (Buffer.isBuffer(value) || value instanceof Uint8Array) ? encodeBinary(value) : value])
     ));
   }
   return data;
@@ -232,8 +270,20 @@ function localTimestamp(date) {
     `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 }
 
+// Binary columns (photos) travel through the JSON backup as { "$base64": "..." }
+function encodeBinary(value) {
+  return { $base64: Buffer.from(value).toString('base64') };
+}
+
+function isEncodedBinary(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) &&
+    Object.keys(value).length === 1 && typeof value.$base64 === 'string';
+}
+
 function toParameter(value) {
   if (value === undefined || value === null) return null;
+  if (isEncodedBinary(value)) return Buffer.from(value.$base64, 'base64');
+  if (Buffer.isBuffer(value) || value instanceof Uint8Array) return value;
   if (typeof value === 'object') return JSON.stringify(value);
   if (typeof value === 'boolean' && !isPostgres) return value ? 1 : 0;
   return value;

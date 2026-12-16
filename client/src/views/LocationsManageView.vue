@@ -73,6 +73,9 @@
             <button @click="moving = null" class="btn-icon" title="Cancel move"><AppIcon name="close" /></button>
           </template>
           <button v-else-if="otherShelves.length" @click="startMove(box)" class="btn-icon" title="Move to another shelf" :aria-label="`Move box ${box.storage_id}`"><AppIcon name="move" /></button>
+          <router-link v-if="moving?.id !== box.id && photoLinkFor(box.storage_id)" :to="photoLinkFor(box.storage_id)" class="photo-btn" :aria-label="`Show box ${box.storage_id} on photo`">
+            <AppIcon name="image" /> Show on photo
+          </router-link>
           <template v-if="editing?.kind === 'box' && editing.id === box.id">
             <button @click="saveEdit" class="btn-icon" title="Save" :aria-label="`Save box ${box.storage_id}`"><AppIcon name="save" /></button>
             <button @click="editing = null" class="btn-icon" title="Cancel"><AppIcon name="close" /></button>
@@ -87,11 +90,15 @@
 
 <script setup>
 import AppIcon from '../components/AppIcon.vue';
-import { computed, ref, onMounted } from 'vue';
+import { computed, inject, ref, onMounted } from 'vue';
+import { routeLocationKey } from 'vue-router';
 import { locationsService } from '../services/api.js';
+import { loadLocationPhotos, photoLinkFor } from '../composables/useLocationPhotos.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
 
 const NEW_SHELF = 'new';
+loadLocationPhotos();
+const route = inject(routeLocationKey, null);
 
 // A shelf id, NEW_SHELF, or '' while nothing is open
 const selected = ref('');
@@ -249,13 +256,34 @@ const deleteBox = async (box) => {
   }
 };
 
-onMounted(() => {
-  loadShelves();
+onMounted(async () => {
+  await loadShelves();
   loadBoxes();
+  // Opened from a location photo: #/locations?shelf=<id>
+  const wanted = route?.query?.shelf;
+  if (wanted && shelves.value.some((shelf) => shelf.id === wanted)) select(wanted);
 });
 </script>
 
 <style scoped>
+.photo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0.25rem 0.7rem;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.photo-btn:hover {
+  background: var(--accent-soft);
+}
+
 .locations-manage-view {
   padding: 20px;
   max-width: 1200px;

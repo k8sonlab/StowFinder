@@ -56,6 +56,7 @@ defineProps({
 
 const LINKS = [
   { label: 'Manage Locations', icon: 'pin', to: { name: 'locations' } },
+  { label: 'Location photos', icon: 'image', to: { name: 'photos' } },
   { label: 'Categories', icon: 'list', to: { name: 'manage', params: { section: 'categories' } } },
   { label: 'Field options', icon: 'sliders', to: { name: 'manage' } },
   { label: 'Backup & restore', icon: 'download', to: { name: 'manage', params: { section: 'backup' } } }

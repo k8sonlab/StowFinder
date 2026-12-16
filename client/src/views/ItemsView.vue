@@ -94,7 +94,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
+import { routeLocationKey } from 'vue-router';
 import ItemsTable from '../components/ItemsTable.vue';
 import ItemFormModal from '../components/ItemFormModal.vue';
 import BulkItemFormModal from '../components/BulkItemFormModal.vue';
@@ -124,8 +125,15 @@ const { items, loading, error, query, load, searchNow } = useItemsSearch(filterC
 const currentCategory = computed(() => categories.value.find((cat) => cat.id === filterCategory.value));
 
 // Storage IDs look like "S01-B03": the shelf is the part before the dash, the box the part after it
+const route = inject(routeLocationKey, null);
 const shelfFilter = ref('');
 const boxFilter = ref('');
+// Links from the location photos open the list already narrowed to a shelf or box: #/items?shelf=S01&box=B03
+const applyLocationQuery = () => {
+  if (route?.query?.shelf !== undefined) shelfFilter.value = String(route.query.shelf);
+  if (route?.query?.box !== undefined) boxFilter.value = String(route.query.box);
+};
+applyLocationQuery();
 
 const normalizeLocationFilter = (value) => value.trim().replace(/-+$/, '').replace(/^-+/, '').toLowerCase();
 
@@ -244,6 +252,8 @@ watch(() => props.selectedCategory, (newValue) => {
   page.value = 1;
   load();
 });
+
+watch(() => [route?.query?.shelf, route?.query?.box], applyLocationQuery);
 
 watch([filterCategory, shelfFilter, boxFilter], () => {
   page.value = 1;

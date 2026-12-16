@@ -18,7 +18,7 @@
 
     <div v-else-if="selected === 'backup'" class="manage-section">
       <h2>💾 Backup &amp; Restore</h2>
-      <p class="backup-help">Download all inventory data (items, categories, shelves, boxes and field options) as one file.</p>
+      <p class="backup-help">Download all inventory data (items, categories, shelves, boxes, field options and location photos) as one file.</p>
       <div class="manage-form">
         <button type="button" class="btn-primary" :disabled="backupBusy" @click="downloadBackup">Download backup</button>
       </div>

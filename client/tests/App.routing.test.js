@@ -62,6 +62,7 @@ describe('settings menu', () => {
     expect(toggle(wrapper).attributes('aria-expanded')).toBe('true');
     expect(panelLinks(wrapper)).toEqual([
       ['Manage Locations', '/locations'],
+      ['Location photos', '/photos'],
       ['Categories', '/manage/categories'],
       ['Field options', '/manage'],
       ['Backup & restore', '/manage/backup']

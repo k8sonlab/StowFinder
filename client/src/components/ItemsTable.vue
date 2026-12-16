@@ -36,7 +36,12 @@
           <td v-for="column in columns" :key="column.key" :data-label="column.label" :class="[column.cellClass, column.statusClass?.(item), { empty: isBlank(column.value(item)) }]">
             {{ column.value(item) }}
           </td>
-          <td class="storage" data-label="Storage">{{ STORAGE_COLUMN.value(item) }}</td>
+          <td class="storage" data-label="Storage">
+            <router-link v-if="photoLink(item)" :to="photoLink(item)" class="photo-link" :title="`Show ${item.storage_id} on the location photo`">
+              <AppIcon name="image" />{{ STORAGE_COLUMN.value(item) }}
+            </router-link>
+            <template v-else>{{ STORAGE_COLUMN.value(item) }}</template>
+          </td>
           <td class="quantity" data-label="Qty">
             <QuantityEditor :key="`${item.source_type}:${item.id}`" :item="item" @updated="emit('quantity-updated', item, $event)" />
           </td>
@@ -81,9 +86,14 @@
 import AppIcon from './AppIcon.vue';
 import { computed, ref, watch } from 'vue';
 import QuantityEditor from './QuantityEditor.vue';
+import { loadLocationPhotos, photoLinkFor } from '../composables/useLocationPhotos.js';
 import { STORAGE_COLUMN, defaultSortKey, resolveTableKind, sortItems } from '../config/tableColumns.js';
 
 const PAGE_SIZE = 20;
+
+// The storage number links to the location photo when its box (or shelf) has a square on one
+loadLocationPhotos();
+const photoLink = (item) => photoLinkFor(item.storage_id);
 const ROW_CLASSES = {
   rc_part: 'rc-part', screw: 'screw', nut: 'nut', bearing: 'bearing', oil_paste: 'oil-paste', battery: 'battery'
 };
@@ -284,6 +294,15 @@ const itemName = (item) => item.display_name || item.name || item.item_code || i
 .company, .model, .code {
   color: var(--accent);
   font-weight: 500;
+}
+
+.photo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
 }
 
 .storage {
