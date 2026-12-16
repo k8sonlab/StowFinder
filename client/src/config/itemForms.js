@@ -1,6 +1,8 @@
 // Everything the add/edit dialog needs to know about each kind of item, in one place:
 // which fields to show, their defaults, how to read an existing item and how to build what the API expects.
 
+import { toDateInputValue } from '../utils/dates.js';
+
 const select = (key, label, enumType) => ({ kind: 'select', key, label, enumType });
 const text = (key, label, placeholder, extra = {}) => ({ kind: 'text', key, label, placeholder, ...extra });
 const number = (key, label, placeholder, extra = {}) => ({ kind: 'number', key, label, placeholder, ...extra });
@@ -116,7 +118,8 @@ export const FORM_TYPES = [
     ],
     blank: () => ({ size: '', company: '', model: '', type: '', expiration_date: '', mah: null, rechargeable: false }),
     fromItem: (item) => ({
-      ...orEmpty(item, 'size', 'company', 'model', 'type', 'expiration_date'),
+      ...orEmpty(item, 'size', 'company', 'model', 'type'),
+      expiration_date: toDateInputValue(item.expiration_date),
       mah: item.mah || null,
       rechargeable: item.rechargeable ? true : false
     }),
