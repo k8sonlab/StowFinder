@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { excelDateToJSDate, formatExpirationDate, getExpirationStatusClass } from '../src/utils/dates.js';
+import { excelDateToJSDate, formatExpirationDate, getExpirationStatusClass, toDateInputValue } from '../src/utils/dates.js';
 
 describe('Excel dates', () => {
   it('converts serial numbers (days since 1900) to dates', () => {
@@ -53,5 +53,27 @@ describe('getExpirationStatusClass', () => {
   it('understands Excel serial numbers too', () => {
     expect(getExpirationStatusClass(40000)).toBe('expired');
     expect(getExpirationStatusClass(60000)).toBe('');
+  });
+});
+
+describe('toDateInputValue', () => {
+  it('keeps plain dates as they are', () => {
+    expect(toDateInputValue('2027-05-01')).toBe('2027-05-01');
+  });
+
+  it('reduces timestamps to the date part', () => {
+    expect(toDateInputValue('2027-05-01T12:00:00')).toBe('2027-05-01');
+    expect(toDateInputValue(new Date(2027, 4, 1))).toBe('2027-05-01');
+  });
+
+  it('converts Excel serial numbers', () => {
+    expect(toDateInputValue(46143)).toBe('2026-05-01');
+    expect(toDateInputValue('46143')).toBe('2026-05-01');
+  });
+
+  it('gives an empty value for nothing or rubbish', () => {
+    expect(toDateInputValue(null)).toBe('');
+    expect(toDateInputValue('')).toBe('');
+    expect(toDateInputValue('nonsense')).toBe('');
   });
 });

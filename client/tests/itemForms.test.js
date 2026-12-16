@@ -174,6 +174,10 @@ describe('reading an existing item', () => {
     expect(type('Nuts').fromItem({ has_washer: 1 })).toMatchObject({ has_washer: 1 });
     expect(type('Batteries').fromItem({ rechargeable: 1, mah: 2000 })).toMatchObject({ rechargeable: true, mah: 2000 });
     expect(type('Batteries').fromItem({ rechargeable: 0 })).toMatchObject({ rechargeable: false, mah: null });
+    // The date input only understands YYYY-MM-DD, whatever shape the stored date has
+    expect(type('Batteries').fromItem({ expiration_date: '2027-05-01T00:00:00.000Z'.slice(0, 10) + 'T12:00:00' }).expiration_date).toBe('2027-05-01');
+    expect(type('Batteries').fromItem({ expiration_date: '2027-05-01' }).expiration_date).toBe('2027-05-01');
+    expect(type('Batteries').fromItem({ expiration_date: null }).expiration_date).toBe('');
   });
 
   it('uses the display fields for RC parts', () => {
