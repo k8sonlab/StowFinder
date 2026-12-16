@@ -59,8 +59,14 @@ export const locationsService = {
   createBox(shelf_id, storage_id = null, box_name = '', box_type = '') {
     return api.post('/locations/boxes', { shelf_id, storage_id, box_name, box_type });
   },
-  updateShelf(id, { location, notes }) {
-    return api.put(`/locations/shelves/${id}`, { location, notes });
+  updateShelf(id, { shelf_code, location, notes }) {
+    return api.put(`/locations/shelves/${id}`, { shelf_code, location, notes });
+  },
+  moveShelfBoxes(id, shelf_id) {
+    return api.put(`/locations/shelves/${id}/move-boxes`, { shelf_id });
+  },
+  deleteShelf(id) {
+    return api.delete(`/locations/shelves/${id}`);
   },
   updateBox(id, { box_name, box_type }) {
     return api.put(`/locations/boxes/${id}`, { box_name, box_type });

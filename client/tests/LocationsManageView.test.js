@@ -7,7 +7,7 @@ import { cancelButton, confirmButton, confirmDialog, mountWithHost, toastTexts }
 
 vi.mock('../src/services/api.js', () => ({
   locationsService: {
-    getShelves: vi.fn(), getBoxes: vi.fn(), createShelf: vi.fn(), createBox: vi.fn(), deleteBox: vi.fn(), moveBox: vi.fn()
+    getShelves: vi.fn(), getBoxes: vi.fn(), createShelf: vi.fn(), createBox: vi.fn(), deleteBox: vi.fn(), moveBox: vi.fn(), updateShelf: vi.fn(), deleteShelf: vi.fn(), moveShelfBoxes: vi.fn()
   }
 }));
 
@@ -43,6 +43,9 @@ beforeEach(() => {
   locationsService.createShelf.mockResolvedValue({ data: {} });
   locationsService.createBox.mockResolvedValue({ data: {} });
   locationsService.deleteBox.mockResolvedValue({ data: {} });
+  locationsService.updateShelf.mockResolvedValue({ data: { relabeled: [] } });
+  locationsService.deleteShelf.mockResolvedValue({ data: {} });
+  locationsService.moveShelfBoxes.mockResolvedValue({ data: { moved: [] } });
 });
 
 describe('opening a shelf', () => {
@@ -138,15 +141,52 @@ describe('deleting a shelf', () => {
     const wrapper = await mountView('S01');
     await wrapper.get('button[aria-label="Delete shelf S01"]').trigger('click');
     expect(confirmDialog(wrapper).exists()).toBe(false);
-    expect(toastTexts(wrapper)).toEqual(['Cannot delete a shelf that still has boxes. Delete its boxes first.']);
+    expect(toastTexts(wrapper)).toEqual(['Cannot delete a shelf that still has boxes. Delete or move its boxes first.']);
+    expect(locationsService.deleteShelf).not.toHaveBeenCalled();
   });
 
-  it('says plainly that shelf deletion is not available for an empty shelf', async () => {
+  it('deletes an empty shelf after confirmation', async () => {
     const wrapper = await mountView('S02');
     await wrapper.get('button[aria-label="Delete shelf S02"]').trigger('click');
-    expect(confirmDialog(wrapper).exists()).toBe(false);
-    expect(toastTexts(wrapper)).toEqual(['Shelf deletion is not available yet.']);
-    expect(wrapper.get('.toast').attributes('role')).toBe('status');
+    await confirmButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(locationsService.deleteShelf).toHaveBeenCalledWith('s2');
+  });
+
+  it('keeps the shelf when the confirmation is cancelled', async () => {
+    const wrapper = await mountView('S02');
+    await wrapper.get('button[aria-label="Delete shelf S02"]').trigger('click');
+    await cancelButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(locationsService.deleteShelf).not.toHaveBeenCalled();
+  });
+});
+
+describe('renaming a shelf', () => {
+  it('sends the new code and lists the boxes to relabel', async () => {
+    locationsService.updateShelf.mockResolvedValue({ data: { shelf_code: 'S09', relabeled: [{ old_storage_id: 'S01-B01', new_storage_id: 'S09-B01', box_name: 'Big Box' }] } });
+    const wrapper = await mountView('S01');
+    await wrapper.get('button[aria-label="Edit shelf S01"]').trigger('click');
+    await wrapper.get('input[aria-label="Shelf code"]').setValue('S09');
+    await wrapper.get('button[aria-label="Save shelf S01"]').trigger('click');
+    await flushPromises();
+    expect(locationsService.updateShelf).toHaveBeenCalledWith('s1', expect.objectContaining({ shelf_code: 'S09' }));
+    expect(wrapper.get('.relabel-panel').text()).toContain('S01-B01');
+    expect(wrapper.get('.relabel-panel').text()).toContain('S09-B01');
+  });
+});
+
+describe('moving all boxes of a shelf', () => {
+  it('moves them to the chosen shelf and shows the old and new labels', async () => {
+    locationsService.moveShelfBoxes.mockResolvedValue({ data: { moved: [{ old_storage_id: 'S01-B01', new_storage_id: 'S02-B01', box_name: 'Big Box', item_count: 2 }] } });
+    const wrapper = await mountView('S01');
+    await wrapper.get('button[aria-label="Move all boxes of shelf S01"]').trigger('click');
+    await wrapper.get('select[aria-label="Target shelf for all boxes"]').setValue('s2');
+    await wrapper.get('button[aria-label="Confirm moving all boxes"]').trigger('click');
+    await confirmButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(locationsService.moveShelfBoxes).toHaveBeenCalledWith('s1', 's2');
+    expect(wrapper.get('.relabel-panel').text()).toContain('S02-B01');
   });
 });
 
