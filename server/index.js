@@ -1,48 +1,12 @@
-import express from 'express';
-import cors from 'cors';
-import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
 import { initializeDatabase, closeDatabase } from './db.js';
 import { runMigrations } from './migrations/run.js';
-import { accessLog } from './utils/logging.js';
-import { errorHandler } from './utils/httpErrors.js';
-
-// Import routes
-import itemRoutes from './routes/items.js';
-import categoryRoutes from './routes/categories.js';
-import storageRoutes from './routes/locations.js';
-import enumRoutes from './routes/enums.js';
-import healthRoutes from './routes/health.js';
-import backupRoutes from './routes/backup.js';
-import photoRoutes from './routes/photos.js';
+import { createApp } from './app.js';
 
 dotenv.config();
 
-const app = express();
+const app = createApp();
 const port = process.env.PORT || 3000;
-
-// Middleware
-app.use(accessLog);
-app.use(cors());
-app.use(bodyParser.json());
-app.use(bodyParser.urlencoded({ extended: true }));
-
-// Health check
-app.use('/healthz', healthRoutes);
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'OK', message: 'Inventory API is running' });
-});
-
-// Routes
-app.use('/api/items', itemRoutes);
-app.use('/api/categories', categoryRoutes);
-app.use('/api/locations', storageRoutes);
-app.use('/api/enums', enumRoutes);
-app.use('/api/backup', backupRoutes);
-app.use('/api/photos', photoRoutes);
-
-// Error handling middleware
-app.use(errorHandler);
 
 let server;
 let shuttingDown = false;

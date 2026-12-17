@@ -1,6 +1,7 @@
 import express from 'express';
 import { BackupError, createBackup, parseBackup, restoreBackup } from '../utils/backup.js';
 import { sendError } from '../utils/httpErrors.js';
+import { BINARY_TYPES, requireContentType } from '../utils/requireContentType.js';
 
 const router = express.Router();
 
@@ -20,7 +21,7 @@ router.get('/', async (req, res) => {
 
 // Replace all inventory data with the contents of an uploaded backup.
 // The file is sent as raw bytes so the global JSON parser's small size limit does not apply.
-router.post('/restore', express.raw({ type: () => true, limit: '200mb' }), async (req, res) => {
+router.post('/restore', requireContentType(BINARY_TYPES), express.raw({ type: () => true, limit: '200mb' }), async (req, res) => {
   try {
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
       return res.status(400).json({ error: 'No backup file was uploaded.' });

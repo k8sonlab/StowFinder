@@ -1,0 +1,50 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import bodyParser from 'body-parser';
+import { accessLog } from './utils/logging.js';
+import { errorHandler } from './utils/httpErrors.js';
+
+import itemRoutes from './routes/items.js';
+import categoryRoutes from './routes/categories.js';
+import storageRoutes from './routes/locations.js';
+import enumRoutes from './routes/enums.js';
+import healthRoutes from './routes/health.js';
+import backupRoutes from './routes/backup.js';
+import photoRoutes from './routes/photos.js';
+
+// Origins (comma separated) that other websites may call this API from. Empty by default:
+// the web app is served from the same origin as the API, so no cross-origin access is needed.
+export function corsOriginsFromEnv(value = process.env.CORS_ORIGINS) {
+  return String(value || '').split(',').map((origin) => origin.trim()).filter(Boolean);
+}
+
+export function createApp() {
+  const app = express();
+
+  // Middleware
+  app.use(accessLog);
+  app.use(helmet());
+  const origins = corsOriginsFromEnv();
+  if (origins.length) app.use(cors({ origin: origins }));
+  app.use(bodyParser.json());
+  app.use(bodyParser.urlencoded({ extended: true }));
+
+  // Health check
+  app.use('/healthz', healthRoutes);
+  app.get('/api/health', (req, res) => {
+    res.json({ status: 'OK', message: 'Inventory API is running' });
+  });
+
+  // Routes
+  app.use('/api/items', itemRoutes);
+  app.use('/api/categories', categoryRoutes);
+  app.use('/api/locations', storageRoutes);
+  app.use('/api/enums', enumRoutes);
+  app.use('/api/backup', backupRoutes);
+  app.use('/api/photos', photoRoutes);
+
+  // Error handling middleware
+  app.use(errorHandler);
+  return app;
+}

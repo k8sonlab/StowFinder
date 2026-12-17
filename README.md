@@ -258,7 +258,15 @@ DB_PORT=5432
 # Server settings
 PORT=3000
 NODE_ENV=development
+
+# Other websites that may call the API from a browser (comma separated). Leave empty (the default)
+# when the web app and the API share one address, which is how the provided nginx and Helm setups work.
+CORS_ORIGINS=
 ```
+
+The server sends security headers (via `helmet`), and only accepts backup and photo uploads sent as
+`application/octet-stream`, `application/json` or an image type, so another website cannot upload to it
+with a plain form. There is **no login**: put the app behind an authenticating gateway or VPN, and use a strong `DB_PASSWORD`.
 
 ### Switching Databases
 

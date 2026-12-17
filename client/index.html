@@ -21,13 +21,7 @@
   </style>
 </head>
 <body>
-  <script>
-    // Apply the saved theme before the first paint so a dark choice does not flash white
-    try {
-      var t = localStorage.getItem('inventory-theme');
-      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-    } catch (e) {}
-  </script>
+  <script src="/theme-init.js"></script>
   <div id="app"></div>
   <script type="module" src="/src/main.js"></script>
 </body>
