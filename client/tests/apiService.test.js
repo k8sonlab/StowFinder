@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { api, backupService, categoriesService, enumsService, itemsService, locationsService, photosService } from '../src/services/api.js';
+
+let calls;
+beforeEach(() => {
+  calls = [];
+  // Every request is answered locally, so the tests see exactly what the app would send
+  api.defaults.adapter = async (config) => {
+    calls.push(config);
+    return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
+  };
+});
+
+const last = () => calls.at(-1);
+const body = (config) => (typeof config.data === 'string' ? JSON.parse(config.data) : config.data);
+
+describe('API service', () => {
+  it('items', async () => {
+    await itemsService.getAll({ search: 'x' });
+    expect(last()).toMatchObject({ method: 'get', url: '/items', params: { search: 'x' } });
+    await itemsService.getById('1');
+    expect(last().url).toBe('/items/1');
+    await itemsService.create({ name: 'a' });
+    expect(last()).toMatchObject({ method: 'post', url: '/items' });
+    await itemsService.update('1', { name: 'b' });
+    expect(last()).toMatchObject({ method: 'put', url: '/items/1' });
+    await itemsService.updateQuantity('1', 'screw', 5, 4);
+    expect(last()).toMatchObject({ method: 'patch', url: '/items/1/quantity' });
+    expect(body(last())).toEqual({ source_type: 'screw', quantity: 5, expected_quantity: 4 });
+    await itemsService.delete('1', 'nut');
+    expect(last()).toMatchObject({ method: 'delete', url: '/items/1', params: { source_type: 'nut' } });
+  });
+
+  it('categories and field options', async () => {
+    await categoriesService.getAll();
+    expect(last().url).toBe('/categories');
+    await categoriesService.create('Cables');
+    expect(body(last())).toEqual({ name: 'Cables' });
+    await categoriesService.delete('c1');
+    expect(last()).toMatchObject({ method: 'delete', url: '/categories/c1' });
+    await enumsService.getTypes();
+    expect(last().url).toBe('/enums/types');
+    await enumsService.getValues('screw_material');
+    expect(last().url).toBe('/enums/type/screw_material');
+    await enumsService.createValue('screw_material', 'Brass');
+    expect(last()).toMatchObject({ method: 'post', url: '/enums/type/screw_material/value' });
+    await enumsService.deleteValue('screw_material', 'Brass');
+    expect(last()).toMatchObject({ method: 'delete', url: '/enums/type/screw_material/value/Brass' });
+  });
+
+  it('locations', async () => {
+    await locationsService.getShelves();
+    expect(last().url).toBe('/locations/shelves');
+    await locationsService.createShelf('S01', 'Garage');
+    expect(body(last())).toEqual({ shelf_code: 'S01', location: 'Garage', notes: '' });
+    await locationsService.getBoxes();
+    expect(last().url).toBe('/locations/boxes');
+    await locationsService.getBoxesByShelf('s1');
+    expect(last().url).toBe('/locations/boxes/shelf/s1');
+    await locationsService.createBox('s1');
+    expect(body(last())).toEqual({ shelf_id: 's1', storage_id: null, box_name: '', box_type: '' });
+    await locationsService.updateBox('b1', { box_name: 'n', box_type: 't' });
+    expect(last()).toMatchObject({ method: 'put', url: '/locations/boxes/b1' });
+    await locationsService.moveBox('b1', 's2');
+    expect(last().url).toBe('/locations/boxes/b1/move');
+    await locationsService.deleteBox('b1');
+    expect(last()).toMatchObject({ method: 'delete', url: '/locations/boxes/b1' });
+  });
+
+  it('backup', async () => {
+    await backupService.download();
+    expect(last()).toMatchObject({ url: '/backup', responseType: 'blob' });
+    const file = new Blob(['{}']);
+    await backupService.restore(file);
+    expect(last()).toMatchObject({ method: 'post', url: '/backup/restore' });
+    expect(last().headers['Content-Type']).toBe('application/octet-stream');
+  });
+
+  it('photos', async () => {
+    await photosService.getAll();
+    expect(last().url).toBe('/photos');
+    await photosService.getLocator();
+    expect(last().url).toBe('/photos/locator');
+    await photosService.getById('p1');
+    expect(last().url).toBe('/photos/p1');
+    const blob = new Blob(['x'], { type: 'image/jpeg' });
+    await photosService.upload(blob, 'Wall');
+    expect(last()).toMatchObject({ method: 'post', url: '/photos', params: { caption: 'Wall' } });
+    expect(last().headers['Content-Type']).toBe('image/jpeg');
+    await photosService.upload(new Blob(['x']));
+    expect(last().headers['Content-Type']).toBe('application/octet-stream');
+    await photosService.replaceImage('p1', blob);
+    expect(last()).toMatchObject({ method: 'put', url: '/photos/p1/image' });
+    await photosService.replaceImage('p1', new Blob(['x']));
+    expect(last().headers['Content-Type']).toBe('application/octet-stream');
+    await photosService.updateCaption('p1', 'New');
+    expect(body(last())).toEqual({ caption: 'New' });
+    await photosService.saveHotspots('p1', [{ x: 0 }]);
+    expect(last()).toMatchObject({ method: 'put', url: '/photos/p1/hotspots' });
+    expect(body(last())).toEqual({ hotspots: [{ x: 0 }] });
+    await photosService.delete('p1');
+    expect(last()).toMatchObject({ method: 'delete', url: '/photos/p1' });
+    expect(photosService.imageUrl('p1', 3)).toBe('/api/photos/p1/image?v=3');
+    expect(photosService.imageUrl('p1')).toBe('/api/photos/p1/image?v=1');
+  });
+});

@@ -20,8 +20,14 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
         working-directory: server
-      - run: npm test
+      - run: npm run test:coverage
         working-directory: server
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-server
+          path: server/coverage/lcov.info
+          if-no-files-found: ignore
 
   client-build:
     runs-on: ubuntu-latest
@@ -36,10 +42,55 @@ jobs:
         working-directory: client
       - run: npm run lint
         working-directory: client
-      - run: npm test
+      - run: npm run test:coverage
         working-directory: client
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-client
+          path: client/coverage/lcov.info
+          if-no-files-found: ignore
       - run: npm run build
         working-directory: client
+
+  # One comment per pull request, updated on every push, plus the same table on the run summary page
+  coverage-report:
+    needs: [server-tests, client-build]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          path: coverage
+      - name: Build the report
+        run: |
+          gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename' > changed.txt
+          node scripts/coverage-report.mjs \
+            --client coverage/coverage-client/lcov.info \
+            --server coverage/coverage-server/lcov.info \
+            --changed changed.txt > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Post or update the comment
+        # Pull requests from forks get a read-only token and cannot comment; the summary above still shows
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          api="repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
+          existing=$(gh api --paginate "$api" --jq '[.[] | select(.body | contains("<!-- coverage-report -->"))][0].id // empty' | head -n 1)
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$existing" -F body=@report.md > /dev/null
+          else
+            gh api -X POST "$api" -F body=@report.md > /dev/null
+          fi
 
   helm-lint:
     runs-on: ubuntu-latest

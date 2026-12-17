@@ -2,6 +2,10 @@
 
 Thanks for helping improve Inventory App. See the [README](./README.md) for setup instructions.
 
+## Test coverage
+
+CI fails when coverage drops: at least 85% of lines, statements and functions on both the server (`cd server && npm run test:coverage`) and the client (`cd client && npm run test:coverage`). Branch coverage floors are 65% (server) and 80% (client). Add tests with the code you change. AI assistants follow the same rule via [CLAUDE.md](./CLAUDE.md).
+
 ## Development
 
 ```bash
