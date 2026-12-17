@@ -35,7 +35,15 @@ export default defineConfig({
   ],
   test: {
     environment: 'jsdom',
-    include: ['tests/**/*.test.js']
+    include: ['tests/**/*.test.js'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{js,vue}'],
+      // main.js only wires the app together (and registers the service worker); the pieces it starts are tested
+      exclude: ['src/main.js'],
+      reporter: ['text-summary', 'text', 'lcov'],
+      thresholds: { statements: 85, lines: 85, functions: 85, branches: 80 }
+    }
   },
   server: {
     port: 5173,
