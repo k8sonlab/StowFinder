@@ -21,6 +21,11 @@
         {{ link.label }}
       </router-link>
 
+      <button v-if="canInstall" type="button" class="settings-link install" @click="install">
+        <AppIcon name="download" />
+        Install app
+      </button>
+
       <hr />
       <p class="settings-heading" id="theme-heading">Theme</p>
       <div class="theme-options" role="radiogroup" aria-labelledby="theme-heading">
@@ -47,6 +52,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppIcon from './AppIcon.vue';
 import { useTheme } from '../composables/useTheme.js';
+import { useInstallPrompt } from '../composables/useInstallPrompt.js';
 
 defineProps({
   version: { type: String, default: '' },
@@ -68,6 +74,11 @@ const THEME_OPTIONS = [
 ];
 
 const { theme, setTheme } = useTheme();
+const { canInstall, promptInstall } = useInstallPrompt();
+const install = async () => {
+  await promptInstall();
+  close();
+};
 const route = useRoute();
 const open = ref(false);
 const root = ref(null);
@@ -165,6 +176,15 @@ onBeforeUnmount(() => {
 
 .settings-link:hover {
   background: var(--surface-2);
+}
+
+button.settings-link {
+  width: 100%;
+  background: none;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
 }
 
 .settings-link.current {

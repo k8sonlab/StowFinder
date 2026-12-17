@@ -129,6 +129,14 @@ Access the app at http://localhost:5173
    ```
    Then open http://localhost:5173
 
+## Install as an app (Android)
+
+The web app is a PWA. Open it in Chrome on Android over **HTTPS**, then use the settings cog → **Install app** (or Chrome's menu → *Install app*). It gets its own home-screen icon and opens full-screen.
+
+- Only the app itself (scripts, styles, icons) is cached. Inventory data is never cached, so stock numbers are always live; without a connection the app shows an "offline" notice.
+- Chrome only offers installation on HTTPS (or `localhost`).
+- Updates install themselves the next time the app is opened with a connection.
+
 ## Data Structure
 
 ### Clean re-import

@@ -17,6 +17,8 @@
       </nav>
     </header>
 
+    <p v-if="!online" class="offline-banner" role="status">You are offline. Stock numbers cannot be loaded or saved until the connection is back.</p>
+
     <main v-if="ready">
       <router-view v-slot="{ Component, route: current }">
         <component
@@ -36,7 +38,9 @@ import { useRoute, useRouter } from 'vue-router';
 import SettingsMenu from './components/SettingsMenu.vue';
 import NotificationHost from './components/NotificationHost.vue';
 import { categoriesService } from './services/api.js';
+import { useOnline } from './composables/useOnline.js';
 
+const online = useOnline();
 const buildVersion = import.meta.env.VITE_APP_VERSION || 'dev';
 const appVersion = /^\d+\.\d+\.\d+/.test(buildVersion) ? `v${buildVersion}` : buildVersion;
 
@@ -75,6 +79,17 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.offline-banner {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+
 .inventory-app {
   min-height: 100vh;
   background: var(--bg);
