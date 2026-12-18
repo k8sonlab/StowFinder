@@ -1,4 +1,4 @@
-import XLSX from 'xlsx';
+import { readWorkbook } from './readWorkbook.js';
 import { initializeDatabase, closeDatabase, clearApplicationData, isPostgresDB, query, queryOne, exec } from '../db.js';
 import { runMigrations } from '../migrations/run.js';
 import { Shelf, Box, Category, Item, RCPart, Screw, Nut, Bearing, OilPaste, Battery, CatalogEnum, OtherItem, WasherBearing } from '../models/index.js';
@@ -8,6 +8,8 @@ import fs from 'fs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const rowsOf = (sheet) => sheet ?? [];
 
 async function importExcelData(filePath, { clean = false, empty = false } = {}) {
   let databaseInitialized = false;
@@ -22,7 +24,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
       throw new Error(`File not found: ${excelFilePath}`);
     }
     
-    const workbook = XLSX.readFile(excelFilePath);
+    const workbook = await readWorkbook(excelFilePath);
     if (clean || empty) {
       const requiredSheets = ['Shelves', 'Boxes', 'RC Parts', 'OilsPAstes', 'Batteries'];
       const missingSheets = requiredSheets.filter(name => !workbook.Sheets[name]);
@@ -51,7 +53,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
     // 1. Import Shelves
     console.log('📚 Importing Shelves...');
     const shelvesSheet = workbook.Sheets['Shelves'];
-    const shelvesData = XLSX.utils.sheet_to_json(shelvesSheet);
+    const shelvesData = rowsOf(shelvesSheet);
     
     const shelfMap = {}; // Store shelf_code -> shelf_id mapping
     for (const row of shelvesData) {
@@ -63,7 +65,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
     // 2. Import Boxes
     console.log('\n📦 Importing Boxes...');
     const boxesSheet = workbook.Sheets['Boxes'];
-    const boxesData = XLSX.utils.sheet_to_json(boxesSheet);
+    const boxesData = rowsOf(boxesSheet);
     
     const boxMap = {}; // Store storage_id -> box_id mapping
     const shelfBoxCount = {};
@@ -97,7 +99,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
       console.log('  ⚠️  "Types Catalog" sheet not found in Excel file');
       console.log('  Available sheets:', Object.keys(workbook.Sheets));
     } else {
-      const catalogData = XLSX.utils.sheet_to_json(catalogSheet);
+      const catalogData = rowsOf(catalogSheet);
       
       if (!catalogData || catalogData.length === 0) {
         console.log('  ⚠️  "Types Catalog" sheet is empty');
@@ -202,7 +204,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
     if (!screwsSheet) {
       console.log('  ⚠️  "Screws" sheet not found');
     } else {
-      const screwsData = XLSX.utils.sheet_to_json(screwsSheet);
+      const screwsData = rowsOf(screwsSheet);
       let screwCount = 0;
       
       // Extract unique enum values from screws data
@@ -280,7 +282,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
     if (!nutsSheet) {
       console.log('  ⚠️  "Nut" sheet not found');
     } else {
-      const nutsData = XLSX.utils.sheet_to_json(nutsSheet);
+      const nutsData = rowsOf(nutsSheet);
       let nutCount = 0;
       
       // Extract unique enum values from nuts data
@@ -343,7 +345,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
     if (!otherSheet) {
       console.log('  ⚠️  "Other Items" sheet not found');
     } else {
-      const otherData = XLSX.utils.sheet_to_json(otherSheet);
+      const otherData = rowsOf(otherSheet);
       
       // Clear existing Other Items from legacy items table
       await exec(`DELETE FROM items WHERE item_type = 'Other Items'`);
@@ -401,7 +403,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
       
       // Collect bearing subtypes
       if (workbook.SheetNames.includes('Bearings')) {
-        const bearingsData = XLSX.utils.sheet_to_json(workbook.Sheets['Bearings']);
+        const bearingsData = rowsOf(workbook.Sheets['Bearings']);
         for (const row of bearingsData) {
           // Only add Notes as subtype if it's NOT a dimension (e.g., skip "10x5", "15x6x1.2", "3x5x0.1")
           // Match patterns like: 10x5, 15x6x1.2, 3x5x0.1, 8x12x0.3, etc.
@@ -416,7 +418,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
       // Note: Company names are not materials, so we skip the materials collection
       // Washers/Bearings will have empty materials for now
       if (workbook.SheetNames.includes('Other Items')) {
-        const otherData = XLSX.utils.sheet_to_json(workbook.Sheets['Other Items']);
+        const otherData = rowsOf(workbook.Sheets['Other Items']);
         for (const row of otherData) {
           if (row['Item Type'] === 'Washer') {
             // Only add Size as subtype if it's NOT a dimension (e.g., skip "10x5", "15x6x1.2", "3x5x0.1")
@@ -441,7 +443,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
       
       // Import Bearings from Bearings sheet
       if (workbook.SheetNames.includes('Bearings')) {
-        const bearingsData = XLSX.utils.sheet_to_json(workbook.Sheets['Bearings']);
+        const bearingsData = rowsOf(workbook.Sheets['Bearings']);
         for (const row of bearingsData) {
           if (!row['Storage ID']) continue;
           
@@ -475,7 +477,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
       
       // Import Washers from Other Items sheet (filter by item_type='Washer')
       if (workbook.SheetNames.includes('Other Items')) {
-        const otherData = XLSX.utils.sheet_to_json(workbook.Sheets['Other Items']);
+        const otherData = rowsOf(workbook.Sheets['Other Items']);
         let washerCount = 0;
         
         for (const row of otherData) {
@@ -533,7 +535,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
     // 10. Import RC Parts into the dedicated rc_parts table
     console.log('\n🏎️  Importing RC Parts...');
     const rcSheet = workbook.Sheets['RC Parts'];
-    const rcData = XLSX.utils.sheet_to_json(rcSheet);
+    const rcData = rowsOf(rcSheet);
     
     for (const row of rcData) {
       const itemCode = row['Part Number / Title'] || row['Item Code'] || row['Part Number'] || '';
@@ -557,7 +559,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
     // 11. Import Oils/Pastes
     console.log('\n🛢️  Importing Oils & Pastes...');
     const oilsSheet = workbook.Sheets['OilsPAstes'];
-    const oilsData = XLSX.utils.sheet_to_json(oilsSheet);
+    const oilsData = rowsOf(oilsSheet);
     
     for (const row of oilsData) {
       if (!row['Storage ID'] || !row['Type']) continue;
@@ -581,7 +583,7 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
     // 11. Import Batteries
     console.log('\n🔋 Importing Batteries...');
     const batteriesSheet = workbook.Sheets['Batteries'];
-    const batteriesData = XLSX.utils.sheet_to_json(batteriesSheet);
+    const batteriesData = rowsOf(batteriesSheet);
     
     // Get first available box as default for batteries
     const firstBoxId = Object.values(boxMap)[0];

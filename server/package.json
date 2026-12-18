@@ -28,12 +28,13 @@
     "helmet": "^9.0.0",
     "openid-client": "^6.9.1",
     "pg": "^8.11.3",
+    "read-excel-file": "^9.3.29",
     "sql.js": "^1.8.0",
-    "uuid": "^14.0.3",
-    "xlsx": "^0.18.5"
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "jose": "^6.3.1",
-    "nodemon": "^1.14.10"
+    "nodemon": "^1.14.10",
+    "write-excel-file": "^4.1.19"
   }
 }

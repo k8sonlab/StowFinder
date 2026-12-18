@@ -6,7 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import XLSX from 'xlsx';
+import { writeWorkbook } from './helpers/xlsx.js';
 
 const run = promisify(execFile);
 const serverDirectory = fileURLToPath(new URL('..', import.meta.url));
@@ -17,17 +17,13 @@ test('migrations keep the Other Item type options, which back the Item Type drop
   const file = path.join(directory, 'fixture.xlsx');
   const env = { ...process.env, DB_TYPE: 'sqlite', DB_FILE: path.join(directory, 'inventory.db') };
 
-  const workbook = XLSX.utils.book_new();
   const sheets = {
     Shelves: [{ 'Shelf ID': 'S1', Location: 'Test shelf' }],
     Boxes: [{ 'Shelf ID': 'S1', 'Storage ID': 'S1-B01', 'Box Name': 'Test box' }],
     'Types Catalog': [{ 'Item Type': 'Connector', 'Oil Companies': 'Acme Oil', 'Oil Types': 'Grease' }],
     Screws: [], 'Other Items': [], 'RC Parts': [], OilsPAstes: [], Batteries: []
   };
-  for (const [name, rows] of Object.entries(sheets)) {
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), name);
-  }
-  XLSX.writeFile(workbook, file);
+  await writeWorkbook(file, sheets);
 
   await run(process.execPath, ['utils/importExcel.js', file], { cwd: serverDirectory, env });
 

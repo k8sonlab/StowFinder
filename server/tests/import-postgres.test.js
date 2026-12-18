@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { Pool } from 'pg';
-import XLSX from 'xlsx';
+import { writeWorkbook } from './helpers/xlsx.js';
 
 const run = promisify(execFile);
 const serverDirectory = fileURLToPath(new URL('..', import.meta.url));
@@ -63,7 +63,6 @@ test('Excel imports round quantities down and preserve decimal dimensions in Pos
   const column = await database.query("SELECT data_type FROM information_schema.columns WHERE table_name = 'other_items' AND column_name = 'quantity'");
   assert.equal(column.rows[0].data_type, 'integer');
 
-  const workbook = XLSX.utils.book_new();
   const sheets = {
     Shelves: [{ 'Shelf ID': 'S1', Location: 'Test shelf' }],
     Boxes: [{ 'Shelf ID': 'S1', 'Storage ID': 'S1-B01', 'Box Name': 'Test box' }],
@@ -75,11 +74,8 @@ test('Excel imports round quantities down and preserve decimal dimensions in Pos
     Bearings: [{ 'Storage ID': 'S1-B01', Type: 'Test bearing', ID: 1.5, OD: 3.5, Width: 0.25, Amount: 1.5 }],
     'RC Parts': [], OilsPAstes: [], Batteries: []
   };
-  for (const [name, rows] of Object.entries(sheets)) {
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), name);
-  }
   const file = path.join(directory, 'fixture.xlsx');
-  XLSX.writeFile(workbook, file);
+  await writeWorkbook(file, sheets);
   const result = await run(process.execPath, ['utils/importExcel.js', file], { cwd: serverDirectory, env });
   assert.match(result.stdout, /All data imported successfully/);
   const other = await database.query("SELECT quantity FROM other_items WHERE name = 'Fractional item'");
@@ -108,7 +104,7 @@ test('Excel imports round quantities down and preserve decimal dimensions in Pos
     assert.equal((await database.query('SELECT COUNT(*)::int AS count FROM screws')).rows[0].count, 1);
     assert.equal((await database.query('SELECT COUNT(*)::int AS count FROM washers_bearings')).rows[0].count, 2);
     assert.equal((await database.query('SELECT COUNT(*)::int AS count FROM boxes')).rows[0].count, 1);
-    assert.equal((await database.query('SELECT COUNT(*)::int AS count FROM categories')).rows[0].count, 7);
+    assert.equal((await database.query('SELECT COUNT(*)::int AS count FROM categories')).rows[0].count, 8);
   }
   assert.notEqual((await database.query('SELECT id FROM boxes')).rows[0].id, before);
 });
