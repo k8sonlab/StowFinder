@@ -9,5 +9,25 @@ keywords:
   - management
   - vue
   - nodejs
+home: https://github.com/k8sonlab/inventory
+sources:
+  - https://github.com/k8sonlab/inventory
 maintainers:
-  - name: Inventory Team
+  - name: varet80
+    url: https://github.com/varet80
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/maintainers: |
+    - name: varet80
+      url: https://github.com/varet80
+  artifacthub.io/links: |
+    - name: source
+      url: https://github.com/k8sonlab/inventory
+    - name: support
+      url: https://github.com/k8sonlab/inventory/issues
+  artifacthub.io/images: |
+    - name: inventory-server
+      image: ghcr.io/k8sonlab/inventory-server:1.0.0
+    - name: inventory-client
+      image: ghcr.io/k8sonlab/inventory-client:1.0.0
+  artifacthub.io/category: integration-delivery
