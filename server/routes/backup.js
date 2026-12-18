@@ -10,7 +10,7 @@ const timestamp = () => new Date().toISOString().replace(/[:.]/g, '-').replace(/
 // Download a JSON snapshot of all inventory data
 router.get('/', async (req, res) => {
   try {
-    const backup = await createBackup();
+    const backup = await createBackup({ includeAccounts: req.query.accounts === '1' });
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="inventory-backup-${timestamp()}.json"`);
     res.send(JSON.stringify(backup));
@@ -26,9 +26,11 @@ router.post('/restore', requireContentType(BINARY_TYPES), express.raw({ type: ()
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
       return res.status(400).json({ error: 'No backup file was uploaded.' });
     }
+    const includeAccounts = req.query.accounts === '1';
     const backup = parseBackup(req.body);
-    const restored = await restoreBackup(backup);
-    res.json({ message: 'Backup restored', restored });
+    const restored = await restoreBackup(backup, { includeAccounts });
+    // Replacing the accounts ends every session, including the one that asked for the restore
+    res.json({ message: 'Backup restored', restored, accounts_restored: includeAccounts });
   } catch (error) {
     if (error instanceof BackupError) return res.status(400).json({ error: error.message });
     console.error('Backup restore failed:', error);

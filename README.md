@@ -167,7 +167,7 @@ Open **Settings** (cog menu) as an administrator. Out of the box nothing changes
 - **Accounts** have one of three levels: **Read** (look only), **Write** (also add, change and delete inventory) and **Admin** (also accounts, settings, and backup download/restore).
 - **Staying signed in:** a successful sign-in sets a random token in an `httpOnly`, `SameSite=Lax` cookie (`Secure` when the gateway says the request was HTTPS). Only a hash of the token is stored, in the database, so all backend replicas share sessions. A session lasts 90 days from the last use, so the installed Android app stays signed in. Resetting a password, disabling an account or changing your own password signs the other devices out.
 - Passwords are at least 10 characters and stored as salted scrypt hashes. Eight wrong passwords for a username pause that username for 15 minutes (counted per replica).
-- Accounts, sessions and these settings are **not** part of the backup, so restoring a backup never changes who can sign in.
+- **Backups and accounts:** a normal backup holds only inventory data, so restoring it never changes who can sign in. On the Backup page an administrator can tick **Include accounts, access levels and settings**; the file then also holds every account with its level, the linked Google accounts and the access settings. Passwords are in it only as salted scrypt hashes (never the passwords themselves, and never sessions), but treat the file as secret. To bring accounts back, tick **Also restore accounts** when restoring: it replaces all accounts, refuses a file without an active administrator, and signs everybody out afterwards.
 - Every sign-in, sign-out, account change and settings change is written to the [audit log](#logging-and-audit-trail), and changes made by a signed-in person record their username.
 
 ### Sign in with Google
@@ -272,10 +272,10 @@ DB_TYPE=sqlite DB_FILE=/tmp/inventory-demo.db npm start
 In another terminal, run `cd client && npm run dev` from the project root and open `http://localhost:5173`. Select a category tab, click a quantity, save it, then reload to verify persistence. The Vite development proxy connects to the backend on port 3000. `/tmp/inventory-demo.db` is sample data only; choose a persistent path if you want to keep it beyond temporary-file cleanup.
 
 ### Backup and restore
-- `GET /api/backup` - Downloads all inventory data (categories, shelves, boxes, field options and every item table) as one JSON file.
-- `POST /api/backup/restore` - Replaces all inventory data with an uploaded backup. Send the file as the raw request body with `Content-Type: application/octet-stream`. The restore runs in one transaction, so an invalid or failing file leaves the existing data untouched. A backup can only be restored into the same database type (SQLite or PostgreSQL) it was taken from.
+- `GET /api/backup` - Downloads all inventory data (categories, shelves, boxes, field options, every item table and location photos) as one JSON file. Add `?accounts=1` to include accounts, access levels, linked Google accounts and access settings (with password hashes).
+- `POST /api/backup/restore` - Replaces all inventory data with an uploaded backup. Send the file as the raw request body with `Content-Type: application/octet-stream`. The restore runs in one transaction, so a failed restore leaves your data unchanged. Add `?accounts=1` to replace the accounts from the file too (everybody is signed out afterwards).
 
-Both are available on the **Manage → 💾 Backup** tab. The API has no authentication, so anyone who can reach it can download or replace the data; keep it on a trusted network. Behind another reverse proxy or ingress, allow request bodies of at least the backup size (the bundled nginx allows 200 MB).
+Both need an **administrator** and are on the **Manage → 💾 Backup** tab (cog menu → Backup & restore). See [Login, accounts and settings](#login-accounts-and-settings).
 
 ### Categories
 - `GET /api/categories` - List all categories
