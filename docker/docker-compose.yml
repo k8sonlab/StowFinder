@@ -36,15 +36,17 @@ services:
     volumes:
       - ../server:/app
       - /app/node_modules
+    networks:
+      default:
+        aliases:
+          - inventory-backend  # the web container's nginx proxies /api to this name
 
   client:
+    # The production image: nginx serves the app and proxies /api to the server
     build:
-      context: ..
-      dockerfile: docker/Dockerfile.client
+      context: ../client
     ports:
-      - "5173:5173"
-    environment:
-      VITE_API_BASE: http://localhost:3000/api
+      - "5173:5174"
     depends_on:
       - server
 

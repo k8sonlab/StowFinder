@@ -37,7 +37,7 @@ cp .env.example .env     # then set DB_PASSWORD in .env to a strong password
 docker-compose up --build
 ```
 
-This starts PostgreSQL, the API and the web app; open <http://localhost:5173>. The database password comes from `docker/.env` (`DB_PASSWORD`, required); PostgreSQL is only published on `127.0.0.1`. Set the password before the first start, because PostgreSQL keeps the one it was first created with.
+This starts PostgreSQL, the API and the web app (the same nginx image as production, which proxies `/api` to the API); open <http://localhost:5173>. The database password comes from `docker/.env` (`DB_PASSWORD`, required); PostgreSQL is only published on `127.0.0.1`. Set the password before the first start, because PostgreSQL keeps the one it was first created with.
 
 ## 3. Kubernetes with Helm
 
