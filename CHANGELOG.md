@@ -4,7 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-Everything so far, ahead of the first tagged release (planned as 1.0.0).
+## [1.0.0] - 2026-12-18
+
+First stable release.
 
 ### Added
 
@@ -17,6 +19,7 @@ Everything so far, ahead of the first tagged release (planned as 1.0.0).
 - Light and dark theme, mobile layout, and an installable Android app (PWA).
 - Helm chart published to GHCR (`oci://ghcr.io/k8sonlab/inventory`) with Artifact Hub metadata; SQLite or PostgreSQL storage.
 - User guide, install guide, API reference and deployment guide.
+- First-run setup: the first visitor is offered to create an administrator account.
 
 ### Changed
 
@@ -28,3 +31,5 @@ Everything so far, ahead of the first tagged release (planned as 1.0.0).
 - The battery expiration date shows when editing.
 - Read-only users no longer see write controls, and the version shows in a footer.
 - The API and Nginx are hardened against cross-site requests.
+- The Helm chart now keeps the SQLite file on the persistent volume (it set `DATABASE_PATH`, which the server ignores) and runs one backend replica by default, because SQLite replicas overwrite each other. Use PostgreSQL for more replicas.
+- Docker Compose uses PostgreSQL (`DB_TYPE=postgres`), reads the database password from `docker/.env`, and the web app reaches the API through nginx.
