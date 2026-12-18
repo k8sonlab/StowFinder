@@ -52,9 +52,9 @@ const choose = async (wrapper, value) => {
 const type = async (wrapper, text) => wrapper.get('input').setValue(text);
 
 describe('EnumSelect', () => {
-  it('lists the options, a blank choice and "Add new" last', () => {
+  it('lists the options, a blank choice and "New entry" right after the blank choice', () => {
     const { wrapper } = mountInForm();
-    expect(wrapper.findAll('option').map((option) => option.text())).toEqual(['-- Select Company --', 'Acme', 'Zed', '+ Add new…']);
+    expect(wrapper.findAll('option').map((option) => option.text())).toEqual(['-- Select Company --', '-- New entry --', 'Acme', 'Zed']);
     expect(wrapper.find('input').exists()).toBe(false);
     expect(wrapper.get('select').attributes('aria-label')).toBe('Company');
   });
@@ -66,7 +66,7 @@ describe('EnumSelect', () => {
     expect(wrapper.find('input').exists()).toBe(false);
   });
 
-  it('opens a text box on "Add new", keeping the earlier choice meanwhile', async () => {
+  it('opens a text box on "New entry", keeping the earlier choice meanwhile', async () => {
     const { wrapper, value } = mountInForm({ initial: 'Acme' });
     await choose(wrapper, '__add_new__');
     expect(wrapper.get('input').element).toBe(document.activeElement);

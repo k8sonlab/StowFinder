@@ -56,10 +56,10 @@ describe('adding a battery', () => {
     const wrapper = await openAddDialog('Batteries');
     expect(enumsService.getValues.mock.calls.map(([type]) => type).sort())
       .toEqual(['battery_company', 'battery_model', 'battery_size', 'battery_type']);
-    expect(options(wrapper, '.battery-fields', 'Size')).toEqual(['-- Select Size --', 'AA', 'AAA', '+ Add new…']);
-    expect(options(wrapper, '.battery-fields', 'Company')).toEqual(['-- Select Company --', 'Duracell', '+ Add new…']);
-    expect(options(wrapper, '.battery-fields', 'Model')).toEqual(['-- Select Model --', 'Plus', '+ Add new…']);
-    expect(options(wrapper, '.battery-fields', 'Type')).toEqual(['-- Select Type --', 'Alkaline', '+ Add new…']);
+    expect(options(wrapper, '.battery-fields', 'Size')).toEqual(['-- Select Size --', '-- New entry --', 'AA', 'AAA']);
+    expect(options(wrapper, '.battery-fields', 'Company')).toEqual(['-- Select Company --', '-- New entry --', 'Duracell']);
+    expect(options(wrapper, '.battery-fields', 'Model')).toEqual(['-- Select Model --', '-- New entry --', 'Plus']);
+    expect(options(wrapper, '.battery-fields', 'Type')).toEqual(['-- Select Type --', '-- New entry --', 'Alkaline']);
   });
 
   it('still opens when one option list cannot be loaded, and offers the others', async () => {
@@ -68,8 +68,8 @@ describe('adding a battery', () => {
       return { data: ENUMS[type] || [] };
     });
     const wrapper = await openAddDialog('Batteries');
-    expect(options(wrapper, '.battery-fields', 'Size')).toEqual(['-- Select Size --', 'AA', 'AAA', '+ Add new…']);
-    expect(options(wrapper, '.battery-fields', 'Model')).toEqual(['-- Select Model --', '+ Add new…']);
+    expect(options(wrapper, '.battery-fields', 'Size')).toEqual(['-- Select Size --', '-- New entry --', 'AA', 'AAA']);
+    expect(options(wrapper, '.battery-fields', 'Model')).toEqual(['-- Select Model --', '-- New entry --']);
   });
 });
 
@@ -198,10 +198,10 @@ describe('choosing the kind of item', () => {
 
   it('loads the option lists of the newly chosen kind', async () => {
     const wrapper = await openAddDialog('Nuts');
-    expect(options(wrapper, '.nut-fields', 'Size')).toEqual(['-- Select Size --', 'M3', 'M4', '+ Add new…']);
+    expect(options(wrapper, '.nut-fields', 'Size')).toEqual(['-- Select Size --', '-- New entry --', 'M3', 'M4']);
     await wrapper.get('.modal-form select').setValue('RC Parts');
     await flushPromises();
-    expect(options(wrapper, '.rc-part-fields', 'Company')).toEqual(['-- Select Company --', 'Traxxas', '+ Add new…']);
+    expect(options(wrapper, '.rc-part-fields', 'Company')).toEqual(['-- Select Company --', '-- New entry --', 'Traxxas']);
   });
 });
 
@@ -308,7 +308,7 @@ describe('adding a field value without leaving the form', () => {
     expect(enumsService.createValue).toHaveBeenCalledWith('battery_company', 'Energizer');
     const company = group(wrapper, '.battery-fields', 'Company').get('select');
     expect(company.element.value).toBe('Energizer');
-    expect(options(wrapper, '.battery-fields', 'Company')).toEqual(['-- Select Company --', 'Duracell', 'Energizer', '+ Add new…']);
+    expect(options(wrapper, '.battery-fields', 'Company')).toEqual(['-- Select Company --', '-- New entry --', 'Duracell', 'Energizer']);
     expect(group(wrapper, '.battery-fields', 'Size').get('select').element.value).toBe('AAA');
     expect(group(wrapper, '.modal-form', 'Quantity').get('input').element.value).toBe('5');
     expect(wrapper.find('.modal-form').exists()).toBe(true);
@@ -324,7 +324,7 @@ describe('adding a field value without leaving the form', () => {
     enumsService.createValue.mockResolvedValue({ data: {} });
     const wrapper = await openAddDialog('Batteries');
     await addValue(wrapper, '.battery-fields', 'Company', 'Aardvark Power');
-    expect(options(wrapper, '.battery-fields', 'Company')).toEqual(['-- Select Company --', 'Aardvark Power', 'Duracell', '+ Add new…']);
+    expect(options(wrapper, '.battery-fields', 'Company')).toEqual(['-- Select Company --', '-- New entry --', 'Aardvark Power', 'Duracell']);
   });
 
   it.each([
@@ -348,7 +348,7 @@ describe('adding a field value without leaving the form', () => {
       const dropdowns = formType.fields.filter((field) => field.kind === 'select').length;
       expect(wrapper.findAll('.enum-select'), formType.label).toHaveLength(dropdowns);
       for (const select of wrapper.findAll('.enum-select select')) {
-        expect(select.findAll('option').at(-1).text()).toBe('+ Add new…');
+        expect(select.findAll('option').at(1).text()).toBe('-- New entry --');
       }
       wrapper.unmount();
     }

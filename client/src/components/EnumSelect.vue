@@ -9,8 +9,8 @@
       @change="onChange"
     >
       <option value="">{{ placeholder }}</option>
+      <option :value="ADD">-- New entry --</option>
       <option v-for="value in options" :key="value" :value="value">{{ value }}</option>
-      <option :value="ADD">+ Add new…</option>
     </select>
 
     <div v-if="adding" class="add-row">
