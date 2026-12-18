@@ -7,7 +7,7 @@
       <select id="shelf-select" :value="selected" @change="select($event.target.value)">
         <option value="" disabled>Choose a shelf…</option>
         <option v-for="shelf in shelves" :key="shelf.id" :value="shelf.id">{{ shelf.shelf_code }}{{ shelf.location ? ' - ' + shelf.location : '' }}</option>
-        <option :value="NEW_SHELF">➕ New shelf</option>
+        <option v-if="canWrite" :value="NEW_SHELF">➕ New shelf</option>
       </select>
     </div>
 
@@ -35,13 +35,13 @@
           <strong>{{ selectedShelf.location || 'No location' }}</strong>
           <small v-if="selectedShelf.notes">{{ selectedShelf.notes }}</small>
         </div>
-        <template v-if="editing?.kind === 'shelf'">
+        <template v-if="canWrite && editing?.kind === 'shelf'">
           <button @click="saveEdit" class="btn-icon" title="Save" :disabled="!editing.shelf_code.trim()" :aria-label="`Save shelf ${selectedShelf.shelf_code}`"><AppIcon name="save" /></button>
           <button @click="editing = null" class="btn-icon" title="Cancel"><AppIcon name="close" /></button>
         </template>
-        <button v-else @click="startEdit('shelf', selectedShelf)" class="btn-icon" title="Edit" :aria-label="`Edit shelf ${selectedShelf.shelf_code}`"><AppIcon name="edit" /></button>
-        <button v-if="selectedBoxes.length && otherShelves.length && !movingAll" @click="startMoveAll" class="btn-icon" title="Move all boxes to another shelf" :aria-label="`Move all boxes of shelf ${selectedShelf.shelf_code}`"><AppIcon name="move" /></button>
-        <button @click="deleteShelf(selectedShelf)" class="btn-icon" title="Delete" :aria-label="`Delete shelf ${selectedShelf.shelf_code}`"><AppIcon name="trash" /></button>
+        <button v-else-if="canWrite" @click="startEdit('shelf', selectedShelf)" class="btn-icon" title="Edit" :aria-label="`Edit shelf ${selectedShelf.shelf_code}`"><AppIcon name="edit" /></button>
+        <button v-if="canWrite && selectedBoxes.length && otherShelves.length && !movingAll" @click="startMoveAll" class="btn-icon" title="Move all boxes to another shelf" :aria-label="`Move all boxes of shelf ${selectedShelf.shelf_code}`"><AppIcon name="move" /></button>
+        <button v-if="canWrite" @click="deleteShelf(selectedShelf)" class="btn-icon" title="Delete" :aria-label="`Delete shelf ${selectedShelf.shelf_code}`"><AppIcon name="trash" /></button>
       </div>
 
       <div v-if="movingAll" class="manage-item">
@@ -74,11 +74,11 @@
       </div>
 
       <h3>📦 Boxes</h3>
-      <div class="manage-form">
+      <div v-if="canWrite" class="manage-form">
         <input v-model="newBoxName" placeholder="Box Name (optional - auto-generated if empty)" />
         <button @click="addBox" class="btn-primary">Add Box</button>
       </div>
-      <p class="hint">Auto-generates: <code>{{ nextBoxName }}</code></p>
+      <p v-if="canWrite" class="hint">Auto-generates: <code>{{ nextBoxName }}</code></p>
 
       <div class="manage-list">
         <div v-if="selectedBoxes.length === 0" class="empty-state">No boxes</div>
@@ -103,16 +103,16 @@
             <button @click="confirmMove(box)" class="btn-icon" title="Move" :disabled="!moving.shelf_id" :aria-label="`Confirm move of box ${box.storage_id}`"><AppIcon name="check" /></button>
             <button @click="moving = null" class="btn-icon" title="Cancel move"><AppIcon name="close" /></button>
           </template>
-          <button v-else-if="otherShelves.length" @click="startMove(box)" class="btn-icon" title="Move to another shelf" :aria-label="`Move box ${box.storage_id}`"><AppIcon name="move" /></button>
+          <button v-else-if="canWrite && otherShelves.length" @click="startMove(box)" class="btn-icon" title="Move to another shelf" :aria-label="`Move box ${box.storage_id}`"><AppIcon name="move" /></button>
           <router-link v-if="moving?.id !== box.id && photoLinkFor(box.storage_id)" :to="photoLinkFor(box.storage_id)" class="photo-btn" :aria-label="`Show box ${box.storage_id} on photo`">
             <AppIcon name="image" /> Show on photo
           </router-link>
-          <template v-if="editing?.kind === 'box' && editing.id === box.id">
+          <template v-if="canWrite && editing?.kind === 'box' && editing.id === box.id">
             <button @click="saveEdit" class="btn-icon" title="Save" :aria-label="`Save box ${box.storage_id}`"><AppIcon name="save" /></button>
             <button @click="editing = null" class="btn-icon" title="Cancel"><AppIcon name="close" /></button>
           </template>
-          <button v-else @click="startEdit('box', box)" class="btn-icon" title="Edit" :aria-label="`Edit box ${box.storage_id}`"><AppIcon name="edit" /></button>
-          <button @click="deleteBox(box)" class="btn-icon" title="Delete" :aria-label="`Delete box ${box.storage_id || box.box_name}`"><AppIcon name="trash" /></button>
+          <button v-else-if="canWrite" @click="startEdit('box', box)" class="btn-icon" title="Edit" :aria-label="`Edit box ${box.storage_id}`"><AppIcon name="edit" /></button>
+          <button v-if="canWrite" @click="deleteBox(box)" class="btn-icon" title="Delete" :aria-label="`Delete box ${box.storage_id || box.box_name}`"><AppIcon name="trash" /></button>
         </div>
       </div>
     </div>
@@ -124,10 +124,12 @@ import AppIcon from '../components/AppIcon.vue';
 import { computed, inject, ref, onMounted } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import { locationsService } from '../services/api.js';
+import { useAuth } from '../composables/useAuth.js';
 import { loadLocationPhotos, photoLinkFor } from '../composables/useLocationPhotos.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
 
 const NEW_SHELF = 'new';
+const { canWrite } = useAuth();
 loadLocationPhotos();
 const route = inject(routeLocationKey, null);
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import LocationsManageView from '../src/views/LocationsManageView.vue';
 import { locationsService } from '../src/services/api.js';
+import { resetAuth, useAuth } from '../src/composables/useAuth.js';
 import { resetNotifications } from '../src/composables/useNotifications.js';
 import { cancelButton, confirmButton, confirmDialog, mountWithHost, toastTexts } from './helpers.js';
 
@@ -243,5 +244,28 @@ describe('adding shelves and boxes', () => {
     expect(locationsService.createShelf).toHaveBeenCalledWith('S03', 'Garage', '');
     expect(wrapper.get('input[placeholder^="Shelf Code"]').element.value).toBe('');
     expect(toastTexts(wrapper)).toEqual([]);
+  });
+});
+
+describe('with read-only access', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    locationsService.getShelves.mockResolvedValue({ data: SHELVES });
+    locationsService.getBoxes.mockResolvedValue({ data: BOXES });
+    useAuth().state.access = 'read';
+  });
+  afterEach(() => resetAuth());
+
+  it('lets a reader look at shelves and boxes but offers no way to change them', async () => {
+    const wrapper = mountWithHost(LocationsManageView);
+    await flushPromises();
+    expect(wrapper.get('#shelf-select').text()).not.toContain('New shelf');
+    await pickShelf(wrapper, 'S01');
+    expect(wrapper.text()).toContain('S01-B01');
+    expect(wrapper.find('button[title="Edit"]').exists()).toBe(false);
+    expect(wrapper.find('button[title="Delete"]').exists()).toBe(false);
+    expect(wrapper.find('button[title="Move to another shelf"]').exists()).toBe(false);
+    expect(wrapper.find('button[title="Move all boxes to another shelf"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Add Box');
   });
 });
