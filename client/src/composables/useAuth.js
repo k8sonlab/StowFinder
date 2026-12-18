@@ -5,7 +5,7 @@ const RANK = { none: 0, read: 1, write: 2, admin: 3 };
 
 // Until the server answers, assume the open default; the server enforces the real rules either way
 const NO_OIDC = { enabled: false, provider: null, linked_email: null };
-const state = reactive({ loaded: false, login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null, oidc: { ...NO_OIDC } });
+const state = reactive({ loaded: false, login_enabled: false, needs_setup: false, anonymous_access: 'admin', access: 'admin', user: null, oidc: { ...NO_OIDC } });
 
 export async function loadSession() {
   try {
@@ -20,6 +20,12 @@ export async function loadSession() {
 
 export async function signIn(username, password) {
   await authService.login(username, password);
+  await loadSession();
+}
+
+// First run: create the first administrator; the server signs them in and turns login on
+export async function createFirstAdmin(username, password) {
+  await authService.setup(username, password);
   await loadSession();
 }
 
@@ -40,7 +46,7 @@ export function initAuth() {
 }
 
 export function resetAuth() {
-  Object.assign(state, { loaded: false, login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null, oidc: { ...NO_OIDC } });
+  Object.assign(state, { loaded: false, login_enabled: false, needs_setup: false, anonymous_access: 'admin', access: 'admin', user: null, oidc: { ...NO_OIDC } });
 }
 
 export function useAuth() {

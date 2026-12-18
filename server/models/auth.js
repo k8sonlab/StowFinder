@@ -57,6 +57,10 @@ export class User {
     await exec(`DELETE FROM users WHERE id = ${ph(1)}`, [id]);
   }
 
+  static async count() {
+    return Number((await queryOne('SELECT COUNT(*) AS n FROM users')).n);
+  }
+
   // Admins who can actually sign in
   static async countActiveAdmins(excludingId = null) {
     const row = await queryOne(

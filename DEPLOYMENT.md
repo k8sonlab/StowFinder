@@ -7,7 +7,7 @@ This guide covers deploying the Inventory Management System to Kubernetes using 
 - **Backend**: Node.js + Express, running the API server (1 replica by default; more need PostgreSQL)
 - **Storage**: Persistent volume for SQLite database
 - **Networking**: Gateway API with HTTPRoute support for frontend access
-- **CI/CD**: GitHub Actions workflows for automated builds and deployments
+- **CI/CD**: GitHub Actions workflows for tests, versioning and publishing images and the chart to GHCR
 
 ## Prerequisites
 
@@ -33,9 +33,10 @@ This guide covers deploying the Inventory Management System to Kubernetes using 
 │           ├── hpa.yaml               # Horizontal Pod Autoscaling
 │           └── pvc.yaml               # Persistent Volume Claim
 ├── .github/workflows/
-│   ├── build-backend.yml              # Build & push backend image
-│   ├── build-frontend.yml             # Build & push frontend image
-│   └── deploy.yml                     # Helm deployment to K8s
+│   ├── ci.yml                         # Server and client tests, lint, coverage
+│   ├── pr-title.yml                   # Checks the PR title follows Conventional Commits
+│   ├── tag-release.yml                # Picks the next version on merge to main
+│   └── release.yml                    # Builds images and pushes the Helm chart to GHCR
 ├── client/
 │   ├── Dockerfile                     # Frontend container image
 │   └── nginx.conf                     # Nginx configuration
@@ -91,11 +92,12 @@ EOF
 #### Option A: Default Deployment
 
 ```bash
-# Add chart repo (if hosting externally)
-helm repo add inventory https://your-registry.com/charts
-helm repo update
+# Install the published chart from GHCR (OCI, so there is no `helm repo add`)
+helm install inventory oci://ghcr.io/k8sonlab/inventory --version <x.y.z> \
+  --namespace inventory \
+  --create-namespace
 
-# Install
+# Or install from a checkout of this repository
 helm install inventory ./helm/inventory \
   --namespace inventory \
   --create-namespace
@@ -160,15 +162,18 @@ kubectl port-forward -n inventory svc/inventory-backend 3000:3000
 ### 5. GitHub Actions CI/CD Setup
 
 The workflows automatically:
-1. **Build Backend** when `server/` changes
-2. **Build Frontend** when `client/` changes
-3. **Deploy** when Helm chart changes or builds complete
+1. **CI** runs server and client tests, lint and coverage on pull requests and pushes to `main`
+2. **PR Title** checks that the title follows Conventional Commits, because the squash-merged title decides the release
+3. **Tag Release** picks the next version when a PR is merged to `main`: `feat:` bumps minor, `fix:` and `perf:` bump patch, and other types do not release
+4. **Build and Release** builds and pushes the server and client images and the Helm chart to GHCR for the new tag
+
+Nothing deploys to your cluster automatically: install or upgrade with `helm` (see above).
 
 #### Workflow Triggers
 
-- **Push to main branch** → Build images and push to GHCR
-- **Pull requests** → Build images (don't push)
-- **Helm changes** → Trigger Helm deployment
+- **Pull requests to main** → CI and PR Title
+- **Push to main** → CI and Tag Release
+- **Tag `vX.Y.Z`** (or a manual run) → Build and Release
 
 #### Required Secrets (Optional - uses GITHUB_TOKEN by default)
 
@@ -181,10 +186,8 @@ REGISTRY_PASSWORD=your-token
 #### Manual Trigger (if needed)
 
 ```bash
-# Trigger workflow manually
-gh workflow run build-backend.yml
-gh workflow run build-frontend.yml
-gh workflow run deploy.yml
+# Rebuild and publish the images and chart for an existing tag
+gh workflow run release.yml --ref vX.Y.Z
 ```
 
 ## Container Images
