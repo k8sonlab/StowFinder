@@ -98,6 +98,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
 
     steps:
       - name: Checkout code
@@ -134,7 +135,32 @@ jobs:
           helm registry login ${{ env.REGISTRY }} \
             --username ${{ github.actor }} \
             --password-stdin <<< ${{ secrets.GITHUB_TOKEN }}
-          helm push ${CHART_FILE} oci://${{ env.REGISTRY }}/k8sonlab/inventory
+          helm push ${CHART_FILE} oci://${{ env.REGISTRY }}/k8sonlab/inventory 2>&1 | tee push.log
+          DIGEST=$(sed -n 's/^Digest: //p' push.log)
+          test -n "${DIGEST}"
+          echo "digest=${DIGEST}" >> $GITHUB_OUTPUT
+        id: push
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign chart with cosign (keyless)
+        run: |
+          cosign sign --yes ${{ env.REGISTRY }}/k8sonlab/inventory@${{ steps.push.outputs.digest }}
+
+      - name: Publish Artifact Hub repository metadata (verified publisher)
+        env:
+          ARTIFACTHUB_REPOSITORY_ID: ${{ vars.ARTIFACTHUB_REPOSITORY_ID }}
+        run: |
+          if [ -z "${ARTIFACTHUB_REPOSITORY_ID}" ]; then
+            echo "ARTIFACTHUB_REPOSITORY_ID is not set; skipping verified publisher metadata"
+            exit 0
+          fi
+          printf 'repositoryID: %s\n' "${ARTIFACTHUB_REPOSITORY_ID}" > artifacthub-repo.yml
+          curl -sSL https://github.com/oras-project/oras/releases/download/v1.2.0/oras_1.2.0_linux_amd64.tar.gz | tar -xz oras
+          ./oras push ${{ env.REGISTRY }}/k8sonlab/inventory:artifacthub.io \
+            --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+            artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
 
       - name: Release summary
         run: |
