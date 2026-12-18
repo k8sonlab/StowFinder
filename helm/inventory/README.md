@@ -70,6 +70,16 @@ Note that `backend.env` replaces the default list, so keep `NODE_ENV` and `PORT`
 
 Out of the box **there is no login and everyone is an administrator**. After installing, open the app, go to **Settings**, create an administrator account and turn on **Require login**. Put the app behind HTTPS if it is reachable from outside your network. Google / OpenID Connect sign-in is configured with the `PUBLIC_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and optional `OIDC_ISSUER` environment variables under `backend.env` (take the secret from a Secret).
 
+## Verify the chart signature
+
+Release charts are signed with [cosign](https://github.com/sigstore/cosign) (keyless, through GitHub Actions), and the chart values are validated by a `values.schema.json`, so a mistyped value fails at `helm install` instead of at runtime. To verify a chart before installing it:
+
+```bash
+cosign verify ghcr.io/k8sonlab/inventory:<x.y.z> \
+  --certificate-identity-regexp '^https://github.com/k8sonlab/inventory/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 ## Values
 
 | Key | Default | Description |
