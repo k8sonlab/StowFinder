@@ -90,7 +90,7 @@ const THEME_OPTIONS = [
 
 const { state: auth, isAdmin } = useAuth();
 const links = computed(() => [
-  ...LINKS,
+  ...LINKS.filter((link) => isAdmin.value || link.to.params?.section !== 'backup'),
   ...(isAdmin.value ? [SETTINGS_LINK] : auth.user ? [ACCOUNT_LINK] : [SIGN_IN_LINK])
 ]);
 const leave = async () => {

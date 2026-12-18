@@ -2,7 +2,7 @@
   <div class="manage-view">
     <div class="choice-bar family-bar" role="group" aria-label="What to manage">
       <button
-        v-for="tab in TABS"
+        v-for="tab in tabs"
         :key="tab.variant"
         type="button"
         class="choice"
@@ -52,6 +52,7 @@ import { computed, inject, ref, onMounted, watch } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import FieldOptionsCard from '../components/FieldOptionsCard.vue';
 import { backupService, categoriesService } from '../services/api.js';
+import { useAuth } from '../composables/useAuth.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
 
 // One card per item family; `fields` are the catalog enum types shown in the item forms' dropdowns
@@ -129,9 +130,14 @@ const TABS = [
 
 // #/manage/categories or #/manage/backup opens that section directly (no router in some tests, hence the default)
 const route = inject(routeLocationKey, null);
-const fromAddress = () => (TABS.some((tab) => tab.variant === route?.params?.section) ? route.params.section : '');
+// Backups hand out the whole database and restoring replaces it, so only administrators see them
+const { isAdmin } = useAuth();
+const tabs = computed(() => (isAdmin.value ? TABS : TABS.filter((tab) => tab.variant !== 'backup')));
+const fromAddress = () => (tabs.value.some((tab) => tab.variant === route?.params?.section) ? route.params.section : '');
 const selected = ref(fromAddress());
 watch(() => route?.params?.section, () => { selected.value = fromAddress(); });
+// Losing administrator rights (for example by signing out) closes the backup section
+watch(isAdmin, (admin) => { if (!admin && selected.value === 'backup') selected.value = ''; });
 const selectedGroup = computed(() => FIELD_GROUPS.find((group) => group.variant === selected.value));
 
 const categories = ref([]);

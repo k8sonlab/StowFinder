@@ -130,4 +130,17 @@ describe('App with login', () => {
     expect(wrapper.get('.settings-toggle').classes()).toContain('active');
     expect(wrapper.find('.settings-stub').exists()).toBe(true);
   });
+
+  it('shows the backup page link to administrators only', async () => {
+    authService.getSession.mockResolvedValue(session());
+    const admin = await mountApp('/items');
+    expect(await menuLinks(admin.wrapper)).toContain('Backup & restore');
+
+    resetAuth();
+    authService.getSession.mockResolvedValue(WRITER);
+    const writer = await mountApp('/items');
+    const links = await menuLinks(writer.wrapper);
+    expect(links).not.toContain('Backup & restore');
+    expect(links).toContain('Categories');
+  });
 });
