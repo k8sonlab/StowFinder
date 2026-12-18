@@ -1,5 +1,5 @@
 <template>
-  <form v-if="editing" class="quantity-editor" @submit.prevent="save">
+  <form v-if="editing && canWrite" class="quantity-editor" @submit.prevent="save">
     <div class="quantity-controls">
       <input
         ref="input"
@@ -23,8 +23,9 @@
     v-else
     type="button"
     class="quantity-button"
-    :aria-label="`Edit quantity for ${label}, current quantity ${item.quantity}`"
-    title="Click to edit quantity"
+    :aria-label="canWrite ? `Edit quantity for ${label}, current quantity ${item.quantity}` : `Quantity for ${label}: ${item.quantity}`"
+    :title="canWrite ? 'Click to edit quantity' : 'Read-only access'"
+    :disabled="!canWrite"
     @click="start"
   >{{ item.quantity }}</button>
 </template>
@@ -32,6 +33,9 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
 import { itemsService } from '../services/api.js';
+import { useAuth } from '../composables/useAuth.js';
+
+const { canWrite } = useAuth();
 
 const props = defineProps({
   item: { type: Object, required: true }

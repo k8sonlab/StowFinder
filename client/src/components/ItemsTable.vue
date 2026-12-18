@@ -52,8 +52,8 @@
             </div>
           </td>
           <td class="actions">
-            <button class="btn-icon" title="Edit" :aria-label="`Edit ${itemName(item)}`" @click="emit('edit', item)"><AppIcon name="edit" /></button>
-            <button class="btn-icon" title="Delete" :aria-label="`Delete ${itemName(item)}`" @click="emit('delete', item)"><AppIcon name="trash" /></button>
+            <button v-if="canWrite" class="btn-icon" title="Edit" :aria-label="`Edit ${itemName(item)}`" @click="emit('edit', item)"><AppIcon name="edit" /></button>
+            <button v-if="canWrite" class="btn-icon" title="Delete" :aria-label="`Delete ${itemName(item)}`" @click="emit('delete', item)"><AppIcon name="trash" /></button>
           </td>
         </tr>
       </tbody>
@@ -86,10 +86,12 @@
 import AppIcon from './AppIcon.vue';
 import { computed, ref, watch } from 'vue';
 import QuantityEditor from './QuantityEditor.vue';
+import { useAuth } from '../composables/useAuth.js';
 import { loadLocationPhotos, photoLinkFor } from '../composables/useLocationPhotos.js';
 import { STORAGE_COLUMN, defaultSortKey, resolveTableKind, sortItems } from '../config/tableColumns.js';
 
 const PAGE_SIZE = 20;
+const { canWrite } = useAuth();
 
 // The storage number links to the location photo when its box (or shelf) has a square on one
 loadLocationPhotos();

@@ -27,8 +27,8 @@
           {{ cat.name }}
         </option>
       </select>
-      <button class="btn-primary" @click="openAddForm">+ Add Item</button>
-      <button class="btn-primary" @click="showBulkForm = true">+ Add Multiple</button>
+      <button v-if="canWrite" class="btn-primary" @click="openAddForm">+ Add Item</button>
+      <button v-if="canWrite" class="btn-primary" @click="showBulkForm = true">+ Add Multiple</button>
     </div>
 
     <p v-if="error" class="items-error" role="alert">{{ error }}</p>
@@ -104,6 +104,9 @@ import { itemsService, categoriesService, locationsService } from '../services/a
 import { useItemsSearch } from '../composables/useItemsSearch.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
 import { formTypeForItem } from '../config/itemForms.js';
+import { useAuth } from '../composables/useAuth.js';
+
+const { canWrite } = useAuth();
 
 const props = defineProps({
   selectedCategory: {
