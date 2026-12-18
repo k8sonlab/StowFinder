@@ -20,7 +20,7 @@ The chart is published as an OCI artifact on GHCR:
 kubectl create namespace inventory
 kubectl -n inventory create secret generic inventory-db --from-literal=password='<a strong password>'
 
-helm install inventory oci://ghcr.io/k8sonlab/inventory --version <x.y.z> \
+helm install inventory oci://ghcr.io/k8sonlab/inventory/inventory --version <x.y.z> \
   -n inventory -f my-values.yaml
 ```
 
@@ -29,7 +29,7 @@ Find the available versions on the [Artifact Hub page](https://artifacthub.io/pa
 To try it without a Gateway:
 
 ```bash
-helm install inventory oci://ghcr.io/k8sonlab/inventory --version <x.y.z> -n inventory --set httpRoute.enabled=false
+helm install inventory oci://ghcr.io/k8sonlab/inventory/inventory --version <x.y.z> -n inventory --set httpRoute.enabled=false
 kubectl -n inventory port-forward svc/inventory-frontend 8080:80
 ```
 
@@ -75,7 +75,7 @@ Out of the box **there is no login and everyone is an administrator**. After ins
 Release charts are signed with [cosign](https://github.com/sigstore/cosign) (keyless, through GitHub Actions), and the chart values are validated by a `values.schema.json`, so a mistyped value fails at `helm install` instead of at runtime. To verify a chart before installing it:
 
 ```bash
-cosign verify ghcr.io/k8sonlab/inventory:<x.y.z> \
+cosign verify ghcr.io/k8sonlab/inventory/inventory:<x.y.z> \
   --certificate-identity-regexp '^https://github.com/k8sonlab/inventory/\.github/workflows/release\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
