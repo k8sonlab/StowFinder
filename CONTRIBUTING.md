@@ -57,4 +57,4 @@ Releases are automatic. Maintainers do not tag by hand.
 
 ## Security
 
-The app has no built-in authentication. Do not expose it to the internet without a VPN or an authenticating proxy in front of it.
+Login is optional and **off by default**: with it off, anybody who can reach the app has the access level set under Settings (administrator unless you change it). Before exposing the app beyond your own network, create an administrator account, turn login on, and serve it over HTTPS. See [Login, accounts and settings](./README.md#login-accounts-and-settings).

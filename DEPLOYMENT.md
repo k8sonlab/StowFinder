@@ -287,15 +287,28 @@ kubectl describe pvc inventory-pvc -n inventory
 - Mount Path: /data in backend pod
 ```
 
-### Backup Database
+### Backup and restore
+
+The simplest and safest way, for SQLite and PostgreSQL alike, is the app itself: an administrator opens cog menu → **Backup & restore** and downloads the JSON file (tick *Include accounts, access levels and settings* if you want accounts too, and keep that file secret). **Restore** on the same page replaces all data in one transaction. Do this before every upgrade.
+
+With **PostgreSQL**, also back the database up with your normal tooling (`pg_dump`, managed snapshots). With **SQLite** you can copy the file as well:
 
 ```bash
 # Copy database from pod
 kubectl cp inventory/inventory-backend-xxx:/data/inventory.db ./inventory-backup.db -n inventory
-
-# Restore from backup
-kubectl cp ./inventory-backup.db inventory/inventory-backend-xxx:/data/inventory.db -n inventory
 ```
+
+## Production checklist
+
+Before you let other people use it:
+
+1. **Several replicas need PostgreSQL.** SQLite is one file on one volume; use `DB_TYPE=postgres` for more than one backend pod. Photos and sessions are in the database, so replicas share them.
+2. **Serve it over HTTPS** at the gateway. The sign-in cookie is marked `Secure` when the gateway reports the request as HTTPS (`X-Forwarded-Proto`), and the Android app only installs over HTTPS.
+3. **Create an administrator, then turn login on** (Settings). Until then, visitors have the access level set under Settings, which is *Admin* by default.
+4. **Optional Google sign-in:** set `PUBLIC_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (the secret from a Kubernetes Secret) under `backend.env`, see `values.yaml` and the [README](README.md#sign-in-with-google).
+5. **Collect the logs.** Access and audit lines are JSON on stdout (README: *Logging and audit trail*); pods are ephemeral.
+6. **Probes:** liveness `/healthz`, readiness `/healthz/ready` (already set in the chart).
+7. **Back up** (above), and try a restore once on a scratch instance so you know it works.
 
 ## Troubleshooting
 
