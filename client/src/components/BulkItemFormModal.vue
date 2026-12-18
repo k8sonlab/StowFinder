@@ -36,14 +36,24 @@
             <tr v-for="(row, index) in rows" :key="row.id">
               <th scope="row">{{ index + 1 }}</th>
               <td v-for="field in type.fields" :key="field.key" :data-label="field.label">
+                <EnumSelect
+                  v-if="field.kind === 'select'"
+                  v-model="valuesFor(row, field)[field.key]"
+                  :options="enumOptions[field.enumType] || []"
+                  :enum-type="field.enumType"
+                  :label="field.label"
+                  :aria-label="field.label"
+                  :required="field.required"
+                  compact
+                  @created="addEnumOption(field.enumType, $event)"
+                />
                 <select
-                  v-if="field.kind === 'select' || field.kind === 'choice'"
+                  v-else-if="field.kind === 'choice'"
                   v-model="valuesFor(row, field)[field.key]"
                   :aria-label="field.label"
                   :required="field.required"
                 >
-                  <option v-if="field.kind === 'select'" value="">--</option>
-                  <option v-for="value in field.options || enumOptions[field.enumType] || []" :key="value" :value="value">{{ value }}</option>
+                  <option v-for="value in field.options" :key="value" :value="value">{{ value }}</option>
                 </select>
                 <input
                   v-else-if="field.kind === 'checkbox'"
@@ -106,6 +116,7 @@ import { Copy, Plus, Trash2 } from '@lucide/vue';
 import ModalShell from './ModalShell.vue';
 import { FORM_TYPES, blankCommon, buildPayload, enumTypesOf, formTypeByKey } from '../config/itemForms.js';
 import { itemsService } from '../services/api.js';
+import EnumSelect from './EnumSelect.vue';
 import { useEnumOptions } from '../composables/useEnumOptions.js';
 import { errorMessage, notifyInfo } from '../composables/useNotifications.js';
 
@@ -135,7 +146,7 @@ watch(() => props.categoryName, (categoryName) => {
   if (!typeKey.value) typeKey.value = FORM_TYPES.find((option) => option.belongsTo(categoryName))?.key ?? '';
 });
 
-const { options: enumOptions, load: loadEnumOptions } = useEnumOptions();
+const { options: enumOptions, load: loadEnumOptions, add: addEnumOption } = useEnumOptions();
 watch(type, (current) => {
   if (!current) return;
   if (!drafts.value[current.key]) drafts.value[current.key] = [newRow(), newRow()];

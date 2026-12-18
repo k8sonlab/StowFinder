@@ -17,5 +17,12 @@ export function useEnumOptions() {
     }));
   };
 
-  return { options, load };
+  // A value just saved from a form joins the list at once, in alphabetical place, for every dropdown that shares it
+  const add = (enumType, value) => {
+    const list = options.value[enumType] || [];
+    if (list.some((existing) => existing.toLowerCase() === value.toLowerCase())) return;
+    options.value[enumType] = [...list, value].sort((a, b) => a.localeCompare(b));
+  };
+
+  return { options, load, add };
 }

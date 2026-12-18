@@ -17,10 +17,16 @@
           </label>
           <template v-else>
             <label>{{ field.label }}{{ field.required ? ' *' : '' }}</label>
-            <select v-if="field.kind === 'select'" v-model="valuesFor(field)[field.key]" :required="field.required">
-              <option value="">-- Select {{ field.label }} --</option>
-              <option v-for="value in enumOptions[field.enumType] || []" :key="value" :value="value">{{ value }}</option>
-            </select>
+            <EnumSelect
+              v-if="field.kind === 'select'"
+              v-model="valuesFor(field)[field.key]"
+              :options="enumOptions[field.enumType] || []"
+              :enum-type="field.enumType"
+              :label="field.label"
+              :placeholder="`-- Select ${field.label} --`"
+              :required="field.required"
+              @created="addEnumOption(field.enumType, $event)"
+            />
             <select v-else-if="field.kind === 'choice'" v-model="valuesFor(field)[field.key]" :required="field.required">
               <option v-for="value in field.options" :key="value" :value="value">{{ value }}</option>
             </select>
@@ -75,6 +81,7 @@
 import { computed, ref, watch } from 'vue';
 import ModalShell from './ModalShell.vue';
 import { itemsService } from '../services/api.js';
+import EnumSelect from './EnumSelect.vue';
 import { useEnumOptions } from '../composables/useEnumOptions.js';
 import { errorMessage, notifyError } from '../composables/useNotifications.js';
 import {
@@ -113,7 +120,7 @@ const selectedType = computed({
 
 const valuesFor = (field) => (field.target === 'common' ? common.value : fields.value);
 
-const { options: enumOptions, load: loadEnumOptions } = useEnumOptions();
+const { options: enumOptions, load: loadEnumOptions, add: addEnumOption } = useEnumOptions();
 watch(type, (current) => {
   if (current) loadEnumOptions(enumTypesOf(current));
 }, { immediate: true });

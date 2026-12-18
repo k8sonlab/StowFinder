@@ -10,7 +10,7 @@ vi.mock('../src/services/api.js', () => ({
   itemsService: { getAll: vi.fn(), update: vi.fn(), create: vi.fn(), delete: vi.fn(), updateQuantity: vi.fn() },
   categoriesService: { getAll: vi.fn() },
   locationsService: { getBoxes: vi.fn() },
-  enumsService: { getValues: vi.fn() }
+  enumsService: { getValues: vi.fn(), createValue: vi.fn() }
 }));
 
 enableAutoUnmount(afterEach);
@@ -56,10 +56,10 @@ describe('adding a battery', () => {
     const wrapper = await openAddDialog('Batteries');
     expect(enumsService.getValues.mock.calls.map(([type]) => type).sort())
       .toEqual(['battery_company', 'battery_model', 'battery_size', 'battery_type']);
-    expect(options(wrapper, '.battery-fields', 'Size')).toEqual(['-- Select Size --', 'AA', 'AAA']);
-    expect(options(wrapper, '.battery-fields', 'Company')).toEqual(['-- Select Company --', 'Duracell']);
-    expect(options(wrapper, '.battery-fields', 'Model')).toEqual(['-- Select Model --', 'Plus']);
-    expect(options(wrapper, '.battery-fields', 'Type')).toEqual(['-- Select Type --', 'Alkaline']);
+    expect(options(wrapper, '.battery-fields', 'Size')).toEqual(['-- Select Size --', 'AA', 'AAA', '+ Add new…']);
+    expect(options(wrapper, '.battery-fields', 'Company')).toEqual(['-- Select Company --', 'Duracell', '+ Add new…']);
+    expect(options(wrapper, '.battery-fields', 'Model')).toEqual(['-- Select Model --', 'Plus', '+ Add new…']);
+    expect(options(wrapper, '.battery-fields', 'Type')).toEqual(['-- Select Type --', 'Alkaline', '+ Add new…']);
   });
 
   it('still opens when one option list cannot be loaded, and offers the others', async () => {
@@ -68,8 +68,8 @@ describe('adding a battery', () => {
       return { data: ENUMS[type] || [] };
     });
     const wrapper = await openAddDialog('Batteries');
-    expect(options(wrapper, '.battery-fields', 'Size')).toEqual(['-- Select Size --', 'AA', 'AAA']);
-    expect(options(wrapper, '.battery-fields', 'Model')).toEqual(['-- Select Model --']);
+    expect(options(wrapper, '.battery-fields', 'Size')).toEqual(['-- Select Size --', 'AA', 'AAA', '+ Add new…']);
+    expect(options(wrapper, '.battery-fields', 'Model')).toEqual(['-- Select Model --', '+ Add new…']);
   });
 });
 
@@ -198,10 +198,10 @@ describe('choosing the kind of item', () => {
 
   it('loads the option lists of the newly chosen kind', async () => {
     const wrapper = await openAddDialog('Nuts');
-    expect(options(wrapper, '.nut-fields', 'Size')).toEqual(['-- Select Size --', 'M3', 'M4']);
+    expect(options(wrapper, '.nut-fields', 'Size')).toEqual(['-- Select Size --', 'M3', 'M4', '+ Add new…']);
     await wrapper.get('.modal-form select').setValue('RC Parts');
     await flushPromises();
-    expect(options(wrapper, '.rc-part-fields', 'Company')).toEqual(['-- Select Company --', 'Traxxas']);
+    expect(options(wrapper, '.rc-part-fields', 'Company')).toEqual(['-- Select Company --', 'Traxxas', '+ Add new…']);
   });
 });
 
@@ -287,5 +287,70 @@ describe('notes', () => {
     expect(wrapper.get('.notes-text').text()).toBe('Line one\nLine two');
     await wrapper.get('.modal-actions .btn-secondary').trigger('click');
     expect(wrapper.find('.modal-box').exists()).toBe(false);
+  });
+});
+
+describe('adding a field value without leaving the form', () => {
+  const addValue = async (wrapper, container, label, text) => {
+    await group(wrapper, container, label).get('select').setValue('__add_new__');
+    await group(wrapper, container, label).get('input').setValue(text);
+    await group(wrapper, container, label).get('.add-confirm').trigger('click');
+    await flushPromises();
+  };
+
+  it('saves the new value, selects it and keeps everything already typed', async () => {
+    enumsService.createValue.mockResolvedValue({ data: {} });
+    const wrapper = await openAddDialog('Batteries');
+    await fill(wrapper, '.battery-fields', 'Size', 'AAA');
+    await fill(wrapper, '.modal-form', 'Quantity', 5);
+    await addValue(wrapper, '.battery-fields', 'Company', 'Energizer');
+
+    expect(enumsService.createValue).toHaveBeenCalledWith('battery_company', 'Energizer');
+    const company = group(wrapper, '.battery-fields', 'Company').get('select');
+    expect(company.element.value).toBe('Energizer');
+    expect(options(wrapper, '.battery-fields', 'Company')).toEqual(['-- Select Company --', 'Duracell', 'Energizer', '+ Add new…']);
+    expect(group(wrapper, '.battery-fields', 'Size').get('select').element.value).toBe('AAA');
+    expect(group(wrapper, '.modal-form', 'Quantity').get('input').element.value).toBe('5');
+    expect(wrapper.find('.modal-form').exists()).toBe(true);
+
+    // ...and the saved item carries the new value
+    await fill(wrapper, '.modal-form', 'Storage / Box Location', 'box-1');
+    await wrapper.get('form.modal-form').trigger('submit');
+    await flushPromises();
+    expect(itemsService.create).toHaveBeenCalledWith(expect.objectContaining({ source_type: 'battery', company: 'Energizer', size: 'AAA', quantity: 5, box_id: 'box-1' }));
+  });
+
+  it('puts the new value in alphabetical place', async () => {
+    enumsService.createValue.mockResolvedValue({ data: {} });
+    const wrapper = await openAddDialog('Batteries');
+    await addValue(wrapper, '.battery-fields', 'Company', 'Aardvark Power');
+    expect(options(wrapper, '.battery-fields', 'Company')).toEqual(['-- Select Company --', 'Aardvark Power', 'Duracell', '+ Add new…']);
+  });
+
+  it.each([
+    ['Screws', '.screw-fields', 'Material', 'screw_material'],
+    ['Nuts', '.nut-fields', 'Size', 'nut_size'],
+    ['RC Parts', '.rc-part-fields', 'Company', 'rc_company']
+  ])('is available in %s too', async (type, container, label, enumType) => {
+    enumsService.createValue.mockResolvedValue({ data: {} });
+    const wrapper = await openAddDialog(type);
+    await addValue(wrapper, container, label, 'Brand new');
+    expect(enumsService.createValue).toHaveBeenCalledWith(enumType, 'Brand new');
+    expect(group(wrapper, container, label).get('select').element.value).toBe('Brand new');
+  });
+
+  it('is offered by every dropdown that uses field options, and not by the fixed choices', async () => {
+    const { FORM_TYPES } = await import('../src/config/itemForms.js');
+    for (const formType of FORM_TYPES) {
+      const wrapper = await openAddDialog(null);
+      await wrapper.get('.modal-form select').setValue(formType.key);
+      await flushPromises();
+      const dropdowns = formType.fields.filter((field) => field.kind === 'select').length;
+      expect(wrapper.findAll('.enum-select'), formType.label).toHaveLength(dropdowns);
+      for (const select of wrapper.findAll('.enum-select select')) {
+        expect(select.findAll('option').at(-1).text()).toBe('+ Add new…');
+      }
+      wrapper.unmount();
+    }
   });
 });
