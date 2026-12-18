@@ -4,7 +4,7 @@
 
 This guide covers deploying the Inventory Management System to Kubernetes using Helm charts. The deployment consists of:
 - **Frontend**: Vue.js 3 + Vite, served via Nginx (2+ replicas with auto-scaling)
-- **Backend**: Node.js + Express, running the API server (2+ replicas with auto-scaling)
+- **Backend**: Node.js + Express, running the API server (1 replica by default; more need PostgreSQL)
 - **Storage**: Persistent volume for SQLite database
 - **Networking**: Gateway API with HTTPRoute support for frontend access
 - **CI/CD**: GitHub Actions workflows for automated builds and deployments
@@ -259,7 +259,7 @@ kubectl scale deployment inventory-frontend -n inventory --replicas=3
 
 ### Autoscaling (Horizontal Pod Autoscaler)
 
-By default, both deployments have HPA enabled (2-5 replicas, 70% CPU target).
+The frontend has HPA enabled by default (2-5 replicas, 70% CPU target). The backend runs one replica with HPA off, because the default SQLite database cannot be shared; enable `backend.autoscaling` only together with PostgreSQL (`DB_TYPE=postgres`).
 
 ```bash
 # View HPA status
