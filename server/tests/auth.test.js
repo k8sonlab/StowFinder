@@ -120,6 +120,20 @@ test('an administrator can still sign in while login is off, to manage a read-on
   assert.equal((await admin('PUT', '/api/settings', { anonymous_access: 'write' })).status, 200);
 });
 
+test('with login off and visitors read-only, a write account can sign in and change inventory, but not manage anything', async () => {
+  await AppSettings.set('anonymous_access', 'read');
+  const visitor = client();
+  assert.equal((await visitor('POST', '/api/categories', { name: 'Nope' })).status, 403);
+  const writer = await loginAs('writer', 'write');
+  assert.equal((await writer('GET', '/api/auth/session')).json.access, 'write');
+  assert.equal((await writer('POST', '/api/categories', { name: 'Allowed' })).status, 201);
+  assert.equal((await writer('GET', '/api/backup')).status, 403);
+  assert.equal((await writer('GET', '/api/users')).status, 403);
+  assert.equal((await visitor('POST', '/api/categories', { name: 'Still nope' })).status, 403, 'others stay read-only');
+  const reader = await loginAs('reader', 'read');
+  assert.equal((await reader('GET', '/api/auth/session')).json.access, 'read');
+});
+
 test('login cannot be turned on until an active administrator exists', async () => {
   const anonymous = client();
   const refused = await anonymous('PUT', '/api/settings', { login_enabled: true });
