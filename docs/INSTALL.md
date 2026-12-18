@@ -43,7 +43,7 @@ This starts PostgreSQL, the API and the web app (the same nginx image as product
 
 Release charts and images are published to GHCR on every release:
 
-- `oci://ghcr.io/k8sonlab/inventory` (chart)
+- `oci://ghcr.io/k8sonlab/inventory/inventory` (chart)
 - `ghcr.io/k8sonlab/inventory-server`, `ghcr.io/k8sonlab/inventory-client` (images)
 
 ### Create the database secret
@@ -80,7 +80,7 @@ httpRoute:
 ### Install
 
 ```bash
-helm install inventory oci://ghcr.io/k8sonlab/inventory --version <x.y.z> \
+helm install inventory oci://ghcr.io/k8sonlab/inventory/inventory --version <x.y.z> \
   -n inventory -f my-values.yaml
 kubectl -n inventory get pods
 ```

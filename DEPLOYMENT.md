@@ -93,7 +93,7 @@ EOF
 
 ```bash
 # Install the published chart from GHCR (OCI, so there is no `helm repo add`)
-helm install inventory oci://ghcr.io/k8sonlab/inventory --version <x.y.z> \
+helm install inventory oci://ghcr.io/k8sonlab/inventory/inventory --version <x.y.z> \
   --namespace inventory \
   --create-namespace
 
