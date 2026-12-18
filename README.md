@@ -14,10 +14,13 @@ A full-stack inventory management application with Node.js backend, PostgreSQL d
 
 ## Documentation
 
-- [Installation guide](docs/INSTALL.md): local, Docker Compose and Helm, configuration reference
-- [User guide](docs/USER-GUIDE.md): day-to-day use
-- [DEPLOYMENT.md](DEPLOYMENT.md): Kubernetes and chart details
-- [CONTRIBUTING.md](CONTRIBUTING.md)
+| Document | For |
+| --- | --- |
+| [Installation guide](docs/INSTALL.md) | local, Docker Compose and Helm, configuration reference |
+| [User guide](docs/USER-GUIDE.md) | using the app every day: adding items, shelves and boxes, photos, accounts, backups |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | running it on Kubernetes with Helm, Envoy Gateway, PostgreSQL |
+| [API reference](docs/API.md) | every endpoint and the access level it needs |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | tests, pull requests and how releases are versioned |
 
 ## Project Structure
 
@@ -60,7 +63,12 @@ inventory/
 - ✅ **Dynamic Parameters**: Different item types have different parameters (stored as JSON)
 - ✅ **Quantity Tracking**: Keep track of stock levels
 - ✅ **Catalog Reference**: Centralized catalog of options (sizes, colors, companies, etc.)
-- ✅ **Responsive Vue.js UI**: Modern, mobile-friendly interface
+- ✅ **Responsive Vue.js UI**: Modern, mobile-friendly interface with light and dark themes
+- ✅ **Add values as you go**: every dropdown has a `-- New entry --` choice, so you never leave a half-filled form
+- ✅ **Location photos**: mark shelves on a photo of your storage; photos live in the database
+- ✅ **Accounts and login**: Read / Write / Admin levels, optional login, Google sign-in by linking
+- ✅ **Installable on Android** (PWA) and **JSON access and audit logs**
+- ✅ **Backup and restore** of everything, optionally including accounts
 - ✅ **REST API**: Fully documented REST endpoints
 - ✅ **Docker & Kubernetes Ready**: Deploy anywhere
 
@@ -298,11 +306,7 @@ Both need an **administrator** and are on the **Manage → 💾 Backup** tab (co
 - `DELETE /api/categories/:id` - Delete category
 
 ### Storage (Shelves & Boxes)
-- `GET /api/storage/shelves` - List all shelves
-- `POST /api/storage/shelves` - Create shelf
-- `GET /api/storage/boxes` - List all boxes
-- `POST /api/storage/boxes` - Create box
-- `DELETE /api/storage/boxes/:id` - Delete box
+Under `/api/locations`: shelves (`GET/POST /shelves`, `PUT/DELETE /shelves/:id`, `PUT /shelves/:id/move-boxes`) and boxes (`GET/POST /boxes`, `PUT/DELETE /boxes/:id`, `PUT /boxes/:id/move`). See the [API reference](docs/API.md) for these, field options, photos, sign-in, accounts and settings.
 
 ## Environment Variables
 
@@ -423,11 +427,10 @@ psql -U inventory_user -d inventory_db
 
 ## Next Steps
 
-1. ✅ **Excel Import**: Run setup script to import your inventory
-2. 🎨 **Customize UI**: Update Vue components to match your preferences
-3. 📊 **Add Reports**: Create export/statistics functionality
-4. 🔐 **Authentication**: Add user login if needed
-5. 📱 **Mobile App**: Build a mobile version or PWA
+1. Import your inventory (`npm run import-excel`) or start adding items in the app.
+2. Set up shelves and boxes under **Manage Locations**, and optionally photos of your storage.
+3. Turn on login under **Settings** once you have created an administrator account, and set up backups.
+4. Read the [user guide](docs/USER-GUIDE.md).
 
 ## Contributors
 
