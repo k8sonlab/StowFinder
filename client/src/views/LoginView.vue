@@ -11,20 +11,30 @@
       <label for="login-password">Password</label>
       <input id="login-password" v-model="password" type="password" autocomplete="current-password" required />
 
-      <p v-if="error" class="login-error" role="alert">{{ error }}</p>
+      <p v-if="error || redirectError" class="login-error" role="alert">{{ error || redirectError }}</p>
       <button type="submit" class="btn-primary" :disabled="busy">{{ busy ? 'Signing in…' : 'Sign in' }}</button>
+
+      <template v-if="auth.oidc.enabled">
+        <p class="login-or">or</p>
+        <a class="btn-google" :href="authService.oidcStartUrl('login')">Sign in with {{ auth.oidc.provider }}</a>
+      </template>
     </form>
   </section>
 </template>
 
 <script setup>
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { authService } from '../services/api.js';
+import { googleMessage } from '../utils/googleMessages.js';
 import { signIn, useAuth } from '../composables/useAuth.js';
 import { errorMessage } from '../composables/useNotifications.js';
 
 const { state: auth } = useAuth();
 const router = useRouter();
+const route = useRoute();
+// Coming back from the provider with a problem (for example a Google account that is not linked)
+const redirectError = computed(() => googleMessage(route.query.error));
 const username = ref('');
 const password = ref('');
 const error = ref('');
@@ -116,6 +126,29 @@ input:focus {
 
 .btn-primary:hover {
   background: var(--accent-solid-hover);
+}
+
+.login-or {
+  margin: 0.25rem 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.btn-google {
+  display: block;
+  padding: 0.75rem;
+  text-align: center;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.btn-google:hover {
+  border-color: var(--accent);
 }
 
 .btn-primary:disabled {

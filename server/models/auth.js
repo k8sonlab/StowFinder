@@ -53,6 +53,7 @@ export class User {
 
   static async delete(id) {
     await exec(`DELETE FROM sessions WHERE user_id = ${ph(1)}`, [id]);
+    await exec(`DELETE FROM user_identities WHERE user_id = ${ph(1)}`, [id]);
     await exec(`DELETE FROM users WHERE id = ${ph(1)}`, [id]);
   }
 
@@ -102,6 +103,33 @@ export class Session {
 }
 
 // Full control is the default, so an existing installation behaves exactly as before until login is turned on
+// A sign-in with an outside provider (Google) that belongs to one account
+export class Identity {
+  static async find(issuer, subject) {
+    return await queryOne(`SELECT * FROM user_identities WHERE issuer = ${ph(1)} AND subject = ${ph(2)}`, [issuer, subject]);
+  }
+
+  static async forUser(userId, issuer) {
+    return await queryOne(`SELECT id, email, created_at FROM user_identities WHERE user_id = ${ph(1)} AND issuer = ${ph(2)}`, [userId, issuer]);
+  }
+
+  static async emailsByUser(issuer) {
+    const rows = await query(`SELECT user_id, email FROM user_identities WHERE issuer = ${ph(1)}`, [issuer]);
+    return new Map(rows.map((row) => [row.user_id, row.email || '']));
+  }
+
+  static async link({ userId, issuer, subject, email }) {
+    await exec(
+      `INSERT INTO user_identities (id, user_id, issuer, subject, email, created_at) VALUES (${ph(1)}, ${ph(2)}, ${ph(3)}, ${ph(4)}, ${ph(5)}, ${NOW()})`,
+      [uuidv4(), userId, issuer, subject, email ?? null]
+    );
+  }
+
+  static async unlink(userId, issuer) {
+    await exec(`DELETE FROM user_identities WHERE user_id = ${ph(1)} AND issuer = ${ph(2)}`, [userId, issuer]);
+  }
+}
+
 export const SETTING_DEFAULTS = { login_enabled: 'false', anonymous_access: 'admin' };
 
 export class AppSettings {

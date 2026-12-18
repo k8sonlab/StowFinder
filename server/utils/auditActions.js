@@ -43,6 +43,8 @@ export const AUDIT_ACTIONS = [
   ['POST', /^\/api\/users$/, 'user.create', 'user', (req) => ({ username: text(object(req.body).username, 64), role: text(object(req.body).role, 10) })],
   ['PUT', /^\/api\/users\/([^/]+)$/, 'user.update', 'user', (req) => ({ changed_fields: fieldNames(req.body), role: text(object(req.body).role, 10), disabled: object(req.body).disabled })],
   ['DELETE', /^\/api\/users\/([^/]+)$/, 'user.delete', 'user', () => ({})],
+  ['DELETE', /^\/api\/users\/([^/]+)\/identity$/, 'user.unlink_google', 'user', () => ({})],
+  ['DELETE', /^\/api\/auth\/oidc\/link$/, 'auth.oidc_unlink', 'user', () => ({})],
   ['PUT', /^\/api\/settings$/, 'settings.update', 'settings', (req) => ({ login_enabled: object(req.body).login_enabled, anonymous_access: text(object(req.body).anonymous_access, 10) })],
 
   // Reading the whole database out is audited too

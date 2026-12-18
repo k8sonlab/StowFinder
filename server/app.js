@@ -15,6 +15,7 @@ import backupRoutes from './routes/backup.js';
 import photoRoutes from './routes/photos.js';
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
+import oidcRoutes from './routes/oidc.js';
 import settingsRoutes from './routes/settings.js';
 import { authenticate, authorize } from './utils/auth.js';
 
@@ -52,6 +53,7 @@ export function createApp() {
   app.use('/api/enums', enumRoutes);
   app.use('/api/backup', backupRoutes);
   app.use('/api/photos', photoRoutes);
+  app.use('/api/auth/oidc', oidcRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/settings', settingsRoutes);

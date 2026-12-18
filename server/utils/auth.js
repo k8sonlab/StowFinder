@@ -53,22 +53,22 @@ export function readCookie(req, name = COOKIE_NAME) {
   return null;
 }
 
-const isSecure = (req) => req.secure || String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+export const isSecureRequest = (req) => req.secure || String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
 
 function cookieHeader(req, value, maxAgeSeconds) {
-  return `${COOKIE_NAME}=${value}; Max-Age=${maxAgeSeconds}; Path=/; HttpOnly; SameSite=Lax${isSecure(req) ? '; Secure' : ''}`;
+  return `${COOKIE_NAME}=${value}; Max-Age=${maxAgeSeconds}; Path=/; HttpOnly; SameSite=Lax${isSecureRequest(req) ? '; Secure' : ''}`;
 }
 
 export async function startSession(req, res, userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   await Session.create({ idHash: hashToken(token), userId, expiresAt: Date.now() + SESSION_MS, userAgent: String(req.headers?.['user-agent'] || '').slice(0, 200) });
-  res.setHeader('Set-Cookie', cookieHeader(req, token, SESSION_DAYS * 24 * 3600));
+  res.append('Set-Cookie', cookieHeader(req, token, SESSION_DAYS * 24 * 3600));
 }
 
 export async function endSession(req, res) {
   const token = readCookie(req);
   if (token) await Session.delete(hashToken(token));
-  res.setHeader('Set-Cookie', cookieHeader(req, '', 0));
+  res.append('Set-Cookie', cookieHeader(req, '', 0));
 }
 
 export const currentSessionHash = (req) => (readCookie(req) ? hashToken(readCookie(req)) : '');

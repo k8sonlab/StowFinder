@@ -6,9 +6,11 @@ import { resetAuth, useAuth } from '../src/composables/useAuth.js';
 import { resetNotifications } from '../src/composables/useNotifications.js';
 import { cancelButton, confirmButton, mountWithHost, toastTexts } from './helpers.js';
 
+const mockRoute = vi.hoisted(() => ({ query: {} }));
+vi.mock('vue-router', () => ({ useRoute: () => mockRoute }));
 vi.mock('../src/services/api.js', () => ({
-  authService: { getSession: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() },
-  usersService: { getAll: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
+  authService: { getSession: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), unlinkGoogle: vi.fn(), oidcStartUrl: (mode) => `/api/auth/oidc/start?mode=${mode}` },
+  usersService: { getAll: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), unlinkGoogle: vi.fn() },
   settingsService: { get: vi.fn(), update: vi.fn() },
   setUnauthorizedHandler: vi.fn()
 }));
@@ -33,6 +35,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   resetAuth();
   resetNotifications();
+  mockRoute.query = {};
   users = [ADMIN, READER];
   settings = { login_enabled: false, anonymous_access: 'admin' };
   usersService.getAll.mockImplementation(async () => ({ data: users.map((user) => ({ ...user })) }));
@@ -271,5 +274,58 @@ describe('SettingsView for everybody signed in', () => {
     await wrapper.findAll('button').find((button) => button.text() === 'Sign out').trigger('click');
     await flushPromises();
     expect(toastTexts(wrapper)).toContain('offline');
+  });
+});
+
+describe('Google sign-in on the settings page', () => {
+  const asWriter = (oidc) => Object.assign(useAuth().state, { loaded: true, access: 'write', login_enabled: true, user: { id: 'u-w', username: 'writer', role: 'write' }, oidc });
+
+  it('says nothing about Google when the server has it switched off', async () => {
+    asWriter({ enabled: false, provider: null, linked_email: null });
+    const wrapper = await mountView();
+    expect(wrapper.find('.google').exists()).toBe(false);
+  });
+
+  it('offers to link a Google account and reports the result of coming back', async () => {
+    asWriter({ enabled: true, provider: 'Google', linked_email: null });
+    mockRoute.query = { oidc_error: 'google_taken' };
+    const wrapper = await mountView();
+    expect(wrapper.get('a.link').attributes('href')).toBe('/api/auth/oidc/start?mode=link');
+    expect(wrapper.get('.notice.bad').text()).toContain('already linked to another account');
+  });
+
+  it('shows the linked address and unlinks it', async () => {
+    asWriter({ enabled: true, provider: 'Google', linked_email: 'ann@gmail.com' });
+    mockRoute.query = { oidc: 'linked' };
+    authService.unlinkGoogle.mockResolvedValue({});
+    authService.getSession.mockResolvedValue({ data: { login_enabled: true, anonymous_access: 'admin', access: 'write', user: { id: 'u-w', username: 'writer', role: 'write' }, oidc: { enabled: true, provider: 'Google', linked_email: null } } });
+    const wrapper = await mountView();
+    expect(wrapper.get('.notice.good').text()).toBe('Your account is linked.');
+    expect(wrapper.get('.google').text()).toContain('ann@gmail.com');
+    await wrapper.findAll('.google button').find((button) => button.text() === 'Unlink').trigger('click');
+    await flushPromises();
+    expect(authService.unlinkGoogle).toHaveBeenCalled();
+    expect(wrapper.find('a.link').exists()).toBe(true);
+    expect(toastTexts(wrapper)).toContain('Unlinked.');
+  });
+
+  it('calls a link without a known address by the provider\'s name', async () => {
+    asWriter({ enabled: true, provider: 'Google', linked_email: '' });
+    const wrapper = await mountView();
+    expect(wrapper.get('.google').text()).toContain('a Google account');
+  });
+
+  it('shows administrators who has a Google account linked, and unlinks it', async () => {
+    users = [ADMIN, { ...READER, google_email: 'reader@gmail.com' }];
+    Object.assign(useAuth().state, { loaded: true, access: 'admin', user: { id: ADMIN.id, username: 'boss', role: 'admin' }, oidc: { enabled: true, provider: 'Google', linked_email: null } });
+    usersService.unlinkGoogle.mockResolvedValue({});
+    const wrapper = await mountView();
+    const row = wrapper.findAll('.user')[1];
+    expect(row.text()).toContain('Google: reader@gmail.com');
+    expect(wrapper.findAll('.user')[0].text()).not.toContain('Google:');
+    await row.findAll('button').find((button) => button.text() === 'Unlink Google').trigger('click');
+    await flushPromises();
+    expect(usersService.unlinkGoogle).toHaveBeenCalledWith('u-read');
+    expect(toastTexts(wrapper)).toContain('reader can no longer sign in with Google.');
   });
 });

@@ -81,7 +81,7 @@ async function turnLoginOn() {
 test('by default nothing changes: no login, everyone can read and change everything', async () => {
   const anonymous = client();
   const session = await anonymous('GET', '/api/auth/session');
-  assert.deepEqual(session.json, { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null });
+  assert.deepEqual(session.json, { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null, oidc: { enabled: false, provider: null, linked_email: null } });
   assert.equal((await anonymous('POST', '/api/categories', { name: 'Open' })).status, 201);
   assert.equal((await anonymous('GET', '/api/backup')).status, 200);
   assert.equal((await anonymous('GET', '/api/settings')).json.login_enabled, false);
@@ -167,7 +167,7 @@ test('with login on, requests without a session are refused but the sign-in rout
   assert.equal((await anonymous('POST', '/api/categories', { name: 'x' })).status, 401);
   assert.equal((await anonymous('GET', '/api/health')).status, 200);
   const session = await anonymous('GET', '/api/auth/session');
-  assert.deepEqual(session.json, { login_enabled: true, anonymous_access: 'admin', access: 'none', user: null });
+  assert.deepEqual(session.json, { login_enabled: true, anonymous_access: 'admin', access: 'none', user: null, oidc: { enabled: false, provider: null, linked_email: null } });
 });
 
 test('signing in sets a long-lived, httpOnly, same-site cookie that keeps you signed in', async () => {

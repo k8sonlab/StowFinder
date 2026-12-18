@@ -1,5 +1,6 @@
 import express from 'express';
-import { ROLES, Session, User } from '../models/auth.js';
+import { Identity, ROLES, Session, User } from '../models/auth.js';
+import { oidcSettings } from '../utils/oidc.js';
 import { USERNAME_PATTERN, hashPassword, validatePassword } from '../utils/auth.js';
 import { sendError } from '../utils/httpErrors.js';
 
@@ -14,7 +15,8 @@ async function wouldLoseLastAdmin(req, id) {
 
 router.get('/', async (req, res) => {
   try {
-    res.json(await User.getAll());
+    const linked = await Identity.emailsByUser(oidcSettings().issuer);
+    res.json((await User.getAll()).map((user) => ({ ...user, google_email: linked.has(user.id) ? linked.get(user.id) : null })));
   } catch (error) {
     sendError(res, error);
   }
@@ -59,6 +61,16 @@ router.put('/:id', async (req, res) => {
     // A new password, or switching the account off, ends its sessions at once
     if (changes.password_hash !== undefined || changes.disabled === true) await Session.deleteForUser(user.id);
     res.json(updated);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// Removes the link to a Google account, for example when someone lost access to theirs
+router.delete('/:id/identity', async (req, res) => {
+  try {
+    await Identity.unlink(req.params.id, oidcSettings().issuer);
+    res.json({ message: 'Google account unlinked' });
   } catch (error) {
     sendError(res, error);
   }

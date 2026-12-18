@@ -148,6 +148,13 @@ export const authService = {
   },
   changePassword(current_password, new_password) {
     return api.post('/auth/password', { current_password, new_password });
+  },
+  unlinkGoogle() {
+    return api.delete('/auth/oidc/link');
+  },
+  // Sign in with Google is a full-page trip to the provider and back, so these are links, not requests
+  oidcStartUrl(mode) {
+    return `${API_BASE}/auth/oidc/start?mode=${mode === 'link' ? 'link' : 'login'}`;
   }
 };
 
@@ -163,6 +170,9 @@ export const usersService = {
   },
   delete(id) {
     return api.delete(`/users/${id}`);
+  },
+  unlinkGoogle(id) {
+    return api.delete(`/users/${id}/identity`);
   }
 };
 

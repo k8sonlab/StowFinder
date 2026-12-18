@@ -7,7 +7,7 @@ import { authService } from '../src/services/api.js';
 import { resetAuth, useAuth } from '../src/composables/useAuth.js';
 
 vi.mock('../src/services/api.js', () => ({
-  authService: { getSession: vi.fn(), login: vi.fn(), logout: vi.fn() },
+  authService: { getSession: vi.fn(), login: vi.fn(), logout: vi.fn(), oidcStartUrl: (mode) => `/api/auth/oidc/start?mode=${mode}` },
   setUnauthorizedHandler: vi.fn()
 }));
 
@@ -75,5 +75,24 @@ describe('LoginView', () => {
     useAuth().state.login_enabled = true;
     await flushPromises();
     expect(wrapper.text()).toContain('Enter your account');
+  });
+
+  it('offers Google when the server has it set up', async () => {
+    const { wrapper } = await mountAt('/login');
+    expect(wrapper.find('.btn-google').exists()).toBe(false);
+    Object.assign(useAuth().state.oidc, { enabled: true, provider: 'Google' });
+    await flushPromises();
+    const button = wrapper.get('.btn-google');
+    expect(button.text()).toBe('Sign in with Google');
+    expect(button.attributes('href')).toBe('/api/auth/oidc/start?mode=login');
+  });
+
+  it('explains what went wrong when Google sends the person back with a problem', async () => {
+    const { wrapper } = await mountAt('/login?error=google_not_linked');
+    expect(wrapper.get('[role="alert"]').text()).toContain('not linked to an account here');
+    const other = await mountAt('/login?error=something-new');
+    expect(other.wrapper.get('[role="alert"]').text()).toContain('did not work');
+    const none = await mountAt('/login');
+    expect(none.wrapper.find('[role="alert"]').exists()).toBe(false);
   });
 });

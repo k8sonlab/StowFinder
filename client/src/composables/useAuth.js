@@ -4,12 +4,13 @@ import { authService, setUnauthorizedHandler } from '../services/api.js';
 const RANK = { none: 0, read: 1, write: 2, admin: 3 };
 
 // Until the server answers, assume the open default; the server enforces the real rules either way
-const state = reactive({ loaded: false, login_enabled: false, anonymous_access: 'write', access: 'admin', user: null });
+const NO_OIDC = { enabled: false, provider: null, linked_email: null };
+const state = reactive({ loaded: false, login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null, oidc: { ...NO_OIDC } });
 
 export async function loadSession() {
   try {
     const { data } = await authService.getSession();
-    Object.assign(state, data);
+    Object.assign(state, { oidc: { ...NO_OIDC } }, data);
   } catch (error) {
     console.error('Could not load the session:', error);
   } finally {
@@ -39,7 +40,7 @@ export function initAuth() {
 }
 
 export function resetAuth() {
-  Object.assign(state, { loaded: false, login_enabled: false, anonymous_access: 'write', access: 'admin', user: null });
+  Object.assign(state, { loaded: false, login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null, oidc: { ...NO_OIDC } });
 }
 
 export function useAuth() {

@@ -249,6 +249,17 @@ async function runMigrations() {
           value VARCHAR(500) NOT NULL
         )`,
 
+        `CREATE TABLE IF NOT EXISTS user_identities (
+          id UUID PRIMARY KEY,
+          user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          issuer VARCHAR(300) NOT NULL,
+          subject VARCHAR(255) NOT NULL,
+          email VARCHAR(320),
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE (issuer, subject),
+          UNIQUE (user_id, issuer)
+        )`,
+
         `CREATE TABLE IF NOT EXISTS photos (
           id UUID PRIMARY KEY,
           caption VARCHAR(255) NOT NULL DEFAULT '',
@@ -552,6 +563,17 @@ async function runMigrations() {
         `CREATE TABLE IF NOT EXISTS app_settings (
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL
+        )`,
+
+        `CREATE TABLE IF NOT EXISTS user_identities (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          issuer TEXT NOT NULL,
+          subject TEXT NOT NULL,
+          email TEXT,
+          created_at DATETIME DEFAULT CURRENT_DATETIME,
+          UNIQUE (issuer, subject),
+          UNIQUE (user_id, issuer)
         )`,
 
         `CREATE TABLE IF NOT EXISTS photos (
