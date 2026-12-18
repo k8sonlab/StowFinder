@@ -5,7 +5,7 @@
         <h1>📦 Inventory Manager</h1>
         <SettingsMenu :version="appVersion" :active="isSettingsPage" />
       </div>
-      <nav aria-label="Main">
+      <nav v-if="!needsLogin" aria-label="Main">
         <router-link to="/items" exact-active-class="active">Items</router-link>
         <router-link
           v-for="cat in categories"
@@ -19,7 +19,12 @@
 
     <p v-if="!online" class="offline-banner" role="status">You are offline. Stock numbers cannot be loaded or saved until the connection is back.</p>
 
-    <main v-if="ready">
+    <p v-if="isReadOnly" class="offline-banner" role="status">You have read-only access. Ask an administrator for write access to change anything.</p>
+
+    <main v-if="ready && needsLogin">
+      <LoginView />
+    </main>
+    <main v-else-if="ready">
       <router-view v-slot="{ Component, route: current }">
         <component
           :is="Component"
@@ -33,14 +38,17 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SettingsMenu from './components/SettingsMenu.vue';
 import NotificationHost from './components/NotificationHost.vue';
+import LoginView from './views/LoginView.vue';
 import { categoriesService } from './services/api.js';
 import { useOnline } from './composables/useOnline.js';
+import { loadSession, useAuth } from './composables/useAuth.js';
 
 const online = useOnline();
+const { needsLogin, isReadOnly } = useAuth();
 const buildVersion = import.meta.env.VITE_APP_VERSION || 'dev';
 const appVersion = /^\d+\.\d+\.\d+/.test(buildVersion) ? `v${buildVersion}` : buildVersion;
 
@@ -53,7 +61,7 @@ const ready = ref(false);
 const slugify = (name) => name.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
 const categoryRoute = (category) => ({ name: 'items', params: { category: slugify(category.name) } });
 
-const isSettingsPage = computed(() => route.name === 'locations' || route.name === 'manage');
+const isSettingsPage = computed(() => ['locations', 'manage', 'settings', 'login'].includes(route.name));
 
 const selectedCategory = computed(() => {
   const slug = route.params.category;
@@ -66,15 +74,27 @@ const openCategory = (categoryId) => {
   if (category) router.push(categoryRoute(category));
 };
 
-onMounted(async () => {
+async function loadCategories() {
   try {
     const response = await categoriesService.getAll();
     categories.value = response.data || [];
   } catch (error) {
     console.error('Error loading categories:', error);
-  } finally {
-    ready.value = true;
   }
+}
+
+onMounted(async () => {
+  await loadSession();
+  if (!needsLogin.value) await loadCategories();
+  ready.value = true;
+});
+
+// After signing in (or in again), the categories and the first view load for the new session
+watch(needsLogin, async (now, before) => {
+  if (!before || now) return;
+  ready.value = false;
+  await loadCategories();
+  ready.value = true;
 });
 </script>
 

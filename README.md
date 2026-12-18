@@ -156,7 +156,21 @@ nginx creates a `request_id` (or keeps a sane one sent by the gateway), forwards
 
 **What is not logged:** reads, health checks, notes, photo bytes and backup contents (only ids, names, field names and counts), so the audit trail itself never leaks the inventory.
 
-There is no login yet, so `actor` is the network address, forwarded address and user agent. When authentication is added, set `req.actor` and it is recorded instead. Pods are ephemeral: keep these lines with your cluster log collector if you need a lasting trail.
+Without a signed-in user, `actor` is the network address, forwarded address and user agent. For a signed-in user it is their id, username and level. Pods are ephemeral: keep these lines with your cluster log collector if you need a lasting trail.
+
+## Login, accounts and settings
+
+Open **Settings** (cog menu) as an administrator. Out of the box nothing changes: there is no login and everyone can do everything.
+
+- **Require login:** turns the sign-in page on. It can only be turned on once at least one active administrator account exists, and with login on the last active administrator cannot be deleted, disabled or demoted.
+- **Without login** you choose what visitors may do: *only look*, or *look and change everything* (including settings, accounts and backups, because without logins nobody can tell an editor from an administrator). An administrator can still sign in from the menu to manage a read-only site.
+- **Accounts** have one of three levels: **Read** (look only), **Write** (also add, change and delete inventory) and **Admin** (also accounts, settings, and backup download/restore).
+- **Staying signed in:** a successful sign-in sets a random token in an `httpOnly`, `SameSite=Lax` cookie (`Secure` when the gateway says the request was HTTPS). Only a hash of the token is stored, in the database, so all backend replicas share sessions. A session lasts 90 days from the last use, so the installed Android app stays signed in. Resetting a password, disabling an account or changing your own password signs the other devices out.
+- Passwords are at least 10 characters and stored as salted scrypt hashes. Eight wrong passwords for a username pause that username for 15 minutes (counted per replica).
+- Accounts, sessions and these settings are **not** part of the backup, so restoring a backup never changes who can sign in.
+- Every sign-in, sign-out, account change and settings change is written to the [audit log](#logging-and-audit-trail), and changes made by a signed-in person record their username.
+
+If you ever lock yourself out, run `UPDATE app_settings SET value = 'false' WHERE key = 'login_enabled'` on the database to switch login off again.
 
 ## Data Structure
 

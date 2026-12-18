@@ -36,6 +36,15 @@ export const AUDIT_ACTIONS = [
   ['PUT', /^\/api\/photos\/([^/]+)$/, 'photo.rename', 'photo', (req) => ({ caption: text(object(req.body).caption) })],
   ['DELETE', /^\/api\/photos\/([^/]+)$/, 'photo.delete', 'photo', () => ({})],
 
+  // Accounts and access. Passwords are never recorded, only that a field was changed.
+  ['POST', /^\/api\/auth\/login$/, 'auth.login', 'session', (req) => ({ username: text(object(req.body).username, 64) })],
+  ['POST', /^\/api\/auth\/logout$/, 'auth.logout', 'session', () => ({})],
+  ['POST', /^\/api\/auth\/password$/, 'auth.password_change', 'user', () => ({})],
+  ['POST', /^\/api\/users$/, 'user.create', 'user', (req) => ({ username: text(object(req.body).username, 64), role: text(object(req.body).role, 10) })],
+  ['PUT', /^\/api\/users\/([^/]+)$/, 'user.update', 'user', (req) => ({ changed_fields: fieldNames(req.body), role: text(object(req.body).role, 10), disabled: object(req.body).disabled })],
+  ['DELETE', /^\/api\/users\/([^/]+)$/, 'user.delete', 'user', () => ({})],
+  ['PUT', /^\/api\/settings$/, 'settings.update', 'settings', (req) => ({ login_enabled: object(req.body).login_enabled, anonymous_access: text(object(req.body).anonymous_access, 10) })],
+
   // Reading the whole database out is audited too
   ['GET', /^\/api\/backup$/, 'backup.download', 'backup', () => ({})],
   ['POST', /^\/api\/backup\/restore$/, 'backup.restore', 'backup', (req, body) => ({ restored: object(body).restored })]

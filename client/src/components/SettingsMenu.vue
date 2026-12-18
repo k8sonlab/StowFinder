@@ -15,11 +15,20 @@
     </button>
 
     <div v-if="open" id="settings-panel" class="settings-panel">
+      <template v-if="auth.user">
+        <p class="settings-heading">Signed in</p>
+        <p class="settings-user">{{ auth.user.username }} · {{ auth.user.role }}</p>
+      </template>
+
       <p class="settings-heading">Manage</p>
-      <router-link v-for="link in LINKS" :key="link.label" :to="link.to" class="settings-link" exact-active-class="current" @click="close()">
+      <router-link v-for="link in links" :key="link.label" :to="link.to" class="settings-link" exact-active-class="current" @click="close()">
         <AppIcon :name="link.icon" />
         {{ link.label }}
       </router-link>
+      <button v-if="auth.user" type="button" class="settings-link" @click="leave">
+        <AppIcon name="move" />
+        Sign out
+      </button>
 
       <button v-if="canInstall" type="button" class="settings-link install" @click="install">
         <AppIcon name="download" />
@@ -48,9 +57,11 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppIcon from './AppIcon.vue';
+import { signOut, useAuth } from '../composables/useAuth.js';
+import { notifyError } from '../composables/useNotifications.js';
 import { useTheme } from '../composables/useTheme.js';
 import { useInstallPrompt } from '../composables/useInstallPrompt.js';
 
@@ -67,12 +78,29 @@ const LINKS = [
   { label: 'Field options', icon: 'sliders', to: { name: 'manage' } },
   { label: 'Backup & restore', icon: 'download', to: { name: 'manage', params: { section: 'backup' } } }
 ];
+// Settings (accounts and access) is for administrators; everybody else can sign in or look after their own account
+const SETTINGS_LINK = { label: 'Settings', icon: 'sliders', to: { name: 'settings' } };
+const ACCOUNT_LINK = { label: 'My account', icon: 'sliders', to: { name: 'settings' } };
+const SIGN_IN_LINK = { label: 'Sign in', icon: 'move', to: { name: 'login' } };
 const THEME_OPTIONS = [
   { value: 'auto', label: 'Auto' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' }
 ];
 
+const { state: auth, isAdmin } = useAuth();
+const links = computed(() => [
+  ...LINKS,
+  ...(isAdmin.value ? [SETTINGS_LINK] : auth.user ? [ACCOUNT_LINK] : [SIGN_IN_LINK])
+]);
+const leave = async () => {
+  try {
+    await signOut();
+    close();
+  } catch {
+    notifyError('Could not sign out.');
+  }
+};
 const { theme, setTheme } = useTheme();
 const { canInstall, promptInstall } = useInstallPrompt();
 const install = async () => {
@@ -223,6 +251,14 @@ hr {
   color: var(--text);
   font-weight: 600;
   box-shadow: var(--shadow);
+}
+
+.settings-user {
+  margin: 0;
+  padding: 0 0.7rem 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .settings-version {

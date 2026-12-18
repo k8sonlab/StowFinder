@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory } from 'vue-router';
+import { h } from 'vue';
+import { createAppRouter } from '../src/router.js';
+import App from '../src/App.vue';
+import { authService, categoriesService } from '../src/services/api.js';
+import { markSignedOut, resetAuth } from '../src/composables/useAuth.js';
+
+vi.mock('../src/services/api.js', () => ({
+  categoriesService: { getAll: vi.fn() },
+  authService: { getSession: vi.fn(), login: vi.fn(), logout: vi.fn() },
+  setUnauthorizedHandler: vi.fn()
+}));
+vi.mock('../src/views/ItemsView.vue', () => ({ default: { name: 'ItemsStub', render: () => h('div', { class: 'items-stub' }) } }));
+vi.mock('../src/views/SettingsView.vue', () => ({ default: { name: 'SettingsStub', render: () => h('div', { class: 'settings-stub' }) } }));
+
+enableAutoUnmount(afterEach);
+
+const session = (overrides) => ({ data: { login_enabled: false, anonymous_access: 'write', access: 'admin', user: null, ...overrides } });
+const SIGNED_OUT = session({ login_enabled: true, access: 'none' });
+const WRITER = session({ login_enabled: true, access: 'write', user: { id: 'u', username: 'ann', role: 'write' } });
+
+async function mountApp(path = '/items') {
+  const router = createAppRouter(createMemoryHistory());
+  router.push(path);
+  await router.isReady();
+  const wrapper = mount(App, { global: { plugins: [router] } });
+  await flushPromises();
+  return { wrapper, router };
+}
+
+const menuLinks = async (wrapper) => {
+  await wrapper.get('.settings-toggle').trigger('click');
+  return wrapper.findAll('.settings-panel .settings-link').map((link) => link.text());
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  resetAuth();
+  categoriesService.getAll.mockResolvedValue({ data: [{ id: 'c1', name: 'Screws' }] });
+});
+
+describe('App with login', () => {
+  it('shows only the sign-in form while login is required, and loads nothing else', async () => {
+    authService.getSession.mockResolvedValue(SIGNED_OUT);
+    const { wrapper } = await mountApp('/items');
+    expect(wrapper.find('.login-card').exists()).toBe(true);
+    expect(wrapper.find('nav').exists()).toBe(false);
+    expect(wrapper.find('.items-stub').exists()).toBe(false);
+    expect(categoriesService.getAll).not.toHaveBeenCalled();
+  });
+
+  it('opens the app, with the categories, right after signing in', async () => {
+    authService.getSession.mockResolvedValueOnce(SIGNED_OUT).mockResolvedValue(WRITER);
+    authService.login.mockResolvedValue({});
+    const { wrapper } = await mountApp('/items');
+    await wrapper.get('#login-username').setValue('ann');
+    await wrapper.get('#login-password').setValue('a good password');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.find('.login-card').exists()).toBe(false);
+    expect(wrapper.find('.items-stub').exists()).toBe(true);
+    expect(categoriesService.getAll).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll('nav a').map((link) => link.text())).toEqual(['Items', 'Screws']);
+  });
+
+  it('falls back to the sign-in form when the server ends the session', async () => {
+    authService.getSession.mockResolvedValue(WRITER);
+    const { wrapper } = await mountApp('/items');
+    expect(wrapper.find('.items-stub').exists()).toBe(true);
+    markSignedOut();
+    await flushPromises();
+    expect(wrapper.find('.login-card').exists()).toBe(true);
+  });
+
+  it('works as before when login is off', async () => {
+    authService.getSession.mockResolvedValue(session());
+    const { wrapper } = await mountApp('/items');
+    expect(wrapper.find('.items-stub').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('read-only');
+    expect(await menuLinks(wrapper)).toContain('Settings');
+    expect(await menuLinks(wrapper)).not.toContain('Sign out');
+  });
+
+  it('tells a read-only visitor, and offers to sign in', async () => {
+    authService.getSession.mockResolvedValue(session({ access: 'read' }));
+    const { wrapper } = await mountApp('/items');
+    expect(wrapper.get('.offline-banner').text()).toContain('read-only access');
+    const links = await menuLinks(wrapper);
+    expect(links).toContain('Sign in');
+    expect(links).not.toContain('Settings');
+  });
+
+  it('gives a signed-in writer their account page and a sign-out button', async () => {
+    authService.getSession.mockResolvedValue(WRITER);
+    const { wrapper } = await mountApp('/items');
+    expect(wrapper.find('.offline-banner').exists()).toBe(false);
+    expect(wrapper.get('.settings-toggle').classes()).not.toContain('active');
+    const links = await menuLinks(wrapper);
+    expect(links).toContain('My account');
+    expect(links).toContain('Sign out');
+    expect(wrapper.get('.settings-panel').text()).toContain('ann · write');
+  });
+
+  it('signs out from the menu and shows the sign-in form', async () => {
+    authService.getSession.mockResolvedValueOnce(WRITER).mockResolvedValue(SIGNED_OUT);
+    authService.logout.mockResolvedValue({});
+    const { wrapper } = await mountApp('/items');
+    await menuLinks(wrapper);
+    await wrapper.findAll('.settings-panel .settings-link').find((link) => link.text() === 'Sign out').trigger('click');
+    await flushPromises();
+    expect(authService.logout).toHaveBeenCalled();
+    expect(wrapper.find('.login-card').exists()).toBe(true);
+  });
+
+  it('keeps the menu open and says so when signing out fails', async () => {
+    authService.getSession.mockResolvedValue(WRITER);
+    authService.logout.mockRejectedValue(new Error('offline'));
+    const { wrapper } = await mountApp('/items');
+    await menuLinks(wrapper);
+    await wrapper.findAll('.settings-panel .settings-link').find((link) => link.text() === 'Sign out').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.settings-panel').exists()).toBe(true);
+  });
+
+  it('marks the cog while the settings page is open', async () => {
+    authService.getSession.mockResolvedValue(session());
+    const { wrapper } = await mountApp('/settings');
+    expect(wrapper.get('.settings-toggle').classes()).toContain('active');
+    expect(wrapper.find('.settings-stub').exists()).toBe(true);
+  });
+});

@@ -13,6 +13,10 @@ import enumRoutes from './routes/enums.js';
 import healthRoutes from './routes/health.js';
 import backupRoutes from './routes/backup.js';
 import photoRoutes from './routes/photos.js';
+import authRoutes from './routes/auth.js';
+import userRoutes from './routes/users.js';
+import settingsRoutes from './routes/settings.js';
+import { authenticate, authorize } from './utils/auth.js';
 
 // Origins (comma separated) that other websites may call this API from. Empty by default:
 // the web app is served from the same origin as the API, so no cross-origin access is needed.
@@ -38,6 +42,9 @@ export function createApp() {
     res.json({ status: 'OK', message: 'Inventory API is running' });
   });
 
+  // Who is asking, and are they allowed? (the health checks and sign-in routes stay open)
+  app.use('/api', authenticate, authorize);
+
   // Routes
   app.use('/api/items', itemRoutes);
   app.use('/api/categories', categoryRoutes);
@@ -45,6 +52,9 @@ export function createApp() {
   app.use('/api/enums', enumRoutes);
   app.use('/api/backup', backupRoutes);
   app.use('/api/photos', photoRoutes);
+  app.use('/api/auth', authRoutes);
+  app.use('/api/users', userRoutes);
+  app.use('/api/settings', settingsRoutes);
 
   // Error handling middleware
   app.use(errorHandler);

@@ -76,6 +76,11 @@ describe.each(Object.entries(CONFIGS))('%s', (name, config) => {
     expect(config).not.toContain('$args');
     expect(config).not.toContain('$request_uri');
   });
+
+  it('passes on the gateway\'s X-Forwarded-Proto so sign-in cookies get the Secure flag over HTTPS', () => {
+    expect(config).toMatch(/map \$http_x_forwarded_proto \$forwarded_proto \{\s+default \$http_x_forwarded_proto;\s+"" \$scheme;/);
+    expect(config).toContain('proxy_set_header X-Forwarded-Proto $forwarded_proto;');
+  });
 });
 
 it('both configurations use the same content security policy', () => {
