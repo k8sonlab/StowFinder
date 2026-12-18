@@ -3,7 +3,10 @@
     <header>
       <div class="header-row">
         <h1>📦 Inventory Manager</h1>
-        <SettingsMenu :version="appVersion" :active="isSettingsPage" />
+        <div class="header-menus">
+          <SettingsMenu :version="appVersion" :active="isManagePage" />
+          <UserMenu v-if="!needsLogin" :active="isAccountPage" />
+        </div>
       </div>
       <nav v-if="!needsLogin" aria-label="Main">
         <router-link to="/items" exact-active-class="active">Items</router-link>
@@ -41,6 +44,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SettingsMenu from './components/SettingsMenu.vue';
+import UserMenu from './components/UserMenu.vue';
 import NotificationHost from './components/NotificationHost.vue';
 import LoginView from './views/LoginView.vue';
 import { categoriesService } from './services/api.js';
@@ -61,7 +65,8 @@ const ready = ref(false);
 const slugify = (name) => name.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
 const categoryRoute = (category) => ({ name: 'items', params: { category: slugify(category.name) } });
 
-const isSettingsPage = computed(() => ['locations', 'manage', 'settings', 'login'].includes(route.name));
+const isManagePage = computed(() => route.name === 'locations' || route.name === 'manage');
+const isAccountPage = computed(() => route.name === 'settings' || route.name === 'login');
 
 const selectedCategory = computed(() => {
   const slug = route.params.category;
@@ -121,6 +126,12 @@ header {
   padding: 0.9rem 2rem 0;
   border-bottom: 1px solid var(--border);
   box-shadow: var(--shadow);
+}
+
+.header-menus {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
 }
 
 .header-row {

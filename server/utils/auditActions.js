@@ -48,8 +48,8 @@ export const AUDIT_ACTIONS = [
   ['PUT', /^\/api\/settings$/, 'settings.update', 'settings', (req) => ({ login_enabled: object(req.body).login_enabled, anonymous_access: text(object(req.body).anonymous_access, 10) })],
 
   // Reading the whole database out is audited too
-  ['GET', /^\/api\/backup$/, 'backup.download', 'backup', () => ({})],
-  ['POST', /^\/api\/backup\/restore$/, 'backup.restore', 'backup', (req, body) => ({ restored: object(body).restored })]
+  ['GET', /^\/api\/backup$/, 'backup.download', 'backup', (req) => ({ include_accounts: req.query?.accounts === '1' })],
+  ['POST', /^\/api\/backup\/restore$/, 'backup.restore', 'backup', (req, body) => ({ restored: object(body).restored, include_accounts: req.query?.accounts === '1' })]
 ];
 
 export function findAuditAction(method, path) {

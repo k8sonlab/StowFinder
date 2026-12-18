@@ -12,18 +12,26 @@ export const BACKUP_TABLES = [
   'photos', 'photo_hotspots'
 ];
 
+// Accounts, their permissions and the access settings. Only part of a backup when asked for, because the file then holds
+// every password hash (salted scrypt, never the passwords themselves). Sessions are never included.
+// Parents first; sessions are listed only so they are cleared, since nobody stays signed in after accounts are replaced.
+export const ACCOUNT_TABLES = ['users', 'user_identities', 'sessions', 'app_settings'];
+const ACCOUNT_BACKUP_TABLES = ['users', 'user_identities', 'app_settings'];
+
 const currentDbType = () => (isPostgresDB() ? 'postgres' : 'sqlite');
 
 export class BackupError extends Error {}
 
-export async function createBackup() {
-  return {
+export async function createBackup({ includeAccounts = false } = {}) {
+  const backup = {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     dbType: currentDbType(),
     createdAt: new Date().toISOString(),
     tables: await dumpTables(BACKUP_TABLES)
   };
+  if (includeAccounts) backup.accounts = await dumpTables(ACCOUNT_BACKUP_TABLES);
+  return backup;
 }
 
 export function parseBackup(buffer) {
@@ -58,7 +66,23 @@ export function parseBackup(buffer) {
   return backup;
 }
 
-export async function restoreBackup(backup) {
+// Called before anything is changed, so a bad accounts section can never leave the data half restored
+export function checkAccounts(backup) {
+  const accounts = backup.accounts;
+  if (!accounts) throw new BackupError('This backup does not contain accounts. Download it with "Include accounts" ticked.');
+  for (const table of ACCOUNT_BACKUP_TABLES) {
+    if (!Array.isArray(accounts[table]) || accounts[table].some(row => typeof row !== 'object' || row === null || Array.isArray(row))) {
+      throw new BackupError(`The backup is missing valid account data for "${table}".`);
+    }
+  }
+  const canAdminister = accounts.users.some(user => user.role === 'admin' && !Number(user.disabled) && user.password_hash);
+  if (!canAdminister) throw new BackupError('The accounts in this backup have no active administrator with a password, so restoring them would lock everybody out.');
+  return accounts;
+}
+
+export async function restoreBackup(backup, { includeAccounts = false } = {}) {
+  const accounts = includeAccounts ? checkAccounts(backup) : null;
   await restoreTables(BACKUP_TABLES, backup.tables);
+  if (accounts) await restoreTables(ACCOUNT_TABLES, { ...accounts, sessions: [] });
   return Object.fromEntries(BACKUP_TABLES.map(table => [table, backup.tables[table].length]));
 }

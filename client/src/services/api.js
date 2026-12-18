@@ -80,12 +80,13 @@ export const locationsService = {
 };
 
 export const backupService = {
-  download() {
-    return api.get('/backup', { responseType: 'blob' });
+  // withAccounts adds the accounts, their levels and the access settings (including password hashes) to the file
+  download(withAccounts = false) {
+    return api.get('/backup', { responseType: 'blob', params: withAccounts ? { accounts: 1 } : undefined });
   },
-  restore(file) {
+  restore(file, withAccounts = false) {
     // Sent as raw bytes: the server reads the file as-is and accepts large backups
-    return api.post('/backup/restore', file, { headers: { 'Content-Type': 'application/octet-stream' } });
+    return api.post('/backup/restore', file, { params: withAccounts ? { accounts: 1 } : undefined, headers: { 'Content-Type': 'application/octet-stream' } });
   }
 };
 

@@ -2,7 +2,7 @@
   <div class="manage-view">
     <div class="choice-bar family-bar" role="group" aria-label="What to manage">
       <button
-        v-for="tab in TABS"
+        v-for="tab in tabs"
         :key="tab.variant"
         type="button"
         class="choice"
@@ -20,11 +20,19 @@
       <h2>💾 Backup &amp; Restore</h2>
       <p class="backup-help">Download all inventory data (items, categories, shelves, boxes, field options and location photos) as one file.</p>
       <div class="manage-form">
+        <label class="backup-option">
+          <input v-model="includeAccounts" type="checkbox" :disabled="backupBusy" />
+          <span>Include accounts, access levels and settings. The file then contains every password hash, so keep it private.</span>
+        </label>
         <button type="button" class="btn-primary" :disabled="backupBusy" @click="downloadBackup">Download backup</button>
       </div>
       <p class="backup-help">Restoring replaces <strong>all</strong> current data with the contents of a backup file.</p>
       <div class="manage-form">
         <input type="file" accept=".json,application/json" aria-label="Backup file" :disabled="backupBusy" @change="restoreFile = $event.target.files[0] || null" />
+        <label class="backup-option">
+          <input v-model="restoreAccounts" type="checkbox" :disabled="backupBusy" />
+          <span>Also restore accounts, access levels and settings from the file. Everybody is signed out afterwards.</span>
+        </label>
         <button type="button" class="btn-danger" :disabled="!restoreFile || backupBusy" @click="restoreBackup">Restore from file</button>
       </div>
     </div>
@@ -52,6 +60,7 @@ import { computed, inject, ref, onMounted, watch } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import FieldOptionsCard from '../components/FieldOptionsCard.vue';
 import { backupService, categoriesService } from '../services/api.js';
+import { loadSession, useAuth } from '../composables/useAuth.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
 
 // One card per item family; `fields` are the catalog enum types shown in the item forms' dropdowns
@@ -129,9 +138,14 @@ const TABS = [
 
 // #/manage/categories or #/manage/backup opens that section directly (no router in some tests, hence the default)
 const route = inject(routeLocationKey, null);
-const fromAddress = () => (TABS.some((tab) => tab.variant === route?.params?.section) ? route.params.section : '');
+// Backups hand out the whole database and restoring replaces it, so only administrators see them
+const { isAdmin } = useAuth();
+const tabs = computed(() => (isAdmin.value ? TABS : TABS.filter((tab) => tab.variant !== 'backup')));
+const fromAddress = () => (tabs.value.some((tab) => tab.variant === route?.params?.section) ? route.params.section : '');
 const selected = ref(fromAddress());
 watch(() => route?.params?.section, () => { selected.value = fromAddress(); });
+// Losing administrator rights (for example by signing out) closes the backup section
+watch(isAdmin, (admin) => { if (!admin && selected.value === 'backup') selected.value = ''; });
 const selectedGroup = computed(() => FIELD_GROUPS.find((group) => group.variant === selected.value));
 
 const categories = ref([]);
@@ -172,15 +186,17 @@ const deleteCategory = async (category) => {
 
 const backupBusy = ref(false);
 const restoreFile = ref(null);
+const includeAccounts = ref(false);
+const restoreAccounts = ref(false);
 
 const downloadBackup = async () => {
   backupBusy.value = true;
   try {
-    const response = await backupService.download();
+    const response = await backupService.download(includeAccounts.value);
     const url = URL.createObjectURL(response.data);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `inventory-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+    link.download = `inventory-backup${includeAccounts.value ? '-with-accounts' : ''}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
     link.click();
     URL.revokeObjectURL(url);
   } catch (error) {
@@ -196,16 +212,20 @@ const restoreBackup = async () => {
   if (!file) return;
   const confirmed = await confirmAction({
     title: `Restore "${file.name}"?`,
-    message: 'All current data will be replaced by the contents of this file. This cannot be undone, so download a backup first if you may need the current data.',
+    message: 'All current data will be replaced by the contents of this file. This cannot be undone, so download a backup first if you may need the current data.'
+      + (restoreAccounts.value ? ' The accounts, access levels and settings will be replaced too, and everybody, including you, will be signed out.' : ''),
     confirmLabel: 'Restore'
   });
   if (!confirmed) return;
   backupBusy.value = true;
   try {
-    await backupService.restore(file);
+    await backupService.restore(file, restoreAccounts.value);
     restoreFile.value = null;
     notifyInfo('Backup restored.');
     loadCategories();
+    // Restored accounts end every session, so the app asks for a sign-in again when one is needed
+    if (restoreAccounts.value) await loadSession();
+    restoreAccounts.value = false;
   } catch (error) {
     console.error('Error restoring backup:', error);
     notifyError(errorMessage(error, 'Could not restore the backup.'));
@@ -337,6 +357,19 @@ onMounted(loadCategories);
 .manage-view .manage-form button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.manage-view .backup-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.manage-view .backup-option input {
+  margin-top: 0.2rem;
+  padding: 0;
 }
 
 .manage-view .backup-help {

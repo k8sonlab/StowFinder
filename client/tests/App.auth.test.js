@@ -30,6 +30,10 @@ async function mountApp(path = '/items') {
   return { wrapper, router };
 }
 
+const openUserMenu = async (wrapper) => {
+  await wrapper.get('.user-toggle').trigger('click');
+  return wrapper.findAll('.user-panel .user-link').map((link) => link.text());
+};
 const menuLinks = async (wrapper) => {
   await wrapper.get('.settings-toggle').trigger('click');
   return wrapper.findAll('.settings-panel .settings-link').map((link) => link.text());
@@ -74,60 +78,103 @@ describe('App with login', () => {
     expect(wrapper.find('.login-card').exists()).toBe(true);
   });
 
-  it('works as before when login is off', async () => {
+  it('works as before when login is off, and the circle says visitors are admins', async () => {
     authService.getSession.mockResolvedValue(session());
     const { wrapper } = await mountApp('/items');
     expect(wrapper.find('.items-stub').exists()).toBe(true);
     expect(wrapper.text()).not.toContain('read-only');
-    expect(await menuLinks(wrapper)).toContain('Settings');
-    expect(await menuLinks(wrapper)).not.toContain('Sign out');
+    expect(await openUserMenu(wrapper)).toEqual(['Settings & accounts', 'Sign in']);
+    expect(wrapper.get('.user-panel').text()).toContain('Not signed in');
+    expect(wrapper.get('.user-panel').text()).toContain('Visitors have admin access');
   });
 
   it('tells a read-only visitor, and offers to sign in', async () => {
     authService.getSession.mockResolvedValue(session({ access: 'read' }));
     const { wrapper } = await mountApp('/items');
     expect(wrapper.get('.offline-banner').text()).toContain('read-only access');
-    const links = await menuLinks(wrapper);
-    expect(links).toContain('Sign in');
-    expect(links).not.toContain('Settings');
+    expect(await openUserMenu(wrapper)).toEqual(['Sign in']);
+    expect(wrapper.get('.user-panel').text()).toContain('Visitors have read access');
   });
 
-  it('gives a signed-in writer their account page and a sign-out button', async () => {
+  it('shows who is signed in with their level, in a circle with their initial', async () => {
     authService.getSession.mockResolvedValue(WRITER);
     const { wrapper } = await mountApp('/items');
     expect(wrapper.find('.offline-banner').exists()).toBe(false);
-    expect(wrapper.get('.settings-toggle').classes()).not.toContain('active');
-    const links = await menuLinks(wrapper);
-    expect(links).toContain('My account');
-    expect(links).toContain('Sign out');
-    expect(wrapper.get('.settings-panel').text()).toContain('ann · write');
+    expect(wrapper.get('.user-toggle .initial').text()).toBe('A');
+    expect(wrapper.get('.user-toggle').attributes('aria-label')).toBe('Account of ann');
+    expect(await openUserMenu(wrapper)).toEqual(['My account', 'Sign out']);
+    expect(wrapper.get('.user-panel').text()).toContain('ann');
+    expect(wrapper.get('.user-panel').text()).toContain('Write access');
+    expect(await menuLinks(wrapper)).not.toContain('Sign out');
   });
 
-  it('signs out from the menu and shows the sign-in form', async () => {
+  it('shows administrators the settings and accounts page', async () => {
+    authService.getSession.mockResolvedValue(session({ login_enabled: true, access: 'admin', user: { id: 'b', username: 'boss', role: 'admin' } }));
+    const { wrapper } = await mountApp('/items');
+    expect(await openUserMenu(wrapper)).toEqual(['Settings & accounts', 'Sign out']);
+  });
+
+  it('signs out from the circle and shows the sign-in form', async () => {
     authService.getSession.mockResolvedValueOnce(WRITER).mockResolvedValue(SIGNED_OUT);
     authService.logout.mockResolvedValue({});
     const { wrapper } = await mountApp('/items');
-    await menuLinks(wrapper);
-    await wrapper.findAll('.settings-panel .settings-link').find((link) => link.text() === 'Sign out').trigger('click');
+    await openUserMenu(wrapper);
+    await wrapper.findAll('.user-panel .user-link').find((link) => link.text() === 'Sign out').trigger('click');
     await flushPromises();
     expect(authService.logout).toHaveBeenCalled();
     expect(wrapper.find('.login-card').exists()).toBe(true);
+    expect(wrapper.find('.user-toggle').exists()).toBe(false);
   });
 
   it('keeps the menu open and says so when signing out fails', async () => {
     authService.getSession.mockResolvedValue(WRITER);
     authService.logout.mockRejectedValue(new Error('offline'));
     const { wrapper } = await mountApp('/items');
-    await menuLinks(wrapper);
-    await wrapper.findAll('.settings-panel .settings-link').find((link) => link.text() === 'Sign out').trigger('click');
+    await openUserMenu(wrapper);
+    await wrapper.findAll('.user-panel .user-link').find((link) => link.text() === 'Sign out').trigger('click');
     await flushPromises();
-    expect(wrapper.find('.settings-panel').exists()).toBe(true);
+    expect(wrapper.find('.user-panel').exists()).toBe(true);
   });
 
-  it('marks the cog while the settings page is open', async () => {
+  it('closes on Escape, on an outside click and after choosing a page', async () => {
+    authService.getSession.mockResolvedValue(WRITER);
+    const { wrapper } = await mountApp('/items');
+    await openUserMenu(wrapper);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await flushPromises();
+    expect(wrapper.find('.user-panel').exists()).toBe(false);
+    await openUserMenu(wrapper);
+    document.body.click();
+    await flushPromises();
+    expect(wrapper.find('.user-panel').exists()).toBe(false);
+    await openUserMenu(wrapper);
+    await wrapper.get('.user-panel .user-link').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.user-panel').exists()).toBe(false);
+  });
+
+  it('marks the circle for the account pages, and the cog for the management pages', async () => {
     authService.getSession.mockResolvedValue(session());
-    const { wrapper } = await mountApp('/settings');
-    expect(wrapper.get('.settings-toggle').classes()).toContain('active');
+    const { wrapper, router } = await mountApp('/settings');
+    expect(wrapper.get('.user-toggle').classes()).toContain('active');
+    expect(wrapper.get('.settings-toggle').classes()).not.toContain('active');
     expect(wrapper.find('.settings-stub').exists()).toBe(true);
+    await router.push('/locations');
+    await flushPromises();
+    expect(wrapper.get('.settings-toggle').classes()).toContain('active');
+    expect(wrapper.get('.user-toggle').classes()).not.toContain('active');
+  });
+
+  it('shows the backup page link to administrators only', async () => {
+    authService.getSession.mockResolvedValue(session());
+    const admin = await mountApp('/items');
+    expect(await menuLinks(admin.wrapper)).toContain('Backup & restore');
+
+    resetAuth();
+    authService.getSession.mockResolvedValue(WRITER);
+    const writer = await mountApp('/items');
+    const links = await menuLinks(writer.wrapper);
+    expect(links).not.toContain('Backup & restore');
+    expect(links).toContain('Categories');
   });
 });

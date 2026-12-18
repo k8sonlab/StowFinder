@@ -74,6 +74,12 @@ describe('API service', () => {
     await backupService.restore(file);
     expect(last()).toMatchObject({ method: 'post', url: '/backup/restore' });
     expect(last().headers['Content-Type']).toBe('application/octet-stream');
+    expect(last().params).toBeUndefined();
+
+    await backupService.download(true);
+    expect(last()).toMatchObject({ url: '/backup', params: { accounts: 1 } });
+    await backupService.restore(file, true);
+    expect(last()).toMatchObject({ url: '/backup/restore', params: { accounts: 1 } });
   });
 
   it('photos', async () => {
