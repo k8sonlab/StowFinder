@@ -11,7 +11,7 @@ vi.mock('../src/services/api.js', () => ({
   itemsService: { getAll: vi.fn(), update: vi.fn(), create: vi.fn(), delete: vi.fn(), updateQuantity: vi.fn() },
   categoriesService: { getAll: vi.fn() },
   locationsService: { getBoxes: vi.fn() },
-  enumsService: { getValues: vi.fn() }
+  enumsService: { getValues: vi.fn(), createValue: vi.fn() }
 }));
 
 enableAutoUnmount(afterEach);
@@ -82,6 +82,29 @@ describe('adding from the current category', () => {
 });
 
 describe('bulk entry', () => {
+  it('adds a field value from one row and offers it in every other row, without losing typed rows', async () => {
+    enumsService.createValue.mockResolvedValue({ data: {} });
+    const wrapper = mountWithHost(ItemsView, { selectedCategory: 'c-screw' });
+    await flushPromises();
+    await wrapper.findAll('.search-bar button').find((button) => button.text().includes('Add Multiple')).trigger('click');
+    await flushPromises();
+    const [first, second] = wrapper.findAll('.bulk-table tbody tr');
+    await first.get('[aria-label="Size"]').setValue('M3');
+    await first.get('[aria-label="Notes"]').setValue('typed before');
+
+    await first.get('[aria-label="Material"]').setValue('__add_new__');
+    await first.get('input[aria-label="New Material"]').setValue('Titanium');
+    await first.get('.add-confirm').trigger('click');
+    await flushPromises();
+
+    expect(enumsService.createValue).toHaveBeenCalledWith('screw_material', 'Titanium');
+    expect(first.get('[aria-label="Material"]').element.value).toBe('Titanium');
+    expect(first.get('[aria-label="Size"]').element.value).toBe('M3');
+    expect(first.get('[aria-label="Notes"]').element.value).toBe('typed before');
+    expect(second.get('[aria-label="Material"]').findAll('option').map((option) => option.text())).toContain('Titanium');
+    expect(wrapper.findAll('.bulk-table tbody tr')).toHaveLength(2);
+  });
+
   it('selects Screws when the category lookup finishes after opening the dialog', async () => {
     let resolveCategories;
     categoriesService.getAll.mockReturnValueOnce(new Promise((resolve) => { resolveCategories = resolve; }));
