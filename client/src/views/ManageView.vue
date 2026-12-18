@@ -39,7 +39,7 @@
 
     <div v-else class="manage-section">
       <h2>📂 Categories</h2>
-      <div class="manage-form">
+      <div v-if="canWrite" class="manage-form">
         <input v-model="newCategory" placeholder="Category name" aria-label="Category name" />
         <button type="button" class="btn-primary" @click="addCategory">Add Category</button>
       </div>
@@ -47,7 +47,7 @@
         <div v-if="categories.length === 0" class="empty-state">No categories</div>
         <div v-for="cat in categories" :key="cat.id" class="manage-item">
           <span>{{ cat.name }}</span>
-          <button type="button" class="btn-icon" title="Delete" :aria-label="`Delete category ${cat.name}`" @click="deleteCategory(cat)"><AppIcon name="trash" /></button>
+          <button v-if="canWrite" type="button" class="btn-icon" title="Delete" :aria-label="`Delete category ${cat.name}`" @click="deleteCategory(cat)"><AppIcon name="trash" /></button>
         </div>
       </div>
     </div>
@@ -139,7 +139,7 @@ const TABS = [
 // #/manage/categories or #/manage/backup opens that section directly (no router in some tests, hence the default)
 const route = inject(routeLocationKey, null);
 // Backups hand out the whole database and restoring replaces it, so only administrators see them
-const { isAdmin } = useAuth();
+const { isAdmin, canWrite } = useAuth();
 const tabs = computed(() => (isAdmin.value ? TABS : TABS.filter((tab) => tab.variant !== 'backup')));
 const fromAddress = () => (tabs.value.some((tab) => tab.variant === route?.params?.section) ? route.params.section : '');
 const selected = ref(fromAddress());

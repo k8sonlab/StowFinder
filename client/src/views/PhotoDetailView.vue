@@ -12,7 +12,7 @@
             <button type="button" class="primary" :disabled="!dirty || saving" @click="save">{{ saving ? 'Saving…' : 'Save squares' }}</button>
             <button type="button" @click="stopEditing">{{ dirty ? 'Cancel' : 'Done' }}</button>
           </template>
-          <button v-else type="button" class="primary" @click="startEditing">
+          <button v-else-if="canWrite" type="button" class="primary" @click="startEditing">
             <AppIcon name="edit" /> Edit squares
           </button>
         </div>
@@ -65,7 +65,7 @@
             </label>
 
             <p v-if="selected.broken" class="warn">What this square linked to no longer exists. Choose a new target or delete the square.</p>
-            <button type="button" class="danger" @click="removeSelected"><AppIcon name="trash" /> Delete square</button>
+            <button v-if="canWrite" type="button" class="danger" @click="removeSelected"><AppIcon name="trash" /> Delete square</button>
           </template>
           <p v-else class="panel-empty">Select a square to choose what it links to, or draw a new one.</p>
 
@@ -100,6 +100,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import AppIcon from '../components/AppIcon.vue';
 import HotspotCanvas from '../components/HotspotCanvas.vue';
 import { locationsService, photosService } from '../services/api.js';
+import { useAuth } from '../composables/useAuth.js';
 import { hotspotLink, hotspotTitle } from '../utils/hotspots.js';
 import { resizeImage } from '../utils/imageResize.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
@@ -107,6 +108,7 @@ import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composa
 const props = defineProps({ id: { type: String, required: true } });
 const route = useRoute();
 const router = useRouter();
+const { canWrite } = useAuth();
 
 const TYPE_NAMES = { shelf: 'Shelf', box: 'Box', photo: 'Photo' };
 

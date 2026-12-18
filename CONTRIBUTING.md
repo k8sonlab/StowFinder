@@ -38,7 +38,7 @@ PRs are **squash-merged**, so the PR title becomes the commit message on `main`.
 | `perf` | A performance improvement | patch |
 | `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `revert` | Everything else | no release |
 
-Add `!` after the type for a breaking change, for example `feat!: rename the DB_SSL values`. While the project is below 1.0, breaking changes bump the minor version.
+Add `!` after the type for a breaking change, for example `feat!: rename the DB_SSL values`. While the project is below 1.0, breaking changes bump the minor version. To release an exact version, such as the first `1.0.0`, add a `Release-As: 1.0.0` line to the PR description (it ends up in the squash commit message).
 
 Examples:
 

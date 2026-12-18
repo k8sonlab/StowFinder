@@ -1,4 +1,12 @@
 # Inventory App
+
+[![CI](https://github.com/k8sonlab/inventory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/k8sonlab/inventory/actions/workflows/ci.yml)
+[![Release](https://github.com/k8sonlab/inventory/actions/workflows/release.yml/badge.svg)](https://github.com/k8sonlab/inventory/actions/workflows/release.yml)
+[![License](https://img.shields.io/github/license/k8sonlab/inventory)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/k8sonlab/inventory)](https://github.com/k8sonlab/inventory/releases)
+[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/inventory)](https://artifacthub.io/packages/search?repo=inventory)
+
+> **Note:** This project is vibe coded: it was built largely with AI coding assistants (Claude Code) under human direction. It is covered by automated tests and CI, but review it before relying on it for anything important.
  
 A full-stack inventory management application with Node.js backend, PostgreSQL database, and Vue.js frontend. Built to manage your hobby parts collection with multiple item types (screws, nuts, bearings, RC parts, etc.) organized across shelves and boxes.
 
@@ -8,7 +16,8 @@ A full-stack inventory management application with Node.js backend, PostgreSQL d
 
 | Document | For |
 | --- | --- |
-| [User guide](docs/USER_GUIDE.md) | using the app every day: adding items, shelves and boxes, photos, accounts, backups |
+| [Installation guide](docs/INSTALL.md) | local, Docker Compose and Helm, configuration reference |
+| [User guide](docs/USER-GUIDE.md) | using the app every day: adding items, shelves and boxes, photos, accounts, backups |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | running it on Kubernetes with Helm, Envoy Gateway, PostgreSQL |
 | [API reference](docs/API.md) | every endpoint and the access level it needs |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | tests, pull requests and how releases are versioned |
@@ -328,7 +337,7 @@ CORS_ORIGINS=
 
 The server sends security headers (via `helmet`), and only accepts backup and photo uploads sent as
 `application/octet-stream`, `application/json` or an image type, so another website cannot upload to it
-with a plain form. There is **no login**: put the app behind an authenticating gateway or VPN, and use a strong `DB_PASSWORD`.
+with a plain form. Login is **off by default** (everyone is an administrator): turn it on under Settings, see [Login, accounts and settings](#login-accounts-and-settings), and use a strong `DB_PASSWORD`.
 
 ### Switching Databases
 
@@ -421,7 +430,17 @@ psql -U inventory_user -d inventory_db
 1. Import your inventory (`npm run import-excel`) or start adding items in the app.
 2. Set up shelves and boxes under **Manage Locations**, and optionally photos of your storage.
 3. Turn on login under **Settings** once you have created an administrator account, and set up backups.
-4. Read the [user guide](docs/USER_GUIDE.md).
+4. Read the [user guide](docs/USER-GUIDE.md).
+
+## Contributors
+
+- [@varet80](https://github.com/varet80) - author and maintainer
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to get involved.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
 
 ## Support
 
