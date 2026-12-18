@@ -1,5 +1,6 @@
 import express from 'express';
-import { User, Session } from '../models/auth.js';
+import { Identity, User, Session } from '../models/auth.js';
+import { oidcEnabled, oidcSettings, providerName } from '../utils/oidc.js';
 import {
   clearLoginFailures, currentSessionHash, endSession, hashPassword, loginBlockedFor, recordLoginFailure,
   startSession, validatePassword, verifyPassword
@@ -14,13 +15,20 @@ const jsonOnly = requireContentType(['application/json']);
 const normalize = (username) => String(username ?? '').trim().toLowerCase();
 
 // What the web app needs to know on every start: is a login needed, and who am I
-router.get('/session', (req, res) => {
-  res.json({
-    login_enabled: req.settings.login_enabled,
-    anonymous_access: req.settings.anonymous_access,
-    access: req.access,
-    user: req.user
-  });
+router.get('/session', async (req, res) => {
+  try {
+    const linked = req.user && oidcEnabled() ? await Identity.forUser(req.user.id, oidcSettings().issuer) : null;
+    res.json({
+      login_enabled: req.settings.login_enabled,
+      anonymous_access: req.settings.anonymous_access,
+      access: req.access,
+      user: req.user,
+      // Sign in with Google: is it set up, and is this account linked to one
+      oidc: { enabled: oidcEnabled(), provider: oidcEnabled() ? providerName() : null, linked_email: linked ? linked.email || '' : null }
+    });
+  } catch (error) {
+    sendError(res, error);
+  }
 });
 
 router.post('/login', jsonOnly, async (req, res) => {

@@ -37,12 +37,14 @@
             <strong>{{ user.username }}</strong>
             <span v-if="user.disabled" class="tag">disabled</span>
             <span v-if="user.id === auth.user?.id" class="tag">you</span>
+            <span v-if="user.google_email !== null && user.google_email !== undefined" class="tag">{{ auth.oidc.provider }}: {{ user.google_email || 'linked' }}</span>
           </div>
           <select :value="user.role" :aria-label="`Access level of ${user.username}`" :disabled="busy" @change="changeRole(user, $event.target.value)">
             <option v-for="role in ROLES" :key="role" :value="role">{{ LEVEL_LABELS[role] }}</option>
           </select>
           <div class="row actions">
             <button type="button" class="btn-secondary" :disabled="busy" @click="resetPassword(user)">Reset password</button>
+            <button v-if="user.google_email !== null && user.google_email !== undefined" type="button" class="btn-secondary" :disabled="busy" @click="unlinkUserGoogle(user)">Unlink {{ auth.oidc.provider }}</button>
             <button type="button" class="btn-secondary" :disabled="busy" @click="toggleDisabled(user)">{{ user.disabled ? 'Enable' : 'Disable' }}</button>
             <button type="button" class="btn-danger" :disabled="busy" :aria-label="`Delete account ${user.username}`" @click="removeUser(user)">Delete</button>
           </div>
@@ -66,6 +68,19 @@
     <section v-if="auth.user" class="card" aria-labelledby="account-heading">
       <h2 id="account-heading">My account</h2>
       <p class="muted">Signed in as <strong>{{ auth.user.username }}</strong> ({{ LEVEL_LABELS[auth.user.role] }}). This device stays signed in for up to {{ SESSION_DAYS }} days of use.</p>
+      <div v-if="auth.oidc.enabled" class="stack google">
+        <h3>{{ auth.oidc.provider }} sign-in</h3>
+        <p v-if="googleNotice" class="notice" :class="googleNotice.type" role="status">{{ googleNotice.text }}</p>
+        <template v-if="auth.oidc.linked_email !== null">
+          <p class="muted">Linked to <strong>{{ auth.oidc.linked_email || `a ${auth.oidc.provider} account` }}</strong>. You can sign in with it instead of your password.</p>
+          <div class="row"><button type="button" class="btn-secondary" :disabled="busy" @click="unlinkGoogle">Unlink</button></div>
+        </template>
+        <template v-else>
+          <p class="muted">Link your {{ auth.oidc.provider }} account to sign in with one click.</p>
+          <div class="row"><a class="btn-secondary link" :href="authService.oidcStartUrl('link')">Link {{ auth.oidc.provider }} account</a></div>
+        </template>
+      </div>
+
       <form class="stack" @submit.prevent="changePassword">
         <label for="current-password">Current password</label>
         <input id="current-password" v-model="passwords.current" type="password" autocomplete="current-password" required />
@@ -85,6 +100,8 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import { googleMessage } from '../utils/googleMessages.js';
 import { settingsService, usersService, authService } from '../services/api.js';
 import { loadSession, signOut, useAuth } from '../composables/useAuth.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
@@ -95,6 +112,12 @@ const PASSWORD_MIN = 10;
 const SESSION_DAYS = 90;
 
 const { state: auth, isAdmin } = useAuth();
+const route = useRoute();
+// Back from the provider after trying to link: say how it went
+const googleNotice = computed(() => {
+  if (route.query.oidc === 'linked') return { type: 'good', text: 'Your account is linked.' };
+  return route.query.oidc_error ? { type: 'bad', text: googleMessage(route.query.oidc_error) } : null;
+});
 const users = ref([]);
 const settings = reactive({ login_enabled: false, anonymous_access: 'write' });
 const busy = ref(false);
@@ -194,6 +217,20 @@ async function changePassword() {
     passwords.next = '';
     notifyInfo('Password changed.');
   }
+}
+
+async function unlinkGoogle() {
+  const ok = await run(() => authService.unlinkGoogle(), 'Could not unlink the account.');
+  if (ok) {
+    await loadSession();
+    notifyInfo('Unlinked.');
+  }
+}
+
+async function unlinkUserGoogle(user) {
+  const ok = await run(() => usersService.unlinkGoogle(user.id), 'Could not unlink the account.');
+  if (ok) notifyInfo(`${user.username} can no longer sign in with ${auth.oidc.provider}.`);
+  await load();
 }
 
 async function logOut() {
@@ -345,6 +382,34 @@ select {
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
+}
+
+a.link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.notice {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+}
+
+.notice.good {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.notice.bad {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.google {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
 }
 
 button:disabled {

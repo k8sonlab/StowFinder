@@ -114,6 +114,11 @@ describe('API service', () => {
     expect(last()).toMatchObject({ method: 'post', url: '/auth/logout' });
     await authService.changePassword('old', 'new');
     expect(body(last())).toEqual({ current_password: 'old', new_password: 'new' });
+    await authService.unlinkGoogle();
+    expect(last()).toMatchObject({ method: 'delete', url: '/auth/oidc/link' });
+    expect(authService.oidcStartUrl('link')).toBe('/api/auth/oidc/start?mode=link');
+    expect(authService.oidcStartUrl('login')).toBe('/api/auth/oidc/start?mode=login');
+    expect(authService.oidcStartUrl('anything else')).toBe('/api/auth/oidc/start?mode=login');
 
     await usersService.getAll();
     expect(last()).toMatchObject({ method: 'get', url: '/users' });
@@ -123,6 +128,8 @@ describe('API service', () => {
     expect(last()).toMatchObject({ method: 'put', url: '/users/u1' });
     await usersService.delete('u1');
     expect(last()).toMatchObject({ method: 'delete', url: '/users/u1' });
+    await usersService.unlinkGoogle('u1');
+    expect(last()).toMatchObject({ method: 'delete', url: '/users/u1/identity' });
 
     await settingsService.get();
     expect(last()).toMatchObject({ method: 'get', url: '/settings' });

@@ -170,6 +170,23 @@ Open **Settings** (cog menu) as an administrator. Out of the box nothing changes
 - Accounts, sessions and these settings are **not** part of the backup, so restoring a backup never changes who can sign in.
 - Every sign-in, sign-out, account change and settings change is written to the [audit log](#logging-and-audit-trail), and changes made by a signed-in person record their username.
 
+### Sign in with Google
+
+Optional. People keep their username and password account, and **link** a Google account to it under **Settings → My account → Link Google account**. After that the login page offers *Sign in with Google*. A Google account that nobody linked is refused, and nothing is created automatically, so only people you gave an account can get in. Administrators see who has a link and can remove it (Settings → Accounts → *Unlink Google*), and people can unlink themselves.
+
+Set it up once:
+
+1. In the Google Cloud console create an **OAuth client ID** of type *Web application*. Add this **authorized redirect URI**: `https://<your address>/api/auth/oidc/callback`.
+2. Give the backend these environment variables (the secret belongs in a Kubernetes Secret, never in the settings page or the database):
+
+| Variable | Meaning |
+| --- | --- |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | from the OAuth client; Google sign-in is off until both are set |
+| `PUBLIC_URL` | the address people open, e.g. `https://inventory.example.com`; used to build the redirect URI |
+| `OIDC_ISSUER` | optional, defaults to `https://accounts.google.com`; any OpenID Connect provider (Keycloak, Authentik...) works the same way |
+
+With Helm add them under `backend.env` (see the example in `values.yaml`). The sign-in uses the authorization code flow with PKCE, `state` and `nonce`; accounts are matched by Google's stable user id, not by email address. Successful and failed Google sign-ins and links are in the audit log.
+
 If you ever lock yourself out, run `UPDATE app_settings SET value = 'false' WHERE key = 'login_enabled'` on the database to switch login off again.
 
 ## Data Structure

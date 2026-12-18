@@ -9,7 +9,7 @@ import { markSignedOut, resetAuth } from '../src/composables/useAuth.js';
 
 vi.mock('../src/services/api.js', () => ({
   categoriesService: { getAll: vi.fn() },
-  authService: { getSession: vi.fn(), login: vi.fn(), logout: vi.fn() },
+  authService: { getSession: vi.fn(), login: vi.fn(), logout: vi.fn(), oidcStartUrl: () => '/start' },
   setUnauthorizedHandler: vi.fn()
 }));
 vi.mock('../src/views/ItemsView.vue', () => ({ default: { name: 'ItemsStub', render: () => h('div', { class: 'items-stub' }) } }));
