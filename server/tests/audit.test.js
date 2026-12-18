@@ -160,7 +160,8 @@ test('photos: upload, rename, squares, replace and delete, without the picture i
   await call('DELETE', `/api/photos/${id}`);
   assert.equal(lastAudit().action, 'photo.delete');
   assert.equal(lastAudit().resource_id, id);
-  assert.equal(JSON.stringify(lines).includes('255'), false, 'picture bytes are never logged');
+  const logged = JSON.stringify(lines);
+  assert.equal(logged.includes(jpeg.toString('base64')) || logged.includes(jpeg.toString('hex')), false, 'picture bytes are never logged');
 });
 
 test('downloading and restoring a backup are audited; restoring records only counts', async () => {
