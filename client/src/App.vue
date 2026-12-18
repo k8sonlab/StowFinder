@@ -4,7 +4,7 @@
       <div class="header-row">
         <h1>📦 Inventory Manager</h1>
         <div class="header-menus">
-          <SettingsMenu :version="appVersion" :active="isManagePage" />
+          <SettingsMenu :active="isManagePage" />
           <UserMenu v-if="!needsLogin" :active="isAccountPage" />
         </div>
       </div>
@@ -35,6 +35,8 @@
         />
       </router-view>
     </main>
+
+    <footer class="app-footer">Inventory Manager · {{ appVersion }}</footer>
 
     <NotificationHost />
   </div>
@@ -176,6 +178,13 @@ nav a:hover {
 nav a.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
+}
+
+.app-footer {
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 
 main {

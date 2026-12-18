@@ -12,7 +12,7 @@
         @click="selectedField = field.value"
       >{{ field.label }}</button>
     </div>
-    <div v-if="selectedField" class="manage-form">
+    <div v-if="selectedField && canWrite" class="manage-form">
       <input v-model="newValue" placeholder="New value" :aria-label="`New ${subject} value`" @keyup.enter="addValue" />
       <button type="button" class="btn-primary" :disabled="!newValue.trim()" @click="addValue">Add Value</button>
     </div>
@@ -20,7 +20,7 @@
       <div v-if="values.length === 0" class="empty-state">No values for this field</div>
       <div v-for="value in values" :key="value" class="manage-item">
         <span>{{ value }}</span>
-        <button type="button" class="btn-icon" title="Delete" :aria-label="`Delete ${value}`" @click="removeValue(value)"><AppIcon name="trash" /></button>
+        <button v-if="canWrite" type="button" class="btn-icon" title="Delete" :aria-label="`Delete ${value}`" @click="removeValue(value)"><AppIcon name="trash" /></button>
       </div>
     </div>
   </div>
@@ -30,7 +30,10 @@
 import AppIcon from './AppIcon.vue';
 import { ref, watch } from 'vue';
 import { enumsService } from '../services/api.js';
+import { useAuth } from '../composables/useAuth.js';
 import { confirmAction, errorMessage, notifyError } from '../composables/useNotifications.js';
+
+const { canWrite } = useAuth();
 
 defineProps({
   title: { type: String, required: true },

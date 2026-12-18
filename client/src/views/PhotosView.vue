@@ -3,7 +3,7 @@
     <h1>Location photos</h1>
     <p class="intro">Upload a photo of a wall or shelf unit, then draw a square on it for each shelf or box. Tap a square later to jump straight to what is stored there.</p>
 
-    <form class="upload" @submit.prevent="upload">
+    <form v-if="canWrite" class="upload" @submit.prevent="upload">
       <label class="file-pick">
         <span>Photo</span>
         <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" @change="chosen = $event.target.files[0] || null" />
@@ -27,7 +27,7 @@
           <router-link :to="{ name: 'photo', params: { id: photo.id } }" class="name">{{ photo.caption || 'Untitled photo' }}</router-link>
           <small>{{ photo.hotspot_count }} {{ photo.hotspot_count === 1 ? 'square' : 'squares' }}</small>
         </div>
-        <button type="button" class="btn-icon" :title="`Delete ${photo.caption || 'photo'}`" :aria-label="`Delete ${photo.caption || 'photo'}`" @click="remove(photo)">
+        <button v-if="canWrite" type="button" class="btn-icon" :title="`Delete ${photo.caption || 'photo'}`" :aria-label="`Delete ${photo.caption || 'photo'}`" @click="remove(photo)">
           <AppIcon name="trash" />
         </button>
       </li>
@@ -40,10 +40,12 @@ import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import AppIcon from '../components/AppIcon.vue';
 import { photosService } from '../services/api.js';
+import { useAuth } from '../composables/useAuth.js';
 import { resizeImage } from '../utils/imageResize.js';
 import { confirmAction, errorMessage, notifyError } from '../composables/useNotifications.js';
 
 const router = useRouter();
+const { canWrite } = useAuth();
 const photos = ref([]);
 const loading = ref(true);
 const chosen = ref(null);

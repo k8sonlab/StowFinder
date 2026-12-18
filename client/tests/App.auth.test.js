@@ -88,6 +88,14 @@ describe('App with login', () => {
     expect(wrapper.get('.user-panel').text()).toContain('Visitors have admin access');
   });
 
+  it('shows the app version in the page footer and not inside the settings menu', async () => {
+    authService.getSession.mockResolvedValue(session({}));
+    const { wrapper } = await mountApp();
+    expect(wrapper.get('footer.app-footer').text()).toMatch(/^Inventory Manager · (dev|v\d+\.\d+\.\d+)/);
+    await wrapper.get('.settings-toggle').trigger('click');
+    expect(wrapper.get('.settings-panel').text()).not.toContain('Inventory Manager');
+  });
+
   it('tells a read-only visitor, and offers to sign in', async () => {
     authService.getSession.mockResolvedValue(session({ access: 'read' }));
     const { wrapper } = await mountApp('/items');

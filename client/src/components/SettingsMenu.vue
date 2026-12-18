@@ -40,9 +40,6 @@
           @click="setTheme(option.value)"
         >{{ option.label }}</button>
       </div>
-
-      <hr />
-      <p class="settings-version">Inventory Manager · {{ version }}</p>
     </div>
   </div>
 </template>
@@ -56,7 +53,6 @@ import { useTheme } from '../composables/useTheme.js';
 import { useInstallPrompt } from '../composables/useInstallPrompt.js';
 
 defineProps({
-  version: { type: String, default: '' },
   // Highlights the cog while one of the pages inside the menu is open
   active: { type: Boolean, default: false }
 });
@@ -227,12 +223,5 @@ hr {
   color: var(--text);
   font-weight: 600;
   box-shadow: var(--shadow);
-}
-
-.settings-version {
-  margin: 0;
-  padding: 0.3rem 0.7rem 0.4rem;
-  color: var(--text-muted);
-  font-size: 0.75rem;
 }
 </style>
