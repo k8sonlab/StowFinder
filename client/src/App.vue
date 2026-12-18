@@ -24,6 +24,14 @@
 
     <p v-if="isReadOnly" class="offline-banner" role="status">You have read-only access. Ask an administrator for write access to change anything.</p>
 
+    <p v-if="showSetupPrompt" class="offline-banner setup-banner" role="status">
+      No accounts exist yet, so anyone who can open this page can change everything.
+      <button type="button" class="setup-link" @click="setupOpen = true">Create an administrator</button>
+      <button type="button" class="setup-link" @click="setupDismissed = true">Not now</button>
+    </p>
+
+    <FirstAdminModal v-if="setupOpen" @close="setupOpen = false" @created="onAdminCreated" />
+
     <main v-if="ready && needsLogin">
       <LoginView />
     </main>
@@ -49,12 +57,22 @@ import SettingsMenu from './components/SettingsMenu.vue';
 import UserMenu from './components/UserMenu.vue';
 import NotificationHost from './components/NotificationHost.vue';
 import LoginView from './views/LoginView.vue';
+import FirstAdminModal from './components/FirstAdminModal.vue';
 import { categoriesService } from './services/api.js';
 import { useOnline } from './composables/useOnline.js';
 import { loadSession, useAuth } from './composables/useAuth.js';
 
 const online = useOnline();
-const { needsLogin, isReadOnly } = useAuth();
+const { state: auth, needsLogin, isReadOnly } = useAuth();
+
+// First run: offer to create the first administrator until the person says "Not now" or an account exists
+const setupOpen = ref(false);
+const setupDismissed = ref(false);
+const showSetupPrompt = computed(() => auth.needs_setup && !setupDismissed.value && !setupOpen.value);
+const onAdminCreated = () => {
+  setupOpen.value = false;
+  router.push('/items');
+};
 const buildVersion = import.meta.env.VITE_APP_VERSION || 'dev';
 const appVersion = /^\d+\.\d+\.\d+/.test(buildVersion) ? `v${buildVersion}` : buildVersion;
 
@@ -116,6 +134,18 @@ watch(needsLogin, async (now, before) => {
   border-bottom: 1px solid var(--border);
 }
 
+
+.setup-link {
+  margin-left: 0.75rem;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
 
 .inventory-app {
   min-height: 100vh;

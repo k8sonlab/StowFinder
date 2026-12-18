@@ -81,7 +81,7 @@ async function turnLoginOn() {
 test('by default nothing changes: no login, everyone can read and change everything', async () => {
   const anonymous = client();
   const session = await anonymous('GET', '/api/auth/session');
-  assert.deepEqual(session.json, { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null, oidc: { enabled: false, provider: null, linked_email: null } });
+  assert.deepEqual(session.json, { login_enabled: false, needs_setup: true, anonymous_access: 'admin', access: 'admin', user: null, oidc: { enabled: false, provider: null, linked_email: null } });
   assert.equal((await anonymous('POST', '/api/categories', { name: 'Open' })).status, 201);
   assert.equal((await anonymous('GET', '/api/backup')).status, 200);
   assert.equal((await anonymous('GET', '/api/settings')).json.login_enabled, false);
@@ -167,7 +167,7 @@ test('with login on, requests without a session are refused but the sign-in rout
   assert.equal((await anonymous('POST', '/api/categories', { name: 'x' })).status, 401);
   assert.equal((await anonymous('GET', '/api/health')).status, 200);
   const session = await anonymous('GET', '/api/auth/session');
-  assert.deepEqual(session.json, { login_enabled: true, anonymous_access: 'admin', access: 'none', user: null, oidc: { enabled: false, provider: null, linked_email: null } });
+  assert.deepEqual(session.json, { login_enabled: true, needs_setup: false, anonymous_access: 'admin', access: 'none', user: null, oidc: { enabled: false, provider: null, linked_email: null } });
 });
 
 test('signing in sets a long-lived, httpOnly, same-site cookie that keeps you signed in', async () => {
@@ -431,4 +431,43 @@ test('accounts and sessions are not part of the backup, so a restore cannot over
   const admin = await loginAs('boss', 'admin');
   const backup = await admin('GET', '/api/backup');
   assert.equal(Object.keys(backup.json.tables).some((table) => ['users', 'sessions', 'app_settings'].includes(table)), false);
+});
+
+// ---- first run: offer to create the first administrator ---------------------------------------------------------
+test('first run: the session says setup is needed, and the first administrator can be created', async () => {
+  const browser = client();
+  assert.equal((await browser('GET', '/api/auth/session')).json.needs_setup, true);
+
+  const created = await browser('POST', '/api/auth/setup', { username: ' Owner ', password: PASSWORD });
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.json.user, { id: created.json.user.id, username: 'owner', role: 'admin' });
+  assert.ok(created.setCookie.startsWith(auth.COOKIE_NAME));
+
+  const session = (await browser('GET', '/api/auth/session')).json;
+  assert.equal(session.needs_setup, false);
+  assert.equal(session.login_enabled, true);
+  assert.equal(session.user.username, 'owner');
+  assert.equal((await User.getByUsername('owner')).role, 'admin');
+});
+
+test('first run: setup closes once an account exists, and never helps visitors without admin rights', async () => {
+  await makeUser('someone', 'read');
+  const browser = client();
+  assert.equal((await browser('GET', '/api/auth/session')).json.needs_setup, false);
+  const again = await browser('POST', '/api/auth/setup', { username: 'intruder', password: PASSWORD });
+  assert.equal(again.status, 409);
+  assert.ok(!(await User.getByUsername('intruder')));
+
+  await User.delete((await User.getByUsername('someone')).id);
+  await AppSettings.set('anonymous_access', 'read');
+  assert.equal((await browser('GET', '/api/auth/session')).json.needs_setup, false);
+  assert.equal((await browser('POST', '/api/auth/setup', { username: 'intruder', password: PASSWORD })).status, 409);
+});
+
+test('first run: setup checks the username and password, and needs a JSON body', async () => {
+  const browser = client();
+  assert.equal((await browser('POST', '/api/auth/setup', { username: 'bad name!', password: PASSWORD })).status, 400);
+  assert.equal((await browser('POST', '/api/auth/setup', { username: 'owner', password: 'short' })).status, 400);
+  assert.equal((await browser('POST', '/api/auth/setup', undefined)).status, 415);
+  assert.equal(await User.count(), 0);
 });

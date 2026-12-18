@@ -1,8 +1,8 @@
 import express from 'express';
-import { Identity, User, Session } from '../models/auth.js';
+import { AppSettings, Identity, User, Session } from '../models/auth.js';
 import { oidcEnabled, oidcSettings, providerName } from '../utils/oidc.js';
 import {
-  clearLoginFailures, currentSessionHash, endSession, hashPassword, loginBlockedFor, recordLoginFailure,
+  USERNAME_PATTERN, clearLoginFailures, currentSessionHash, endSession, hashPassword, loginBlockedFor, recordLoginFailure,
   startSession, validatePassword, verifyPassword
 } from '../utils/auth.js';
 import { requireContentType } from '../utils/requireContentType.js';
@@ -14,12 +14,17 @@ const jsonOnly = requireContentType(['application/json']);
 
 const normalize = (username) => String(username ?? '').trim().toLowerCase();
 
+// First run: no account exists yet, and whoever is asking already has administrator rights (login is off), so the
+// app can offer to create the first administrator. Once any account exists this is closed for good.
+const setupOpen = async (req) => req.access === 'admin' && (await User.count()) === 0;
+
 // What the web app needs to know on every start: is a login needed, and who am I
 router.get('/session', async (req, res) => {
   try {
     const linked = req.user && oidcEnabled() ? await Identity.forUser(req.user.id, oidcSettings().issuer) : null;
     res.json({
       login_enabled: req.settings.login_enabled,
+      needs_setup: await setupOpen(req),
       anonymous_access: req.settings.anonymous_access,
       access: req.access,
       user: req.user,
@@ -51,6 +56,25 @@ router.post('/login', jsonOnly, async (req, res) => {
     await User.touchLogin(user.id);
     req.actor = { type: 'user', id: user.id, username: user.username, role: user.role };
     res.json({ user: { id: user.id, username: user.username, role: user.role } });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// Creates the first administrator, signs them in and switches login on
+router.post('/setup', jsonOnly, async (req, res) => {
+  try {
+    if (!(await setupOpen(req))) return res.status(409).json({ error: 'Setup is already done.' });
+    const username = normalize(req.body?.username);
+    const password = req.body?.password;
+    if (!USERNAME_PATTERN.test(username)) return res.status(400).json({ error: 'The username can use letters, digits and . _ @ - (up to 64 characters).' });
+    const problem = validatePassword(password);
+    if (problem) return res.status(400).json({ error: problem });
+    const user = await User.create({ username, role: 'admin', password_hash: await hashPassword(password) });
+    await AppSettings.set('login_enabled', 'true');
+    await startSession(req, res, user.id);
+    req.actor = { type: 'user', id: user.id, username: user.username, role: user.role };
+    res.status(201).json({ user: { id: user.id, username: user.username, role: user.role } });
   } catch (error) {
     sendError(res, error);
   }

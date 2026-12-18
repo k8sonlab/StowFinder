@@ -144,6 +144,9 @@ export const authService = {
   login(username, password) {
     return api.post('/auth/login', { username, password });
   },
+  setup(username, password) {
+    return api.post('/auth/setup', { username, password });
+  },
   logout() {
     return api.post('/auth/logout', {});
   },
