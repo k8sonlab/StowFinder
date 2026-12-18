@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import bodyParser from 'body-parser';
 import { accessLog } from './utils/logging.js';
+import { auditLog } from './utils/audit.js';
 import { errorHandler } from './utils/httpErrors.js';
 
 import itemRoutes from './routes/items.js';
@@ -24,6 +25,7 @@ export function createApp() {
 
   // Middleware
   app.use(accessLog);
+  app.use(auditLog);
   app.use(helmet());
   const origins = corsOriginsFromEnv();
   if (origins.length) app.use(cors({ origin: origins }));
