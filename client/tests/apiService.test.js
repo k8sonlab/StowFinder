@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { api, backupService, categoriesService, enumsService, itemsService, locationsService, photosService } from '../src/services/api.js';
+import { api, authService, backupService, categoriesService, enumsService, itemsService, locationsService, photosService, settingsService, setUnauthorizedHandler, usersService } from '../src/services/api.js';
 
 let calls;
 beforeEach(() => {
@@ -102,5 +102,51 @@ describe('API service', () => {
     expect(last()).toMatchObject({ method: 'delete', url: '/photos/p1' });
     expect(photosService.imageUrl('p1', 3)).toBe('/api/photos/p1/image?v=3');
     expect(photosService.imageUrl('p1')).toBe('/api/photos/p1/image?v=1');
+  });
+
+  it('sign-in, accounts and settings', async () => {
+    await authService.getSession();
+    expect(last()).toMatchObject({ method: 'get', url: '/auth/session' });
+    await authService.login('boss', 'secret password');
+    expect(last()).toMatchObject({ method: 'post', url: '/auth/login' });
+    expect(body(last())).toEqual({ username: 'boss', password: 'secret password' });
+    await authService.logout();
+    expect(last()).toMatchObject({ method: 'post', url: '/auth/logout' });
+    await authService.changePassword('old', 'new');
+    expect(body(last())).toEqual({ current_password: 'old', new_password: 'new' });
+
+    await usersService.getAll();
+    expect(last()).toMatchObject({ method: 'get', url: '/users' });
+    await usersService.create({ username: 'a', password: 'p', role: 'read' });
+    expect(last()).toMatchObject({ method: 'post', url: '/users' });
+    await usersService.update('u1', { role: 'write' });
+    expect(last()).toMatchObject({ method: 'put', url: '/users/u1' });
+    await usersService.delete('u1');
+    expect(last()).toMatchObject({ method: 'delete', url: '/users/u1' });
+
+    await settingsService.get();
+    expect(last()).toMatchObject({ method: 'get', url: '/settings' });
+    await settingsService.update({ login_enabled: true });
+    expect(last()).toMatchObject({ method: 'put', url: '/settings' });
+    expect(body(last())).toEqual({ login_enabled: true });
+  });
+
+  it('tells the app when the server asks for a sign-in, and only then', async () => {
+    let signedOut = 0;
+    setUnauthorizedHandler(() => { signedOut += 1; });
+    const fail = (status, data) => {
+      api.defaults.adapter = async (config) => Promise.reject(Object.assign(new Error('failed'), { config, response: { status, data } }));
+    };
+    fail(401, { code: 'login_required' });
+    await expect(itemsService.getAll()).rejects.toThrow('failed');
+    expect(signedOut).toBe(1);
+    fail(401, { error: 'Wrong username or password.' });
+    await expect(authService.login('a', 'b')).rejects.toThrow();
+    fail(403, { code: 'forbidden' });
+    await expect(itemsService.delete('1', 'nut')).rejects.toThrow();
+    expect(signedOut).toBe(1);
+    setUnauthorizedHandler(null);
+    fail(401, { code: 'login_required' });
+    await expect(itemsService.getAll()).rejects.toThrow('failed');
   });
 });

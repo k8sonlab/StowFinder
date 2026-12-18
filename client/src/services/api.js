@@ -134,3 +134,57 @@ export const photosService = {
     return `${API_BASE}/photos/${id}/image?v=${version}`;
   }
 };
+
+// Signing in, accounts and access settings. The browser keeps the session cookie; the app never sees the token.
+export const authService = {
+  getSession() {
+    return api.get('/auth/session');
+  },
+  login(username, password) {
+    return api.post('/auth/login', { username, password });
+  },
+  logout() {
+    return api.post('/auth/logout', {});
+  },
+  changePassword(current_password, new_password) {
+    return api.post('/auth/password', { current_password, new_password });
+  }
+};
+
+export const usersService = {
+  getAll() {
+    return api.get('/users');
+  },
+  create(user) {
+    return api.post('/users', user);
+  },
+  update(id, changes) {
+    return api.put(`/users/${id}`, changes);
+  },
+  delete(id) {
+    return api.delete(`/users/${id}`);
+  }
+};
+
+export const settingsService = {
+  get() {
+    return api.get('/settings');
+  },
+  update(settings) {
+    return api.put('/settings', settings);
+  }
+};
+
+// Called when the server says a sign-in is needed (for example the session was ended on another device)
+let unauthorizedHandler = null;
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 401 && error.response.data?.code === 'login_required') unauthorizedHandler?.();
+    return Promise.reject(error);
+  }
+);

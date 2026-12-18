@@ -223,6 +223,32 @@ async function runMigrations() {
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )`,
         
+        `CREATE TABLE IF NOT EXISTS users (
+          id UUID PRIMARY KEY,
+          username VARCHAR(100) NOT NULL UNIQUE,
+          password_hash VARCHAR(255),
+          role VARCHAR(10) NOT NULL DEFAULT 'read',
+          disabled INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          last_login_at TIMESTAMP
+        )`,
+
+        `CREATE TABLE IF NOT EXISTS sessions (
+          id VARCHAR(64) PRIMARY KEY,
+          user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          expires_at BIGINT NOT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          user_agent VARCHAR(200)
+        )`,
+
+        `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`,
+
+        `CREATE TABLE IF NOT EXISTS app_settings (
+          key VARCHAR(100) PRIMARY KEY,
+          value VARCHAR(500) NOT NULL
+        )`,
+
         `CREATE TABLE IF NOT EXISTS photos (
           id UUID PRIMARY KEY,
           caption VARCHAR(255) NOT NULL DEFAULT '',
@@ -500,6 +526,32 @@ async function runMigrations() {
           category_id TEXT REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )`,
+
+        `CREATE TABLE IF NOT EXISTS users (
+          id TEXT PRIMARY KEY,
+          username TEXT NOT NULL UNIQUE,
+          password_hash TEXT,
+          role TEXT NOT NULL DEFAULT 'read',
+          disabled INTEGER NOT NULL DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_DATETIME,
+          updated_at DATETIME DEFAULT CURRENT_DATETIME,
+          last_login_at DATETIME
+        )`,
+
+        `CREATE TABLE IF NOT EXISTS sessions (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          expires_at INTEGER NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_DATETIME,
+          user_agent TEXT
+        )`,
+
+        `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`,
+
+        `CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
         )`,
 
         `CREATE TABLE IF NOT EXISTS photos (
