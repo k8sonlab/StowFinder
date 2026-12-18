@@ -101,7 +101,8 @@ export class Session {
   }
 }
 
-export const SETTING_DEFAULTS = { login_enabled: 'false', anonymous_access: 'write' };
+// Full control is the default, so an existing installation behaves exactly as before until login is turned on
+export const SETTING_DEFAULTS = { login_enabled: 'false', anonymous_access: 'admin' };
 
 export class AppSettings {
   static async getAll() {

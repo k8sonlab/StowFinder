@@ -6,7 +6,7 @@ const scrypt = promisify(crypto.scrypt);
 
 // ---- access levels --------------------------------------------------------------------------------------------
 export const LEVELS = { none: 0, read: 1, write: 2, admin: 3 };
-export const ANONYMOUS_LEVELS = ['read', 'write'];
+export const ANONYMOUS_LEVELS = ['read', 'write', 'admin'];
 const levelName = (value) => Object.keys(LEVELS).find((name) => LEVELS[name] === value);
 
 // ---- passwords ------------------------------------------------------------------------------------------------
@@ -76,8 +76,8 @@ export const currentSessionHash = (req) => (readCookie(req) ? hashToken(readCook
 // ---- who is asking, and what may they do ----------------------------------------------------------------------
 // Sets req.user, req.access ('none' | 'read' | 'write' | 'admin') and req.settings.
 //  - A valid session gives the account's own level.
-//  - With login switched off, anonymous visitors get the configured level; "write" means full control, because without
-//    logins there is nobody to tell an editor from an administrator.
+//  - With login switched off, anonymous visitors get the configured level (read, write or admin); an account that is
+//    signed in gets its own level when that is higher.
 export async function authenticate(req, res, next) {
   try {
     req.settings = await AppSettings.getAll();
@@ -100,7 +100,7 @@ export async function authenticate(req, res, next) {
     }
 
     if (!req.settings.login_enabled) {
-      const anonymous = req.settings.anonymous_access === 'write' ? LEVELS.admin : LEVELS.read;
+      const anonymous = LEVELS[req.settings.anonymous_access] ?? LEVELS.read;
       level = Math.max(level, anonymous);
     }
     req.access = levelName(level);

@@ -8,7 +8,7 @@ import { categoriesService } from '../src/services/api.js';
 
 vi.mock('../src/services/api.js', () => ({
   categoriesService: { getAll: vi.fn() },
-  authService: { getSession: () => Promise.resolve({ data: { login_enabled: false, anonymous_access: 'write', access: 'admin', user: null } }) },
+  authService: { getSession: () => Promise.resolve({ data: { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null } }) },
   setUnauthorizedHandler: () => {}
 }));
 

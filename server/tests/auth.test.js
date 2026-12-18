@@ -81,7 +81,7 @@ async function turnLoginOn() {
 test('by default nothing changes: no login, everyone can read and change everything', async () => {
   const anonymous = client();
   const session = await anonymous('GET', '/api/auth/session');
-  assert.deepEqual(session.json, { login_enabled: false, anonymous_access: 'write', access: 'admin', user: null });
+  assert.deepEqual(session.json, { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null });
   assert.equal((await anonymous('POST', '/api/categories', { name: 'Open' })).status, 201);
   assert.equal((await anonymous('GET', '/api/backup')).status, 200);
   assert.equal((await anonymous('GET', '/api/settings')).json.login_enabled, false);
@@ -98,6 +98,19 @@ test('without login but with read-only access, visitors can look but not change 
   assert.equal((await anonymous('GET', '/api/backup')).status, 403);
   assert.equal((await anonymous('GET', '/api/users')).status, 403);
   assert.equal((await anonymous('PUT', '/api/settings', { anonymous_access: 'write' })).status, 403);
+});
+
+test('without login but with write access, visitors change inventory but cannot reach settings, accounts or backups', async () => {
+  await AppSettings.set('anonymous_access', 'write');
+  const anonymous = client();
+  assert.equal((await anonymous('GET', '/api/auth/session')).json.access, 'write');
+  assert.equal((await anonymous('POST', '/api/categories', { name: 'Editable' })).status, 201);
+  assert.equal((await anonymous('GET', '/api/items')).status, 200);
+  assert.equal((await anonymous('GET', '/api/backup')).status, 403);
+  assert.equal((await anonymous('GET', '/api/users')).status, 403);
+  assert.equal((await anonymous('PUT', '/api/settings', { anonymous_access: 'admin' })).status, 403);
+  const admin = await loginAs('boss', 'admin');
+  assert.equal((await admin('GET', '/api/backup')).status, 200, 'an administrator can still sign in for those');
 });
 
 test('an administrator can still sign in while login is off, to manage a read-only site', async () => {
@@ -124,7 +137,7 @@ test('login cannot be turned on until an active administrator exists', async () 
 
 test('settings reject unknown values', async () => {
   const anonymous = client();
-  assert.equal((await anonymous('PUT', '/api/settings', { anonymous_access: 'admin' })).status, 400);
+  assert.equal((await anonymous('PUT', '/api/settings', { anonymous_access: 'superuser' })).status, 400);
   assert.equal((await anonymous('PUT', '/api/settings', { login_enabled: 'yes' })).status, 400);
   assert.equal((await anonymous('PUT', '/api/settings', { anonymous_access: 'read' })).json.anonymous_access, 'read');
 });
@@ -140,7 +153,7 @@ test('with login on, requests without a session are refused but the sign-in rout
   assert.equal((await anonymous('POST', '/api/categories', { name: 'x' })).status, 401);
   assert.equal((await anonymous('GET', '/api/health')).status, 200);
   const session = await anonymous('GET', '/api/auth/session');
-  assert.deepEqual(session.json, { login_enabled: true, anonymous_access: 'write', access: 'none', user: null });
+  assert.deepEqual(session.json, { login_enabled: true, anonymous_access: 'admin', access: 'none', user: null });
 });
 
 test('signing in sets a long-lived, httpOnly, same-site cookie that keeps you signed in', async () => {

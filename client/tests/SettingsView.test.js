@@ -34,7 +34,7 @@ beforeEach(() => {
   resetAuth();
   resetNotifications();
   users = [ADMIN, READER];
-  settings = { login_enabled: false, anonymous_access: 'write' };
+  settings = { login_enabled: false, anonymous_access: 'admin' };
   usersService.getAll.mockImplementation(async () => ({ data: users.map((user) => ({ ...user })) }));
   settingsService.get.mockImplementation(async () => ({ data: { ...settings } }));
   settingsService.update.mockImplementation(async (change) => { Object.assign(settings, change); return { data: { ...settings } }; });
@@ -65,7 +65,11 @@ describe('SettingsView for administrators', () => {
   it('chooses what visitors may do while login is off', async () => {
     asAdmin();
     const wrapper = await mountView();
-    expect(wrapper.get('input[value="write"]').element.checked).toBe(true);
+    expect(wrapper.get('input[value="admin"]').element.checked).toBe(true);
+    expect(wrapper.findAll('input[name="anonymous"]').map((input) => input.element.value)).toEqual(['read', 'write', 'admin']);
+    await wrapper.get('input[value="write"]').setValue();
+    await flushPromises();
+    expect(settingsService.update).toHaveBeenCalledWith({ anonymous_access: 'write' });
     await wrapper.get('input[value="read"]').setValue();
     await flushPromises();
     expect(settingsService.update).toHaveBeenCalledWith({ anonymous_access: 'read' });

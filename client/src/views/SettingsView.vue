@@ -17,7 +17,11 @@
         </label>
         <label class="option">
           <input type="radio" name="anonymous" value="write" :checked="settings.anonymous_access === 'write'" :disabled="busy" @change="setAnonymous('write')" />
-          <span><strong>Look and change everything</strong>, including settings, accounts and backups.</span>
+          <span><strong>Look and change inventory.</strong> Settings, accounts and backups need an administrator account.</span>
+        </label>
+        <label class="option">
+          <input type="radio" name="anonymous" value="admin" :checked="settings.anonymous_access === 'admin'" :disabled="busy" @change="setAnonymous('admin')" />
+          <span><strong>Full control</strong>, including settings, accounts and backups. This is how the app worked before login existed.</span>
         </label>
       </fieldset>
     </section>

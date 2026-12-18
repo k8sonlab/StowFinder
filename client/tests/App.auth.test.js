@@ -17,7 +17,7 @@ vi.mock('../src/views/SettingsView.vue', () => ({ default: { name: 'SettingsStub
 
 enableAutoUnmount(afterEach);
 
-const session = (overrides) => ({ data: { login_enabled: false, anonymous_access: 'write', access: 'admin', user: null, ...overrides } });
+const session = (overrides) => ({ data: { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null, ...overrides } });
 const SIGNED_OUT = session({ login_enabled: true, access: 'none' });
 const WRITER = session({ login_enabled: true, access: 'write', user: { id: 'u', username: 'ann', role: 'write' } });
 

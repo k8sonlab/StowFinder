@@ -9,7 +9,7 @@ import { resetNotifications } from '../src/composables/useNotifications.js';
 vi.mock('../src/services/api.js', () => ({
   itemsService: { getAll: vi.fn(), update: vi.fn(), create: vi.fn(), delete: vi.fn(), updateQuantity: vi.fn() },
   categoriesService: { getAll: vi.fn() },
-  authService: { getSession: () => Promise.resolve({ data: { login_enabled: false, anonymous_access: 'write', access: 'admin', user: null } }) },
+  authService: { getSession: () => Promise.resolve({ data: { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null } }) },
   setUnauthorizedHandler: () => {},
   locationsService: { getBoxes: vi.fn() },
   enumsService: { getValues: vi.fn() }
