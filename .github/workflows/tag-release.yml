@@ -28,7 +28,12 @@ jobs:
           MSG=$(git log -1 --format=%B "$GITHUB_SHA")
           SUBJECT=$(printf '%s\n' "$MSG" | head -n1)
 
-          if printf '%s\n' "$SUBJECT" | grep -Eq '^[a-z]+(\([^)]+\))?!:' \
+          # A "Release-As: X.Y.Z" line in the commit message forces that exact version
+          RELEASE_AS=$(printf '%s\n' "$MSG" | sed -nE 's/^Release-As: *v?([0-9]+\.[0-9]+\.[0-9]+) *$/\1/p' | head -n1)
+
+          if [ -n "$RELEASE_AS" ]; then
+            BUMP=explicit
+          elif printf '%s\n' "$SUBJECT" | grep -Eq '^[a-z]+(\([^)]+\))?!:' \
             || printf '%s\n' "$MSG" | grep -Eq '^BREAKING[ -]CHANGE'; then
             BUMP=major
           elif printf '%s\n' "$SUBJECT" | grep -Eq '^feat(\([^)]+\))?:'; then
@@ -51,12 +56,17 @@ jobs:
           fi
 
           case "$BUMP" in
+            explicit) IFS=. read -r MAJOR MINOR PATCH <<< "$RELEASE_AS" ;;
             major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
             minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
             patch) PATCH=$((PATCH + 1)) ;;
           esac
 
           TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "Tag ${TAG} already exists"
+            exit 1
+          fi
           echo "Releasing ${TAG} (${BUMP} bump from ${LAST})"
           echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
