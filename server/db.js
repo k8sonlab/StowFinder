@@ -32,6 +32,9 @@ export async function initializeDatabase() {
       port: process.env.DB_PORT || 5432,
       connectionTimeoutMillis: 2000,
     };
+    if (process.env.NODE_ENV === 'production' && (!process.env.DB_PASSWORD || process.env.DB_PASSWORD === 'password')) {
+      console.warn('⚠️  The database password is the well-known default. Set DB_PASSWORD to a strong secret.');
+    }
     
     // SSL config: enabled by default with self-signed cert support
     // Disable with DB_SSL=disable or DB_SSL=disabled

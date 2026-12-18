@@ -1,6 +1,7 @@
 import express from 'express';
 import { Photo, Hotspot } from '../models/photos.js';
 import { sendError } from '../utils/httpErrors.js';
+import { IMAGE_TYPES, requireContentType } from '../utils/requireContentType.js';
 
 const router = express.Router();
 
@@ -17,7 +18,7 @@ export function detectImageType(buffer) {
   return null;
 }
 
-const rawImage = express.raw({ type: () => true, limit: MAX_PHOTO_BYTES });
+const rawImage = [requireContentType(IMAGE_TYPES), express.raw({ type: () => true, limit: MAX_PHOTO_BYTES })];
 
 function readImage(req) {
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new Error('No photo was uploaded.');
