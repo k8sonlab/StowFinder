@@ -67,8 +67,7 @@ describe('settings menu', () => {
       ['Location photos', '/photos'],
       ['Categories', '/manage/categories'],
       ['Field options', '/manage'],
-      ['Backup & restore', '/manage/backup'],
-      ['Settings', '/settings']
+      ['Backup & restore', '/manage/backup']
     ]);
   });
 
