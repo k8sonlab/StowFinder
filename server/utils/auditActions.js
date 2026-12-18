@@ -1,0 +1,50 @@
+// What is audited, in one place. Each entry matches a request by method and path and says what to record.
+// Only IDs, names and field NAMES are recorded: never notes, photo bytes, backup contents or other free text.
+const text = (value, length = 200) => (typeof value === 'string' ? value.slice(0, length) : undefined);
+const object = (value) => (value && typeof value === 'object' && !Buffer.isBuffer(value) && !Array.isArray(value) ? value : {});
+const fieldNames = (body) => Object.keys(object(body)).filter((key) => !['notes', 'parameters'].includes(key)).sort();
+const decode = (value) => { try { return decodeURIComponent(value); } catch { return value; } };
+
+const sourceTypeOf = (req) => text(req.query?.source_type) ?? text(object(req.body).source_type) ?? text(object(req.body).item_type);
+
+// [method, path pattern, action, resource, details(req, responseBody, match)]
+// The first group of the pattern is the id of the thing acted on (when there is one).
+export const AUDIT_ACTIONS = [
+  ['POST', /^\/api\/items$/, 'item.create', 'item', (req) => ({ source_type: sourceTypeOf(req), name: text(object(req.body).name), quantity: object(req.body).quantity })],
+  ['PATCH', /^\/api\/items\/([^/]+)\/quantity$/, 'item.quantity_change', 'item', (req) => ({ source_type: text(object(req.body).source_type), from: object(req.body).expected_quantity, to: object(req.body).quantity })],
+  ['PUT', /^\/api\/items\/([^/]+)$/, 'item.update', 'item', (req) => ({ source_type: sourceTypeOf(req), changed_fields: fieldNames(req.body) })],
+  ['DELETE', /^\/api\/items\/([^/]+)$/, 'item.delete', 'item', (req) => ({ source_type: sourceTypeOf(req) })],
+
+  ['POST', /^\/api\/categories$/, 'category.create', 'category', (req) => ({ name: text(object(req.body).name) })],
+  ['DELETE', /^\/api\/categories\/([^/]+)$/, 'category.delete', 'category', () => ({})],
+
+  ['POST', /^\/api\/locations\/shelves$/, 'shelf.create', 'shelf', (req) => ({ shelf_code: text(object(req.body).shelf_code) })],
+  ['PUT', /^\/api\/locations\/shelves\/([^/]+)\/move-boxes$/, 'shelf.move_boxes', 'shelf', (req) => ({ to_shelf_id: text(object(req.body).shelf_id) })],
+  ['PUT', /^\/api\/locations\/shelves\/([^/]+)$/, 'shelf.update', 'shelf', (req) => ({ new_shelf_code: text(object(req.body).shelf_code), changed_fields: fieldNames(req.body) })],
+  ['DELETE', /^\/api\/locations\/shelves\/([^/]+)$/, 'shelf.delete', 'shelf', () => ({})],
+  ['POST', /^\/api\/locations\/boxes$/, 'box.create', 'box', (req) => ({ shelf_id: text(object(req.body).shelf_id) })],
+  ['PUT', /^\/api\/locations\/boxes\/([^/]+)\/move$/, 'box.move', 'box', (req) => ({ to_shelf_id: text(object(req.body).shelf_id) })],
+  ['PUT', /^\/api\/locations\/boxes\/([^/]+)$/, 'box.update', 'box', (req) => ({ changed_fields: fieldNames(req.body) })],
+  ['DELETE', /^\/api\/locations\/boxes\/([^/]+)$/, 'box.delete', 'box', () => ({})],
+
+  ['POST', /^\/api\/enums\/type\/([^/]+)\/value$/, 'enum.create', 'enum', (req, body, match) => ({ enum_type: decode(match[1]), value: text(object(req.body).value) })],
+  ['DELETE', /^\/api\/enums\/type\/([^/]+)\/value\/(.+)$/, 'enum.delete', 'enum', (req, body, match) => ({ enum_type: decode(match[1]), value: text(decode(match[2])) })],
+
+  ['POST', /^\/api\/photos$/, 'photo.upload', 'photo', (req, body) => ({ caption: text(req.query?.caption), size_bytes: object(body).size_bytes })],
+  ['PUT', /^\/api\/photos\/([^/]+)\/image$/, 'photo.replace_image', 'photo', (req, body) => ({ size_bytes: object(body).size_bytes })],
+  ['PUT', /^\/api\/photos\/([^/]+)\/hotspots$/, 'photo.save_squares', 'photo', (req) => ({ squares: Array.isArray(object(req.body).hotspots) ? object(req.body).hotspots.length : undefined })],
+  ['PUT', /^\/api\/photos\/([^/]+)$/, 'photo.rename', 'photo', (req) => ({ caption: text(object(req.body).caption) })],
+  ['DELETE', /^\/api\/photos\/([^/]+)$/, 'photo.delete', 'photo', () => ({})],
+
+  // Reading the whole database out is audited too
+  ['GET', /^\/api\/backup$/, 'backup.download', 'backup', () => ({})],
+  ['POST', /^\/api\/backup\/restore$/, 'backup.restore', 'backup', (req, body) => ({ restored: object(body).restored })]
+];
+
+export function findAuditAction(method, path) {
+  for (const [entryMethod, pattern, action, resource, details] of AUDIT_ACTIONS) {
+    const match = entryMethod === method && pattern.exec(path);
+    if (match) return { action, resource, details, match };
+  }
+  return null;
+}

@@ -8,10 +8,18 @@ metadata:
     component: frontend
 data:
   nginx.conf: |
+    # Reuse a sane id sent by the client or gateway, otherwise generate one; the API logs the same id
+    map $http_x_request_id $req_id {
+      default $request_id;
+      "~^[A-Za-z0-9._-]{8,64}$" $http_x_request_id;
+    }
+
     log_format inventory_access escape=json
       '{"type":"access","timestamp":"$time_iso8601","method":"$request_method",'
       '"path":"$uri","status":$status,"bytes":$body_bytes_sent,'
-      '"duration_seconds":$request_time,"remote_address":"$remote_addr"}';
+      '"duration_seconds":$request_time,"remote_address":"$remote_addr",'
+      '"request_id":"$req_id","forwarded_for":"$http_x_forwarded_for",'
+      '"user_agent":"$http_user_agent","upstream_seconds":"$upstream_response_time"}';
 
     server {
       listen 5174;
@@ -64,6 +72,7 @@ data:
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-Id $req_id;
       }
     }
 {{- end }}

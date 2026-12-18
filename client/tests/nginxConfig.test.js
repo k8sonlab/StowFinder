@@ -63,6 +63,19 @@ describe.each(Object.entries(CONFIGS))('%s', (name, config) => {
       expect(api).toContain(`proxy_hide_header ${header}`);
     }
   });
+
+  it('writes JSON access lines with a request id and passes the same id to the API', () => {
+    expect(config).toContain('log_format inventory_access escape=json');
+    for (const field of ['"type":"access"', '"request_id":"$req_id"', '"user_agent":"$http_user_agent"', '"forwarded_for":"$http_x_forwarded_for"']) {
+      expect(config).toContain(field);
+    }
+    expect(config).toMatch(/map \$http_x_request_id \$req_id \{\s+default \$request_id;/);
+    expect(config).toContain('"~^[A-Za-z0-9._-]{8,64}$" $http_x_request_id;');
+    const api = locationBlocks(config).find((block) => block.startsWith('location /api/'));
+    expect(api).toContain('proxy_set_header X-Request-Id $req_id;');
+    expect(config).not.toContain('$args');
+    expect(config).not.toContain('$request_uri');
+  });
 });
 
 it('both configurations use the same content security policy', () => {

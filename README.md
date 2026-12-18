@@ -137,6 +137,27 @@ The web app is a PWA. Open it in Chrome on Android over **HTTPS**, then use the 
 - Chrome only offers installation on HTTPS (or `localhost`).
 - Updates install themselves the next time the app is opened with a connection.
 
+## Logging and audit trail
+
+Everything is written to stdout as **one JSON object per line**, so any log collector (Loki, Elasticsearch, CloudWatch...) can parse it. Filter on `type`:
+
+| `type` | From | What |
+| --- | --- | --- |
+| `access` | nginx (web container) and the API | Every request: method, path (no query string), status, timing, client address, `user_agent`, `forwarded_for`, `request_id` |
+| `audit` | the API | Every change to your data, plus downloading the full backup |
+
+nginx creates a `request_id` (or keeps a sane one sent by the gateway), forwards it as `X-Request-Id`, and the API puts it in its access line, its audit line and the `X-Request-Id` response header. Searching one id shows the whole journey of a request.
+
+```json
+{"type":"audit","timestamp":"2026-12-18T05:06:16.400Z","request_id":"trace-abc-12345","action":"item.quantity_change","outcome":"success","status":200,"resource":"item","resource_id":"...","actor":{"type":"anonymous","ip":"10.0.0.7","forwarded_for":"203.0.113.9","user_agent":"Mozilla/5.0 ..."},"details":{"source_type":"screw","from":5,"to":9},"duration_ms":4.2}
+```
+
+**What is audited:** item create / update / quantity change (old and new value) / delete; categories; shelves (create, rename, move boxes, delete); boxes (create, update, move, delete); field options; photos (upload, replace picture, save squares, rename, delete); `backup.download` and `backup.restore` (with the restored counts). Any other write under `/api/` is logged as `api.write`. `outcome` is `success`, `failure` (rejected, conflicting or invalid requests, with a `reason`) or `aborted` (client disconnected).
+
+**What is not logged:** reads, health checks, notes, photo bytes and backup contents (only ids, names, field names and counts), so the audit trail itself never leaks the inventory.
+
+There is no login yet, so `actor` is the network address, forwarded address and user agent. When authentication is added, set `req.actor` and it is recorded instead. Pods are ephemeral: keep these lines with your cluster log collector if you need a lasting trail.
+
 ## Data Structure
 
 ### Clean re-import
