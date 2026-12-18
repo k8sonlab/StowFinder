@@ -53,14 +53,14 @@ jobs:
       - run: npm run build
         working-directory: client
 
-  # One comment per pull request, updated on every push, plus the same table on the run summary page
+  # The coverage table is shown on the run summary page (no comment is posted on the pull request)
   coverage-report:
     needs: [server-tests, client-build]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: write
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -80,17 +80,6 @@ jobs:
             --server coverage/coverage-server/lcov.info \
             --changed changed.txt > report.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Post or update the comment
-        # Pull requests from forks get a read-only token and cannot comment; the summary above still shows
-        if: github.event.pull_request.head.repo.full_name == github.repository
-        run: |
-          api="repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
-          existing=$(gh api --paginate "$api" --jq '[.[] | select(.body | contains("<!-- coverage-report -->"))][0].id // empty' | head -n 1)
-          if [ -n "$existing" ]; then
-            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$existing" -F body=@report.md > /dev/null
-          else
-            gh api -X POST "$api" -F body=@report.md > /dev/null
-          fi
 
   helm-lint:
     runs-on: ubuntu-latest
