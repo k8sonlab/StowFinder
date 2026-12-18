@@ -1,14 +1,12 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:15-alpine
     environment:
       POSTGRES_USER: inventory_user
-      POSTGRES_PASSWORD: password
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env and set DB_PASSWORD}
       POSTGRES_DB: inventory_db
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -19,14 +17,16 @@ services:
 
   server:
     build:
-      context: .
+      context: ..
       dockerfile: docker/Dockerfile.server
     ports:
       - "3000:3000"
     environment:
+      DB_TYPE: postgres
       DB_HOST: postgres
       DB_USER: inventory_user
-      DB_PASSWORD: password
+      DB_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env and set DB_PASSWORD}
+      DB_SSL: disable  # the bundled PostgreSQL has no TLS
       DB_NAME: inventory_db
       DB_PORT: 5432
       NODE_ENV: development
@@ -34,12 +34,12 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - ./server:/app
+      - ../server:/app
       - /app/node_modules
 
   client:
     build:
-      context: .
+      context: ..
       dockerfile: docker/Dockerfile.client
     ports:
       - "5173:5173"

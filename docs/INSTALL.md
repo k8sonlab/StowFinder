@@ -32,10 +32,12 @@ Open <http://localhost:5173>. The app starts empty; add shelves, boxes and items
 ## 2. Docker Compose
 
 ```bash
-cd docker && docker-compose up --build
+cd docker
+cp .env.example .env     # then set DB_PASSWORD in .env to a strong password
+docker-compose up --build
 ```
 
-This starts PostgreSQL, the API and the web app; open <http://localhost:5173>. The compose file uses a throwaway password (`password`): change `POSTGRES_PASSWORD` and `DB_PASSWORD` before keeping real data in it.
+This starts PostgreSQL, the API and the web app; open <http://localhost:5173>. The database password comes from `docker/.env` (`DB_PASSWORD`, required); PostgreSQL is only published on `127.0.0.1`. Set the password before the first start, because PostgreSQL keeps the one it was first created with.
 
 ## 3. Kubernetes with Helm
 
