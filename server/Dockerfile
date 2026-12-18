@@ -17,6 +17,12 @@ FROM base AS runtime
 ENV NODE_ENV=production
 EXPOSE 3000
 
+# Patch OS packages (busybox, ssl_client) and drop npm/npx: the runtime only needs
+# node, and npm's bundled tar/glob/minimatch carry unfixable scanner findings
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn*
+
 # Run as the unprivileged "node" user; /data holds the optional SQLite file
 RUN mkdir -p /data && chown node:node /app /data
 

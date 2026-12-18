@@ -20,6 +20,9 @@ RUN npm run build
 FROM nginx:alpine AS runtime
 WORKDIR /usr/share/nginx/html
 
+# Pick up patched Alpine packages (busybox, zlib) released after the base image was built
+RUN apk upgrade --no-cache
+
 # Copy built application
 COPY --from=build-stage /app/dist .
 
