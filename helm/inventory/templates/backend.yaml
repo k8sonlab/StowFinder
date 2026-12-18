@@ -7,6 +7,11 @@ metadata:
     {{- include "inventory.labels" . | nindent 4 }}
     component: backend
 spec:
+  {{- if .Values.persistence.enabled }}
+  # The SQLite volume is ReadWriteOnce: stop the old pod before starting the new one
+  strategy:
+    type: Recreate
+  {{- end }}
   {{- if not .Values.backend.autoscaling.enabled }}
   replicas: {{ .Values.backend.replicaCount }}
   {{- end }}
@@ -40,7 +45,7 @@ spec:
         {{- with .Values.backend.env }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-        - name: DATABASE_PATH
+        - name: DB_FILE
           value: {{ .Values.backend.database.path }}
         resources:
           {{- toYaml .Values.backend.resources | nindent 12 }}

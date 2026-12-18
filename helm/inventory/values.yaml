@@ -32,7 +32,10 @@ frontend:
 ## Backend (Node.js + Express)
 backend:
   enabled: true
-  replicaCount: 2
+  # The default database is a SQLite file that each process holds in memory, so run exactly ONE
+  # replica. For more replicas or autoscaling, use PostgreSQL: set DB_TYPE=postgres, DB_HOST,
+  # DB_NAME, DB_USER and DB_PASSWORD (from a Secret) under backend.env.
+  replicaCount: 1
   image:
     repository: ghcr.io/k8sonlab/inventory-server
     pullPolicy: IfNotPresent
@@ -48,7 +51,7 @@ backend:
       memory: "512Mi"
       cpu: "1000m"
   autoscaling:
-    enabled: true
+    enabled: false
     minReplicas: 2
     maxReplicas: 5
     targetCPUUtilizationPercentage: 70
@@ -82,6 +85,7 @@ backend:
     #       name: inventory-oidc
     #       key: client-secret
   database:
+    # Sets DB_FILE; keep it inside persistence.path so the data survives restarts
     path: /data/inventory.db
   # The image runs as the unprivileged "node" user (UID/GID 1000); fsGroup makes mounted volumes writable.
   podSecurityContext:
