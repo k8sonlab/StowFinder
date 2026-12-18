@@ -4,6 +4,13 @@ A full-stack inventory management application with Node.js backend, PostgreSQL d
 
 **🎯 Dual Database Support:** Use **SQLite** (local, zero setup) or **PostgreSQL** (production/K8s). Choose via `DB_TYPE` environment variable!
 
+## Documentation
+
+- [Installation guide](docs/INSTALL.md): local, Docker Compose and Helm, configuration reference
+- [User guide](docs/USER-GUIDE.md): day-to-day use
+- [DEPLOYMENT.md](DEPLOYMENT.md): Kubernetes and chart details
+- [CONTRIBUTING.md](CONTRIBUTING.md)
+
 ## Project Structure
 
 ```
@@ -318,7 +325,7 @@ CORS_ORIGINS=
 
 The server sends security headers (via `helmet`), and only accepts backup and photo uploads sent as
 `application/octet-stream`, `application/json` or an image type, so another website cannot upload to it
-with a plain form. There is **no login**: put the app behind an authenticating gateway or VPN, and use a strong `DB_PASSWORD`.
+with a plain form. Login is **off by default** (everyone is an administrator): turn it on under Settings, see [Login, accounts and settings](#login-accounts-and-settings), and use a strong `DB_PASSWORD`.
 
 ### Switching Databases
 
