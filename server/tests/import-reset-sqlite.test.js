@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import initSqlJs from 'sql.js';
-import XLSX from 'xlsx';
+import { writeWorkbook } from './helpers/xlsx.js';
 
 const run = promisify(execFile);
 const serverDirectory = fileURLToPath(new URL('..', import.meta.url));
@@ -18,7 +18,6 @@ test('reset imports avoid duplicates, preserve locations only for --empty, and r
   const file = path.join(directory, 'fixture.xlsx');
   const dbFile = path.join(directory, 'inventory.db');
   const env = { ...process.env, DB_TYPE: 'sqlite', DB_FILE: dbFile };
-  const workbook = XLSX.utils.book_new();
   const sheets = {
     Shelves: [{ 'Shelf ID': 'S1', Location: 'Test shelf' }],
     Boxes: [{ 'Shelf ID': 'S1', 'Storage ID': 'S1-B01', 'Box Name': 'Test box' }],
@@ -26,10 +25,7 @@ test('reset imports avoid duplicates, preserve locations only for --empty, and r
     'Other Items': [{ 'Storage ID': 'S1-B01', Name: 'Test washer', 'Item Type': 'Washer', Size: '3x5x0.1', Amount: 1.5 }],
     'RC Parts': [], OilsPAstes: [], Batteries: []
   };
-  for (const [name, rows] of Object.entries(sheets)) {
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), name);
-  }
-  XLSX.writeFile(workbook, file);
+  await writeWorkbook(file, sheets);
   const SQL = await initSqlJs();
   const inspect = async () => {
     const db = new SQL.Database(await readFile(dbFile));
@@ -76,9 +72,7 @@ test('reset imports avoid duplicates, preserve locations only for --empty, and r
 
   const snapshot = await readFile(dbFile);
   const invalid = path.join(directory, 'invalid.xlsx');
-  const missingSheets = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(missingSheets, XLSX.utils.json_to_sheet([]), 'Shelves');
-  XLSX.writeFile(missingSheets, invalid);
+  await writeWorkbook(invalid, { Shelves: [] });
   for (const args of [
     [file, '--clean', '--empty'],
     [file, '--cleen'],
