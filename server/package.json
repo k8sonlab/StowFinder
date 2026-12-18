@@ -18,7 +18,7 @@
     "inventory",
     "api"
   ],
-  "author": "",
+  "author": "varet80 (https://github.com/varet80)",
   "license": "Apache-2.0",
   "dependencies": {
     "body-parser": "^1.20.2",
