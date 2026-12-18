@@ -123,13 +123,14 @@ import { errorMessage, notifyInfo } from '../composables/useNotifications.js';
 const props = defineProps({
   categories: { type: Array, default: () => [] },
   boxes: { type: Array, default: () => [] },
-  categoryName: { type: String, default: '' }
+  categoryName: { type: String, default: '' },
+  defaultBoxId: { type: [String, Number], default: '' }
 });
 const emit = defineEmits(['saved', 'close']);
 const form = ref(null);
 const typeKey = ref(FORM_TYPES.find((option) => option.belongsTo(props.categoryName))?.key ?? '');
 const type = computed(() => formTypeByKey(typeKey.value));
-const defaultBox = ref('');
+const defaultBox = ref(props.defaultBoxId);
 const drafts = ref({});
 const rows = computed(() => drafts.value[typeKey.value] ?? []);
 const saving = ref(false);

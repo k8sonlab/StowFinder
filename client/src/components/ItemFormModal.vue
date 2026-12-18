@@ -93,7 +93,9 @@ const props = defineProps({
   item: { type: Object, default: null },
   categories: { type: Array, default: () => [] },
   boxes: { type: Array, default: () => [] },
-  categoryName: { type: String, default: '' }
+  categoryName: { type: String, default: '' },
+  // The box a new item starts in
+  defaultBoxId: { type: [String, Number], default: '' }
 });
 const emit = defineEmits(['saved', 'close']);
 
@@ -103,7 +105,7 @@ const initialType = props.item
   : FORM_TYPES.find((option) => option.belongsTo(props.categoryName));
 
 const typeKey = ref(initialType?.key ?? '');
-const common = ref(props.item ? commonFromItem(props.item) : blankCommon());
+const common = ref(props.item ? commonFromItem(props.item) : { ...blankCommon(), box_id: props.defaultBoxId });
 const fields = ref(initialType ? (props.item ? initialType.fromItem(props.item) : initialType.blank()) : {});
 const saving = ref(false);
 

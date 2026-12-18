@@ -31,6 +31,21 @@
       <button v-if="canWrite" class="btn-primary" @click="showBulkForm = true">+ Add Multiple</button>
     </div>
 
+    <div v-if="canWrite" class="box-bar">
+      <label>
+        Adding to box
+        <select v-model="selectedBoxId" aria-label="Box to add items to">
+          <option value="">-- Choose a box --</option>
+          <option v-for="box in boxes" :key="box.id" :value="box.id">{{ box.storage_id }} - {{ box.box_name }}</option>
+        </select>
+      </label>
+      <template v-if="nfc">
+        <button type="button" class="btn-secondary" :disabled="nfcBusy" @click="scanBox">Scan box sticker</button>
+        <button type="button" class="btn-secondary" :disabled="nfcBusy || !selectedBox" @click="writeSticker">Write sticker</button>
+        <button v-if="nfcBusy" type="button" class="btn-secondary" @click="cancelNfc">Cancel</button>
+      </template>
+    </div>
+
     <p v-if="error" class="items-error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">Loading items...</p>
 
@@ -76,6 +91,7 @@
       v-if="showBulkForm"
       :categories="categories"
       :boxes="boxes"
+      :default-box-id="selectedBoxId"
       :category-name="currentCategory?.name ?? ''"
       @saved="load()"
       @close="showBulkForm = false"
@@ -86,6 +102,7 @@
       :item="editingItem"
       :categories="categories"
       :boxes="boxes"
+      :default-box-id="selectedBoxId"
       :category-name="currentCategory?.name ?? ''"
       @saved="onSaved"
       @close="closeForm"
@@ -105,6 +122,7 @@ import { useItemsSearch } from '../composables/useItemsSearch.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
 import { formTypeForItem } from '../config/itemForms.js';
 import { useAuth } from '../composables/useAuth.js';
+import { boxRefFromText, boxStickerUrl, findBox, nfcSupported, readTag, writeTag } from '../composables/useNfc.js';
 
 const { canWrite } = useAuth();
 
@@ -174,10 +192,54 @@ const loadBoxes = async () => {
   try {
     const response = await locationsService.getBoxes();
     boxes.value = response.data || [];
+    applyBoxQuery();
   } catch (failure) {
     console.error('Error loading boxes:', failure);
   }
 };
+
+// The box new items go into. A sticker link (#/items?addBox=S01-B03) or a scan selects it; both add forms start from it.
+const selectedBoxId = ref('');
+const selectedBox = computed(() => boxes.value.find((box) => box.id === selectedBoxId.value) ?? null);
+const selectBoxByRef = (ref) => {
+  const box = findBox(boxes.value, ref);
+  if (box) selectedBoxId.value = box.id;
+  return box;
+};
+const applyBoxQuery = () => {
+  const ref = route?.query?.addBox;
+  if (ref === undefined) return;
+  if (!selectBoxByRef(String(ref))) notifyError(`Box ${ref} was not found.`);
+};
+
+const nfc = nfcSupported();
+const nfcBusy = ref(false);
+let nfcAbort = null;
+const cancelNfc = () => nfcAbort?.abort();
+const withNfc = async (task) => {
+  nfcAbort = new AbortController();
+  nfcBusy.value = true;
+  try {
+    await task(nfcAbort.signal);
+  } catch (failure) {
+    if (failure?.name !== 'AbortError') notifyError(errorMessage(failure, 'Could not use the NFC sticker.'));
+  } finally {
+    nfcBusy.value = false;
+    nfcAbort = null;
+  }
+};
+const scanBox = () => withNfc(async (signal) => {
+  notifyInfo('Hold your phone to the box sticker.');
+  const text = await readTag(signal);
+  const box = selectBoxByRef(boxRefFromText(text));
+  if (box) notifyInfo(`Box ${box.storage_id} selected.`);
+  else notifyError('That sticker is not for a box in this inventory.');
+});
+const writeSticker = () => withNfc(async (signal) => {
+  notifyInfo(`Hold a sticker to your phone to write ${selectedBox.value.storage_id}.`);
+  await writeTag(boxStickerUrl(selectedBox.value.storage_id), signal);
+  notifyInfo(`Sticker written for box ${selectedBox.value.storage_id}.`);
+});
 
 const openCategory = (categoryId) => {
   filterCategory.value = categoryId;
@@ -257,6 +319,7 @@ watch(() => props.selectedCategory, (newValue) => {
 });
 
 watch(() => [route?.query?.shelf, route?.query?.box], applyLocationQuery);
+watch(() => route?.query?.addBox, applyBoxQuery);
 
 watch([filterCategory, shelfFilter, boxFilter], () => {
   page.value = 1;
@@ -343,6 +406,20 @@ watch([filterCategory, shelfFilter, boxFilter], () => {
   font-size: 1rem;
   flex: 1;
   min-width: 150px;
+}
+
+.box-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.box-bar label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
 }
 
 .search-bar input.location-filter {
