@@ -1,8 +1,8 @@
-# Inventory Management System - Kubernetes Deployment Guide
+# StowFinder - Kubernetes Deployment Guide
 
 ## Overview
 
-This guide covers deploying the Inventory Management System to Kubernetes using Helm charts. The deployment consists of:
+This guide covers deploying the StowFinder to Kubernetes using Helm charts. The deployment consists of:
 - **Frontend**: Vue.js 3 + Vite, served via Nginx (2+ replicas with auto-scaling)
 - **Backend**: Node.js + Express, running the API server (1 replica by default; more need PostgreSQL)
 - **Storage**: Persistent volume for SQLite database

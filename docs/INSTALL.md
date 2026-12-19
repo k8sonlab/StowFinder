@@ -1,6 +1,6 @@
 # Installation guide
 
-Inventory runs as two parts: a **web container** (nginx serving the Vue app and proxying `/api`) and an **API container** (Node.js + Express). Data lives in **PostgreSQL** (recommended) or a **SQLite** file.
+StowFinder runs as two parts: a **web container** (nginx serving the Vue app and proxying `/api`) and an **API container** (Node.js + Express). Data lives in **PostgreSQL** (recommended) or a **SQLite** file.
 
 | You want to... | Use |
 | --- | --- |
@@ -15,7 +15,7 @@ Requirements: Node.js 24 (22+ works) and npm 10+ for local runs; Docker for Comp
 ## 1. Local, SQLite
 
 ```bash
-git clone https://github.com/k8sonlab/inventory.git && cd inventory
+git clone https://github.com/k8sonlab/stowfinder.git && cd stowfinder
 cd server && npm install && cp .env.example .env
 cd ../client && npm install
 ```
@@ -44,7 +44,7 @@ This starts PostgreSQL, the API and the web app (the same nginx image as product
 Release charts and images are published to GHCR on every release:
 
 - `oci://ghcr.io/k8sonlab/inventory/inventory` (chart)
-- `ghcr.io/k8sonlab/inventory-server`, `ghcr.io/k8sonlab/inventory-client` (images)
+- `ghcr.io/k8sonlab/stowfinder-server`, `ghcr.io/k8sonlab/stowfinder-client` (images)
 
 ### Create the database secret
 

@@ -1,6 +1,6 @@
 apiVersion: v2
 name: inventory
-description: Inventory Management System - Frontend & Backend deployment
+description: StowFinder - Frontend & Backend deployment
 type: application
 version: 1.0.0
 appVersion: "1.0.0"
@@ -9,9 +9,9 @@ keywords:
   - management
   - vue
   - nodejs
-home: https://github.com/k8sonlab/inventory
+home: https://github.com/k8sonlab/stowfinder
 sources:
-  - https://github.com/k8sonlab/inventory
+  - https://github.com/k8sonlab/stowfinder
 maintainers:
   - name: varet80
     url: https://github.com/varet80
@@ -22,12 +22,12 @@ annotations:
       url: https://github.com/varet80
   artifacthub.io/links: |
     - name: source
-      url: https://github.com/k8sonlab/inventory
+      url: https://github.com/k8sonlab/stowfinder
     - name: support
-      url: https://github.com/k8sonlab/inventory/issues
+      url: https://github.com/k8sonlab/stowfinder/issues
   artifacthub.io/images: |
-    - name: inventory-server
-      image: ghcr.io/k8sonlab/inventory-server:1.0.0
-    - name: inventory-client
-      image: ghcr.io/k8sonlab/inventory-client:1.0.0
+    - name: stowfinder-server
+      image: ghcr.io/k8sonlab/stowfinder-server:1.0.0
+    - name: stowfinder-client
+      image: ghcr.io/k8sonlab/stowfinder-client:1.0.0
   artifacthub.io/category: integration-delivery

@@ -165,7 +165,9 @@ test('with login on, requests without a session are refused but the sign-in rout
   assert.equal(refused.json.code, 'login_required');
   assert.equal((await anonymous('GET', '/api/photos')).status, 401);
   assert.equal((await anonymous('POST', '/api/categories', { name: 'x' })).status, 401);
-  assert.equal((await anonymous('GET', '/api/health')).status, 200);
+  const health = await anonymous('GET', '/api/health');
+  assert.equal(health.status, 200);
+  assert.equal(health.json.message, 'StowFinder API is running');
   const session = await anonymous('GET', '/api/auth/session');
   assert.deepEqual(session.json, { login_enabled: true, needs_setup: false, anonymous_access: 'admin', access: 'none', user: null, oidc: { enabled: false, provider: null, linked_email: null } });
 });

@@ -7,7 +7,7 @@ frontend:
   enabled: true
   replicaCount: 2
   image:
-    repository: ghcr.io/k8sonlab/inventory-client
+    repository: ghcr.io/k8sonlab/stowfinder-client
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
@@ -37,7 +37,7 @@ backend:
   # DB_NAME, DB_USER and DB_PASSWORD (from a Secret) under backend.env.
   replicaCount: 1
   image:
-    repository: ghcr.io/k8sonlab/inventory-server
+    repository: ghcr.io/k8sonlab/stowfinder-server
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP

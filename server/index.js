@@ -42,7 +42,7 @@ async function start() {
     await initializeDatabase();
     await runMigrations();
     server = app.listen(port, () => {
-      console.log(`Inventory API listening on port ${port}`);
+      console.log(`StowFinder API listening on port ${port}`);
     });
   } catch (error) {
     console.error('Failed to start server:', error);
