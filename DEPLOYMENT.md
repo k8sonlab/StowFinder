@@ -174,6 +174,8 @@ Nothing deploys to your cluster automatically: install or upgrade with `helm` (s
 - **Pull requests to main** → CI and PR Title
 - **Push to main** → CI and Tag Release
 - **Tag `vX.Y.Z`** (or a manual run) → Build and Release
+- **Pull requests to and pushes on `v2`** → CI (no release)
+- **Manual run of Release Candidate** (only on the `v2` branch) → pre-release tag, then Build and Release
 
 #### Required Secrets (Optional - uses GITHUB_TOKEN by default)
 
@@ -189,6 +191,22 @@ REGISTRY_PASSWORD=your-token
 # Rebuild and publish the images and chart for an existing tag
 gh workflow run release.yml --ref vX.Y.Z
 ```
+
+#### Release candidates (testing on a separate system)
+
+Work for the next major version is merged into the long-lived `v2` branch. Merging there never creates a release. To publish a build for testing, run the **Release Candidate** workflow on the `v2` branch with a version such as `2.0.0-rc.1`:
+
+```bash
+gh workflow run release-candidate.yml --ref v2 -f version=2.0.0-rc.1
+```
+
+It creates a GitHub pre-release and builds the server and client images and the Helm chart with that version. The stable `latest` and `X.Y` image tags and the stable version counter are not touched. Install it on a test system with its own database:
+
+```bash
+helm install inventory-rc oci://ghcr.io/k8sonlab/inventory/inventory --version 2.0.0-rc.1
+```
+
+Version numbers must look like `X.Y.Z-rc.N`, and each one can be used only once.
 
 ## Container Images
 

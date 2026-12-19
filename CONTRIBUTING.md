@@ -55,6 +55,10 @@ Releases are automatic. Maintainers do not tag by hand.
 1. When a PR titled `feat`, `fix` or `perf` is merged into `main`, the `Tag Release` workflow picks the next `vX.Y.Z` version and creates a GitHub Release with generated notes. PRs with other types do not create a release.
 2. It then starts the release workflow for that tag. The release workflow builds and publishes the `inventory-server` and `inventory-client` images and the Helm chart, all with the same version.
 
+### Release candidates
+
+Large changes can be developed on the long-lived `v2` branch (PRs target `v2`, and CI runs there). Merging into `v2` never releases. A maintainer publishes a test build by running the **Release Candidate** workflow on `v2` with a version like `2.0.0-rc.1`; see [DEPLOYMENT.md](./DEPLOYMENT.md). When the work is done, `v2` is merged into `main` with a `feat!:` title, which releases the next major version.
+
 ## Security
 
 Login is optional and **off by default**: with it off, anybody who can reach the app has the access level set under Settings (administrator unless you change it). Before exposing the app beyond your own network, create an administrator account, turn login on, and serve it over HTTPS. See [Login, accounts and settings](./README.md#login-accounts-and-settings).
