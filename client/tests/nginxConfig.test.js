@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const CONFIGS = {
   'client/nginx.conf': read('../nginx.conf'),
-  'helm ConfigMap': read('../../helm/inventory/templates/configmap.yaml')
+  'helm ConfigMap': read('../../helm/stowfinder/templates/configmap.yaml')
 };
 
 // The text of every `location ... { ... }` block (nginx drops inherited add_header lines in a block that has its own)
