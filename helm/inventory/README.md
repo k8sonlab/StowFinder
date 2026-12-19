@@ -2,7 +2,7 @@
 
 Helm chart for **Inventory**, a self-hosted **storage organizer** for the things you keep in boxes: screws, nuts, bearings, batteries, cables, RC parts, oils and anything else in your workshop, garage or home.
 
-> **Not a Kubernetes inventory.** Despite the name and where it runs, Inventory does not list or audit your cluster's resources, nodes, images or workloads. It is a small web app that answers one everyday question: *"Where did I put that M3 screw, and do I still have any?"* Kubernetes (and this chart) is only how you host it.
+> **Not a Kubernetes inventory, and not an IT asset tracker.** Despite the name and where it runs, Inventory does not list or audit your cluster's resources, nodes, images or workloads, and it does not track computers, licenses, serial numbers or other IT assets (a CMDB). It is a small web app that answers one everyday question: *"Where did I put that M3 screw, and do I still have any?"* Kubernetes (and this chart) is only how you host it.
 
 ## What is Inventory?
 
