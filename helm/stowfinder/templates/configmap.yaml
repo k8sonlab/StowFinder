@@ -20,7 +20,7 @@ data:
       "" $scheme;
     }
 
-    log_format stowfinder_access escape=json
+    log_format inventory_access escape=json
       '{"type":"access","timestamp":"$time_iso8601","method":"$request_method",'
       '"path":"$uri","status":$status,"bytes":$body_bytes_sent,'
       '"duration_seconds":$request_time,"remote_address":"$remote_addr",'
@@ -30,7 +30,7 @@ data:
     server {
       listen 5174;
       server_name _;
-      access_log /dev/stdout stowfinder_access;
+      access_log /dev/stdout inventory_access;
       error_log /dev/stderr warn;
 
       root /usr/share/nginx/html;
