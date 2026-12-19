@@ -20,7 +20,9 @@ S01        S01-B01   M3x10 screws, qty 40
 
 Every item belongs to a **category**, and each category has its own fields, so a screw has size, length, head and drive type, while a battery has size, company, capacity and expiry date.
 
-### Categories
+### Categories supported today
+
+These eight categories are built in (the API and the import know all of them), and each has its own form and columns:
 
 | Category | What you record |
 | --- | --- |
@@ -33,7 +35,7 @@ Every item belongs to a **category**, and each category has its own fields, so a
 | Cables | name, cable type, connector on each end, length, gauge, colour, company |
 | Other Items | free-form: a type, name, size and company for anything that does not fit above |
 
-You can add or remove categories, and extend every drop-down (sizes, colours, companies, head types, ...) on the spot with a `-- New entry --` choice, so you never leave a half-filled form.
+Items are always stored in one of these categories; "Other Items" is the catch-all for anything else and is listed first in the app. You can extend every drop-down (sizes, colours, companies, head types, ...) on the spot with a `-- New entry --` choice, so you never leave a half-filled form.
 
 ### What you can do with it
 
