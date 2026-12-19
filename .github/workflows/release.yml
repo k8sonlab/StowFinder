@@ -127,6 +127,9 @@ jobs:
       - name: Package Helm chart
         run: |
           VERSION=${{ steps.version.outputs.version }}
+          # Artifact Hub scans the images listed in this annotation, so keep it on the released tag
+          sed -i -E "s#(ghcr.io/k8sonlab/inventory-(server|client)):[0-9][^[:space:]]*#\1:${VERSION}#" helm/inventory/Chart.yaml
+          test "$(grep -c "inventory-.*:${VERSION}$" helm/inventory/Chart.yaml)" = 2
           helm package helm/inventory --version "${VERSION}" --app-version "${VERSION}"
 
       - name: Push chart to GHCR
