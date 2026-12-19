@@ -50,6 +50,8 @@ test('a downloaded backup restores the data it was taken from, and invalid files
   assert.equal(download.status, 200);
   assert.match(download.headers.get('content-disposition'), /^attachment; filename="inventory-backup-.*\.json"$/);
   const backup = await download.text();
+  assert.equal(JSON.parse(backup).appVersion, 'dev');
+  assert.equal(JSON.parse(backup).version, 2);
 
   await exec("INSERT INTO screws (id, name, size, box_id, quantity) VALUES ('b', 'Added later', 'M4', 'b1', 1)");
   await exec("DELETE FROM screws WHERE id = 'a'");
@@ -89,4 +91,14 @@ test('cables are backed up, and backups made before cables existed still restore
   delete legacy.tables.cables;
   assert.equal((await upload(JSON.stringify(legacy))).status, 200);
   assert.equal((await query('SELECT id FROM cables')).length, 0);
+});
+
+test('a backup records the app version from APP_VERSION', async () => {
+  process.env.APP_VERSION = '1.0.5';
+  try {
+    const response = await fetch(base);
+    assert.equal((await response.json()).appVersion, '1.0.5');
+  } finally {
+    delete process.env.APP_VERSION;
+  }
 });
