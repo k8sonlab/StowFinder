@@ -44,6 +44,8 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: ./server
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.version }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
