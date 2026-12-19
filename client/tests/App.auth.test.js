@@ -88,12 +88,19 @@ describe('App with login', () => {
     expect(wrapper.get('.user-panel').text()).toContain('Visitors have admin access');
   });
 
+  it('shows the StowFinder name and logo in the header', async () => {
+    authService.getSession.mockResolvedValue(session({}));
+    const { wrapper } = await mountApp();
+    expect(wrapper.get('header h1').text()).toBe('StowFinder');
+    expect(wrapper.find('header h1 svg.brand-logo').exists()).toBe(true);
+  });
+
   it('shows the app version in the page footer and not inside the settings menu', async () => {
     authService.getSession.mockResolvedValue(session({}));
     const { wrapper } = await mountApp();
-    expect(wrapper.get('footer.app-footer').text()).toMatch(/^Inventory Manager · (dev|v\d+\.\d+\.\d+)/);
+    expect(wrapper.get('footer.app-footer').text()).toMatch(/^StowFinder · (dev|v\d+\.\d+\.\d+)/);
     await wrapper.get('.settings-toggle').trigger('click');
-    expect(wrapper.get('.settings-panel').text()).not.toContain('Inventory Manager');
+    expect(wrapper.get('.settings-panel').text()).not.toContain('StowFinder');
   });
 
   it('tells a read-only visitor, and offers to sign in', async () => {

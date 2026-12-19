@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Setup script for Inventory App
+ * Setup script for StowFinder
  * Initializes database and imports Excel data
  */
 
@@ -11,7 +11,7 @@ import { promisify } from 'util';
 const execAsync = promisify(exec);
 
 async function runSetup() {
-  console.log('\n🚀 Setting up Inventory App...\n');
+  console.log('\n🚀 Setting up StowFinder...\n');
 
   try {
     console.log('1️⃣  Running database migrations...');

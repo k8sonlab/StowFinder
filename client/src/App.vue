@@ -2,7 +2,7 @@
   <div class="inventory-app">
     <header>
       <div class="header-row">
-        <h1>📦 Inventory Manager</h1>
+        <h1><BrandLogo />StowFinder</h1>
         <div class="header-menus">
           <SettingsMenu :active="isManagePage" />
           <UserMenu v-if="!needsLogin" :active="isAccountPage" />
@@ -44,7 +44,7 @@
       </router-view>
     </main>
 
-    <footer class="app-footer">Inventory Manager · {{ appVersion }}</footer>
+    <footer class="app-footer">StowFinder · {{ appVersion }}</footer>
 
     <NotificationHost />
   </div>
@@ -55,6 +55,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SettingsMenu from './components/SettingsMenu.vue';
 import UserMenu from './components/UserMenu.vue';
+import BrandLogo from './components/BrandLogo.vue';
 import NotificationHost from './components/NotificationHost.vue';
 import LoginView from './views/LoginView.vue';
 import FirstAdminModal from './components/FirstAdminModal.vue';
@@ -174,6 +175,9 @@ header {
 }
 
 header h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
   margin: 0 0 0.6rem 0;
   font-size: 1.35rem;
   font-weight: 700;

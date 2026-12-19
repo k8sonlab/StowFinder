@@ -1,6 +1,6 @@
 apiVersion: v2
 name: inventory
-description: Inventory Management System - Frontend & Backend deployment
+description: StowFinder - Frontend & Backend deployment
 type: application
 version: 1.0.0
 appVersion: "1.0.0"
@@ -26,8 +26,8 @@ annotations:
     - name: support
       url: https://github.com/k8sonlab/inventory/issues
   artifacthub.io/images: |
-    - name: inventory-server
-      image: ghcr.io/k8sonlab/inventory-server:1.0.0
-    - name: inventory-client
-      image: ghcr.io/k8sonlab/inventory-client:1.0.0
+    - name: stowfinder-server
+      image: ghcr.io/k8sonlab/stowfinder-server:1.0.0
+    - name: stowfinder-client
+      image: ghcr.io/k8sonlab/stowfinder-client:1.0.0
   artifacthub.io/category: integration-delivery

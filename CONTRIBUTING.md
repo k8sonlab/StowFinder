@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve Inventory App. See the [README](./README.md) for setup instructions.
+Thanks for helping improve StowFinder. See the [README](./README.md) for setup instructions.
 
 ## Test coverage
 
@@ -53,7 +53,7 @@ An optional scope is allowed, such as `fix(helm): ...`.
 Releases are automatic. Maintainers do not tag by hand.
 
 1. When a PR titled `feat`, `fix` or `perf` is merged into `main`, the `Tag Release` workflow picks the next `vX.Y.Z` version and creates a GitHub Release with generated notes. PRs with other types do not create a release.
-2. It then starts the release workflow for that tag. The release workflow builds and publishes the `inventory-server` and `inventory-client` images and the Helm chart, all with the same version.
+2. It then starts the release workflow for that tag. The release workflow builds and publishes the `stowfinder-server` and `stowfinder-client` images and the Helm chart, all with the same version.
 
 ## Security
 
