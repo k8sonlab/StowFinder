@@ -15,7 +15,7 @@ Requirements: Node.js 24 (22+ works) and npm 10+ for local runs; Docker for Comp
 ## 1. Local, SQLite
 
 ```bash
-git clone https://github.com/k8sonlab/inventory.git && cd inventory
+git clone https://github.com/k8sonlab/stowfinder.git && cd stowfinder
 cd server && npm install && cp .env.example .env
 cd ../client && npm install
 ```

@@ -9,9 +9,9 @@ keywords:
   - management
   - vue
   - nodejs
-home: https://github.com/k8sonlab/inventory
+home: https://github.com/k8sonlab/stowfinder
 sources:
-  - https://github.com/k8sonlab/inventory
+  - https://github.com/k8sonlab/stowfinder
 maintainers:
   - name: varet80
     url: https://github.com/varet80
@@ -22,9 +22,9 @@ annotations:
       url: https://github.com/varet80
   artifacthub.io/links: |
     - name: source
-      url: https://github.com/k8sonlab/inventory
+      url: https://github.com/k8sonlab/stowfinder
     - name: support
-      url: https://github.com/k8sonlab/inventory/issues
+      url: https://github.com/k8sonlab/stowfinder/issues
   artifacthub.io/images: |
     - name: stowfinder-server
       image: ghcr.io/k8sonlab/stowfinder-server:1.0.0

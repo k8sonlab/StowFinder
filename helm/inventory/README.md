@@ -49,7 +49,7 @@ Items are always stored in one of these categories; "Other Items" is the catch-a
 - **Use it like an app:** light and dark themes, a mobile-friendly UI and installable on Android (PWA).
 - **Operate it:** a REST API, health endpoints, and JSON access and audit logs for every change.
 
-See the [user guide](https://github.com/k8sonlab/inventory/blob/main/docs/USER-GUIDE.md) for a walkthrough.
+See the [user guide](https://github.com/k8sonlab/stowfinder/blob/main/docs/USER-GUIDE.md) for a walkthrough.
 
 ## What this chart deploys
 
@@ -75,7 +75,7 @@ helm install inventory oci://ghcr.io/k8sonlab/inventory/inventory --version <x.y
   -n inventory -f my-values.yaml
 ```
 
-Find the available versions on the [Artifact Hub page](https://artifacthub.io/packages/helm/inventory/inventory) or the [releases](https://github.com/k8sonlab/inventory/releases). Upgrade with `helm upgrade` and the same values file; database migrations run automatically when the backend starts. Take a backup first (Settings, Backup & restore).
+Find the available versions on the [Artifact Hub page](https://artifacthub.io/packages/helm/inventory/inventory) or the [releases](https://github.com/k8sonlab/stowfinder/releases). Upgrade with `helm upgrade` and the same values file; database migrations run automatically when the backend starts. Take a backup first (Settings, Backup & restore).
 
 To try it without a Gateway:
 
@@ -127,7 +127,7 @@ Release charts are signed with [cosign](https://github.com/sigstore/cosign) (key
 
 ```bash
 cosign verify ghcr.io/k8sonlab/inventory/inventory:<x.y.z> \
-  --certificate-identity-regexp '^https://github.com/k8sonlab/inventory/\.github/workflows/release\.yml@' \
+  --certificate-identity-regexp '^https://github.com/k8sonlab/stowfinder/\.github/workflows/release\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -176,14 +176,14 @@ cosign verify ghcr.io/k8sonlab/inventory/inventory:<x.y.z> \
 | `healthCheck.frontend.enabled` | `true` | Frontend probes |
 | `healthCheck.frontend.initialDelaySeconds` / `periodSeconds` | `5` / `10` | Probe timing |
 
-Image tags default to the chart's `appVersion`. See [`values.yaml`](https://github.com/k8sonlab/inventory/blob/main/helm/inventory/values.yaml) for the full file with comments.
+Image tags default to the chart's `appVersion`. See [`values.yaml`](https://github.com/k8sonlab/stowfinder/blob/main/helm/inventory/values.yaml) for the full file with comments.
 
 ## More documentation
 
-- [Installation guide](https://github.com/k8sonlab/inventory/blob/main/docs/INSTALL.md)
-- [User guide](https://github.com/k8sonlab/inventory/blob/main/docs/USER-GUIDE.md)
-- [API reference](https://github.com/k8sonlab/inventory/blob/main/docs/API.md)
-- [Deployment notes](https://github.com/k8sonlab/inventory/blob/main/DEPLOYMENT.md)
-- [Report an issue](https://github.com/k8sonlab/inventory/issues)
+- [Installation guide](https://github.com/k8sonlab/stowfinder/blob/main/docs/INSTALL.md)
+- [User guide](https://github.com/k8sonlab/stowfinder/blob/main/docs/USER-GUIDE.md)
+- [API reference](https://github.com/k8sonlab/stowfinder/blob/main/docs/API.md)
+- [Deployment notes](https://github.com/k8sonlab/stowfinder/blob/main/DEPLOYMENT.md)
+- [Report an issue](https://github.com/k8sonlab/stowfinder/issues)
 
 Licensed under Apache-2.0.
