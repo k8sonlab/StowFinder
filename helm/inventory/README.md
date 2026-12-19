@@ -1,6 +1,55 @@
 # Inventory Helm chart
 
-Helm chart for [Inventory](https://github.com/k8sonlab/inventory), a self-hosted app for cataloguing shelves, boxes and items (with photos, search, backup and optional Google / OpenID Connect sign-in). It deploys:
+Helm chart for **Inventory**, a self-hosted **storage organizer** for the things you keep in boxes: screws, nuts, bearings, batteries, cables, RC parts, oils and anything else in your workshop, garage or home.
+
+> **Not a Kubernetes inventory.** Despite the name and where it runs, Inventory does not list or audit your cluster's resources, nodes, images or workloads. It is a small web app that answers one everyday question: *"Where did I put that M3 screw, and do I still have any?"* Kubernetes (and this chart) is only how you host it.
+
+## What is Inventory?
+
+You describe your physical storage once, then record what is in it:
+
+```
+Shelf  ->  Box  ->  Items
+S01        S01-B01   M3x10 screws, qty 40
+"Kallax"   S01-B02   CR2032 batteries, qty 6
+```
+
+- A **shelf** is a place, such as `S01` ("Brown Kallax").
+- A **box** lives on one shelf and gets a **Storage ID** such as `S01-B02` (shelf code + box number) that you can print on a label.
+- An **item** is stored in exactly one box and has a quantity.
+
+Every item belongs to a **category**, and each category has its own fields, so a screw has size, length, head and drive type, while a battery has size, company, capacity and expiry date.
+
+### Categories
+
+| Category | What you record |
+| --- | --- |
+| Screws | name, size, length, head type, drive type, thread type, colour, material |
+| Nuts | name, size, type, colour, whether it has a washer |
+| Washers & Bearings | inner and outer diameter, thickness, subtype, material; bearings also type, seal type, width, flanged |
+| RC Parts | name, company, model, item code |
+| Oils / Pastes | name, company, type, characteristics |
+| Batteries | size, company, model, type, capacity (mAh), rechargeable, expiration date |
+| Cables | name, cable type, connector on each end, length, gauge, colour, company |
+| Other Items | free-form: a type, name, size and company for anything that does not fit above |
+
+You can add or remove categories, and extend every drop-down (sizes, colours, companies, head types, ...) on the spot with a `-- New entry --` choice, so you never leave a half-filled form.
+
+### What you can do with it
+
+- **Find things fast:** one tab per category, search across everything by name, size, model, notes and other parameters, sortable columns.
+- **Keep counts right:** change a quantity inline; if two people edit the same item, the second one is asked to review instead of overwriting.
+- **Add in bulk:** an "Add Multiple" table for sorting a new delivery, and an optional **Excel import** to migrate an existing spreadsheet.
+- **Organise locations:** manage shelves and boxes, move boxes between shelves and print fresh labels.
+- **Location photos:** upload a photo of a wall or shelf unit, draw a square over each shelf or box, and tap it later to see what is stored there. Photos live in the database, so several replicas work.
+- **Share safely:** optional login with Read, Write and Admin levels, plus optional Google / OpenID Connect sign-in.
+- **Back up everything:** one JSON file with all data and photos, restorable in a single step.
+- **Use it like an app:** light and dark themes, a mobile-friendly UI and installable on Android (PWA).
+- **Operate it:** a REST API, health endpoints, and JSON access and audit logs for every change.
+
+See the [user guide](https://github.com/k8sonlab/inventory/blob/main/docs/USER-GUIDE.md) for a walkthrough.
+
+## What this chart deploys
 
 - a **frontend** (nginx serving the Vue app and proxying `/api`),
 - a **backend** (Node.js + Express API),
