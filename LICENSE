@@ -659,3 +659,23 @@ specific requirements.
 if any, to sign a "copyright disclaimer" for the program, if necessary.
 For more information on this, and how to apply and follow the GNU AGPL, see
 <https://www.gnu.org/licenses/>.
+
+
+ADDITIONAL TERMS UNDER SECTION 7 OF THE GNU AFFERO GENERAL PUBLIC LICENSE
+
+Copyright (C) 2026 V. Aretakis
+
+As permitted by section 7 of the GNU AGPL version 3, the following additional
+terms apply to StowFinder:
+
+(b) Attribution. You must preserve the author attribution notice
+    "StowFinder (C) V. Aretakis" and the link to
+    https://github.com/k8sonlab/StowFinder in the user interface (the
+    footer) of the program and of any modified version of it, and in the
+    source files and documentation, as a reasonable legal notice.
+
+(e) Trademarks. This license does not grant any rights to use the names
+    "StowFinder" or the StowFinder logo as trade names, trademarks or
+    service marks. Modified versions that you distribute or offer as a
+    service must be clearly marked as modified and must not be presented
+    as the original StowFinder; you must use a different name and logo.

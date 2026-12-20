@@ -44,7 +44,10 @@
       </router-view>
     </main>
 
-    <footer class="app-footer">StowFinder · {{ appVersion }}</footer>
+    <footer class="app-footer">
+      StowFinder · {{ appVersion }} · © V. Aretakis ·
+      <a href="https://github.com/k8sonlab/StowFinder" target="_blank" rel="noopener">AGPL-3.0</a>
+    </footer>
 
     <NotificationHost />
   </div>
@@ -219,6 +222,10 @@ nav a.active {
   text-align: center;
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+
+.app-footer a {
+  color: inherit;
 }
 
 main {
