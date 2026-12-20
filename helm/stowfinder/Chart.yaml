@@ -28,7 +28,7 @@ maintainers:
   - name: varet80
     url: https://github.com/varet80
 annotations:
-  artifacthub.io/license: Apache-2.0
+  artifacthub.io/license: AGPL-3.0-only
   artifacthub.io/maintainers: |
     - name: varet80
       url: https://github.com/varet80

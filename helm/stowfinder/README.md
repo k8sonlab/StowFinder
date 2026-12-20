@@ -186,4 +186,4 @@ Image tags default to the chart's `appVersion`. See [`values.yaml`](https://gith
 - [Deployment notes](https://github.com/k8sonlab/stowfinder/blob/main/DEPLOYMENT.md)
 - [Report an issue](https://github.com/k8sonlab/stowfinder/issues)
 
-Licensed under Apache-2.0.
+Licensed under AGPL-3.0.
