@@ -22,6 +22,9 @@ test('PostgreSQL schema migrates floating quantities to integers and models roun
     return { rows: [] };
   });
 
+  // The built-in category migration writes through a transaction on its own connection
+  t.mock.method(getDatabase(), 'connect', async () => ({ query: async () => ({ rows: [] }), release() {} }));
+
   await runMigrations();
   const tables = ['items', 'rc_parts', 'screws', 'nuts', 'bearings',
     'washers_bearings', 'oil_pastes', 'batteries', 'other_items', 'cables'];

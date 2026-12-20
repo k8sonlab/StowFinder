@@ -1,6 +1,7 @@
-import { initializeDatabase, isPostgresDB, closeDatabase, query, queryOne, exec, execMultiple, getDatabase } from '../db.js';
+import { initializeDatabase, isPostgresDB, closeDatabase, query, queryOne, exec, execMultiple, getDatabase, withDatabaseLock } from '../db.js';
 import { randomUUID } from 'crypto';
 import { createCustomCategorySchema } from './customCategories.js';
+import { migrateBuiltInCategories } from './builtinCategories.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -683,6 +684,9 @@ async function runMigrations() {
     } catch (e) {
       // Category might not exist, that's okay
     }
+
+    // Built-in categories become custom categories (fields, options, entries); one replica at a time
+    await withDatabaseLock(() => migrateBuiltInCategories());
 
     console.log('✅ Database migrations completed successfully\n');
     // Don't close database here - let the caller (index.js) manage database lifecycle
