@@ -75,7 +75,7 @@ helm install stowfinder oci://ghcr.io/k8sonlab/stowfinder --version <x.y.z> \
   -n stowfinder -f my-values.yaml
 ```
 
-Find the available versions on the [Artifact Hub page](https://artifacthub.io/packages/helm/stowfinder/inventory) or the [releases](https://github.com/k8sonlab/stowfinder/releases). Upgrade with `helm upgrade` and the same values file; database migrations run automatically when the backend starts. Take a backup first (Settings, Backup & restore).
+Find the available versions on the [Artifact Hub page](https://artifacthub.io/packages/helm/stowfinder/stowfinder) or the [releases](https://github.com/k8sonlab/stowfinder/releases). Upgrade with `helm upgrade` and the same values file; database migrations run automatically when the backend starts. Take a backup first (Settings, Backup & restore).
 
 To try it without a Gateway:
 
