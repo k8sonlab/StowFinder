@@ -1,12 +1,12 @@
-name: Release Candidate
+name: Pre-release
 
 # Publishes a pre-release build (images and Helm chart) from the long-lived v2 branch,
-# for testing on a separate system. It never touches the stable version counter used by Tag Release.
+# for testing on a separate system: X.Y.Z-beta.N while the work is in progress, X.Y.Z-rc.N once it is feature complete. It never touches the stable version counter used by Tag Release.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Pre-release version, for example 2.0.0-rc.1'
+        description: 'Pre-release version, for example 2.0.0-beta.1 or 2.0.0-rc.1'
         required: true
         type: string
 
@@ -15,7 +15,7 @@ permissions:
   actions: write
 
 jobs:
-  release-candidate:
+  prerelease:
     runs-on: ubuntu-latest
     steps:
       - name: Check the branch and the version
@@ -26,8 +26,8 @@ jobs:
             echo "Release candidates are only built from the v2 branch (this run is on ${GITHUB_REF})."
             exit 1
           fi
-          if ! printf '%s' "${VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$'; then
-            echo "Version must look like 2.0.0-rc.1 (got: ${VERSION})."
+          if ! printf '%s' "${VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[0-9]+$'; then
+            echo "Version must look like 2.0.0-beta.1 or 2.0.0-rc.1 (got: ${VERSION})."
             exit 1
           fi
 
@@ -38,7 +38,7 @@ jobs:
         run: |
           TAG="v${VERSION}"
           if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
-            echo "Tag ${TAG} already exists; use the next rc number."
+            echo "Tag ${TAG} already exists; use the next number."
             exit 1
           fi
           gh release create "${TAG}" --target "${GITHUB_SHA}" --title "${TAG}" --prerelease --generate-notes

@@ -55,9 +55,9 @@ Releases are automatic. Maintainers do not tag by hand.
 1. When a PR titled `feat`, `fix` or `perf` is merged into `main`, the `Tag Release` workflow picks the next `vX.Y.Z` version and creates a GitHub Release with generated notes. PRs with other types do not create a release.
 2. It then starts the release workflow for that tag. The release workflow builds and publishes the `stowfinder-server` and `stowfinder-client` images and the Helm chart, all with the same version.
 
-### Release candidates
+### Pre-releases (beta and release candidates)
 
-Large changes can be developed on the long-lived `v2` branch (PRs target `v2`, and CI runs there). Merging into `v2` never releases. A maintainer publishes a test build by running the **Release Candidate** workflow on `v2` with a version like `2.0.0-rc.1`; see [DEPLOYMENT.md](./DEPLOYMENT.md). When the work is done, `v2` is merged into `main` with a `feat!:` title, which releases the next major version.
+Large changes can be developed on the long-lived `v2` branch (PRs target `v2`, and CI runs there). Merging into `v2` never releases. A maintainer publishes a test build by running the **Pre-release** workflow on `v2` with a version like `2.0.0-beta.1` (in progress) or `2.0.0-rc.1` (feature complete); see [DEPLOYMENT.md](./DEPLOYMENT.md). When the work is done, `v2` is merged into `main` with a `feat!:` title, which releases the next major version.
 
 ## Security
 

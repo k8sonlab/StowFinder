@@ -175,7 +175,7 @@ Nothing deploys to your cluster automatically: install or upgrade with `helm` (s
 - **Push to main** → CI and Tag Release
 - **Tag `vX.Y.Z`** (or a manual run) → Build and Release
 - **Pull requests to and pushes on `v2`** → CI (no release)
-- **Manual run of Release Candidate** (only on the `v2` branch) → pre-release tag, then Build and Release
+- **Manual run of Pre-release** (only on the `v2` branch) → pre-release tag, then Build and Release
 
 #### Required Secrets (Optional - uses GITHUB_TOKEN by default)
 
@@ -192,21 +192,23 @@ REGISTRY_PASSWORD=your-token
 gh workflow run release.yml --ref vX.Y.Z
 ```
 
-#### Release candidates (testing on a separate system)
+#### Pre-releases (testing on a separate system)
 
-Work for the next major version is merged into the long-lived `v2` branch. Merging there never creates a release. To publish a build for testing, run the **Release Candidate** workflow on the `v2` branch with a version such as `2.0.0-rc.1`:
+Work for the next major version is merged into the long-lived `v2` branch. Merging there never creates a release. To publish a build for testing, run the **Pre-release** workflow on the `v2` branch with a version such as `2.0.0-beta.1`:
 
 ```bash
-gh workflow run release-candidate.yml --ref v2 -f version=2.0.0-rc.1
+gh workflow run prerelease.yml --ref v2 -f version=2.0.0-beta.1
 ```
+
+Use `X.Y.Z-beta.N` for builds while the work is in progress and `X.Y.Z-rc.N` once it is feature complete and only fixes remain. A beta sorts before an rc, which sorts before the final release.
 
 It creates a GitHub pre-release and builds the server and client images and the Helm chart with that version. The stable `latest` and `X.Y` image tags and the stable version counter are not touched. Install it on a test system with its own database:
 
 ```bash
-helm install inventory-rc oci://ghcr.io/k8sonlab/inventory/inventory --version 2.0.0-rc.1
+helm install stowfinder-beta oci://ghcr.io/k8sonlab/stowfinder --version 2.0.0-beta.1
 ```
 
-Version numbers must look like `X.Y.Z-rc.N`, and each one can be used only once.
+Version numbers must look like `X.Y.Z-beta.N` or `X.Y.Z-rc.N`, and each one can be used only once.
 
 ## Container Images
 
