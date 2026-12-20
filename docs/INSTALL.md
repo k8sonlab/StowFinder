@@ -43,14 +43,14 @@ This starts PostgreSQL, the API and the web app (the same nginx image as product
 
 Release charts and images are published to GHCR on every release:
 
-- `oci://ghcr.io/k8sonlab/inventory/inventory` (chart)
+- `oci://ghcr.io/k8sonlab/stowfinder/stowfinder` (chart)
 - `ghcr.io/k8sonlab/stowfinder-server`, `ghcr.io/k8sonlab/stowfinder-client` (images)
 
 ### Create the database secret
 
 ```bash
-kubectl create namespace inventory
-kubectl -n inventory create secret generic inventory-db --from-literal=password='<a strong password>'
+kubectl create namespace stowfinder
+kubectl -n stowfinder create secret generic inventory-db --from-literal=password='<a strong password>'
 ```
 
 ### Write a values file
@@ -72,7 +72,7 @@ backend:
 persistence:
   enabled: false                             # not needed with PostgreSQL
 httpRoute:
-  hostname: inventory.example.com
+  hostname: stowfinder.example.com
   parentRefs:
     - { name: my-gateway, namespace: gateway-system, sectionName: https }
 ```
@@ -80,12 +80,12 @@ httpRoute:
 ### Install
 
 ```bash
-helm install inventory oci://ghcr.io/k8sonlab/inventory/inventory --version <x.y.z> \
-  -n inventory -f my-values.yaml
-kubectl -n inventory get pods
+helm install stowfinder oci://ghcr.io/k8sonlab/stowfinder/stowfinder --version <x.y.z> \
+  -n stowfinder -f my-values.yaml
+kubectl -n stowfinder get pods
 ```
 
-Without a Gateway API controller, set `httpRoute.enabled=false` and expose the `inventory-frontend` Service (port 80) with your own Ingress, or test with `kubectl -n inventory port-forward svc/inventory-frontend 8080:80`.
+Without a Gateway API controller, set `httpRoute.enabled=false` and expose the `stowfinder-frontend` Service (port 80) with your own Ingress, or test with `kubectl -n stowfinder port-forward svc/stowfinder-frontend 8080:80`.
 
 More chart options, scaling, logging and troubleshooting are in [DEPLOYMENT.md](../DEPLOYMENT.md). Upgrade with `helm upgrade` using the same values file; database migrations run automatically when the API starts.
 

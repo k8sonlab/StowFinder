@@ -11,7 +11,7 @@ CI fails when coverage drops: at least 85% of lines, statements and functions on
 ```bash
 cd server && npm install && npm test
 cd ../client && npm install && npm run build
-helm lint helm/inventory
+helm lint helm/stowfinder
 ```
 
 The same checks run on every pull request.

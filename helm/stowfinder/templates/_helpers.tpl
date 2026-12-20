@@ -1,14 +1,14 @@
 {{/*
 Expand the name of the chart.
 */}}
-{{- define "inventory.name" -}}
+{{- define "stowfinder.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 Create a default fully qualified app name.
 */}}
-{{- define "inventory.fullname" -}}
+{{- define "stowfinder.fullname" -}}
 {{- if .Values.fullnameOverride }}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
@@ -24,16 +24,16 @@ Create a default fully qualified app name.
 {{/*
 Create chart name and version as used by the chart label.
 */}}
-{{- define "inventory.chart" -}}
+{{- define "stowfinder.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 Common labels
 */}}
-{{- define "inventory.labels" -}}
-helm.sh/chart: {{ include "inventory.chart" . }}
-{{ include "inventory.selectorLabels" . }}
+{{- define "stowfinder.labels" -}}
+helm.sh/chart: {{ include "stowfinder.chart" . }}
+{{ include "stowfinder.selectorLabels" . }}
 {{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
@@ -43,7 +43,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{/*
 Selector labels
 */}}
-{{- define "inventory.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "inventory.name" . }}
+{{- define "stowfinder.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "stowfinder.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}

@@ -22,7 +22,7 @@ This guide covers deploying the StowFinder to Kubernetes using Helm charts. The 
 ```
 .
 ├── helm/
-│   └── inventory/
+│   └── stowfinder/
 │       ├── Chart.yaml                 # Helm chart metadata
 │       ├── values.yaml                # Default values
 │       └── templates/
@@ -93,18 +93,18 @@ EOF
 
 ```bash
 # Install the published chart from GHCR (OCI, so there is no `helm repo add`)
-helm install inventory oci://ghcr.io/k8sonlab/inventory/inventory --version <x.y.z> \
-  --namespace inventory \
+helm install stowfinder oci://ghcr.io/k8sonlab/stowfinder/stowfinder --version <x.y.z> \
+  --namespace stowfinder \
   --create-namespace
 
 # Or install from a checkout of this repository
-helm install inventory ./helm/inventory \
-  --namespace inventory \
+helm install stowfinder ./helm/stowfinder \
+  --namespace stowfinder \
   --create-namespace
 
 # Or upgrade existing release
-helm upgrade --install inventory ./helm/inventory \
-  --namespace inventory \
+helm upgrade --install stowfinder ./helm/stowfinder \
+  --namespace stowfinder \
   --create-namespace
 ```
 
@@ -112,14 +112,14 @@ helm upgrade --install inventory ./helm/inventory \
 
 ```bash
 # Override default values
-helm install inventory ./helm/inventory \
-  --namespace inventory \
+helm install stowfinder ./helm/stowfinder \
+  --namespace stowfinder \
   --create-namespace \
   --set frontend.replicaCount=3 \
   --set backend.replicaCount=3 \
   --set frontend.image.tag=v1.0.0 \
   --set backend.image.tag=v1.0.0 \
-  --set httpRoute.hostname=inventory.example.com
+  --set httpRoute.hostname=stowfinder.example.com
 ```
 
 ### 4. Verify Deployment
@@ -140,21 +140,21 @@ The chart renders this list directly, supporting multiple parents and optional f
 
 ```bash
 # Check deployment status
-kubectl get deployments -n inventory
-kubectl get pods -n inventory
-kubectl get services -n inventory
+kubectl get deployments -n stowfinder
+kubectl get pods -n stowfinder
+kubectl get services -n stowfinder
 
 # View HTTPRoute
-kubectl get httproutes -n inventory
-kubectl describe httproute inventory-frontend -n inventory
+kubectl get httproutes -n stowfinder
+kubectl describe httproute stowfinder-frontend -n stowfinder
 
 # Check pod logs
-kubectl logs -n inventory -l component=backend
-kubectl logs -n inventory -l component=frontend
+kubectl logs -n stowfinder -l component=backend
+kubectl logs -n stowfinder -l component=frontend
 
 # Port forward to test locally
-kubectl port-forward -n inventory svc/inventory-frontend 8080:80
-kubectl port-forward -n inventory svc/inventory-backend 3000:3000
+kubectl port-forward -n stowfinder svc/stowfinder-frontend 8080:80
+kubectl port-forward -n stowfinder svc/stowfinder-backend 3000:3000
 
 # Navigate to http://localhost:8080
 ```
@@ -198,7 +198,7 @@ Both the production Nginx frontend and Express backend write one JSON access-log
 
 Backend query-count and SQL debug output is suppressed when `NODE_ENV=production`, but remains available in development. Startup, migration/import progress, and error messages are retained. Errors use stderr; access logs use stdout. Request bodies, authorization headers, and query parameters are not included in access logs. Peer addresses identify the direct proxy when requests pass through Nginx or a gateway.
 
-View logs with `kubectl logs -n inventory -l component=backend` or `kubectl logs -n inventory -l component=frontend`. The production frontend uses the configuration embedded in its image; the chart's optional Nginx ConfigMap includes the same logging directives.
+View logs with `kubectl logs -n stowfinder -l component=backend` or `kubectl logs -n stowfinder -l component=frontend`. The production frontend uses the configuration embedded in its image; the chart's optional Nginx ConfigMap includes the same logging directives.
 
 ### Backend Image (Node.js Alpine)
 
@@ -254,10 +254,10 @@ CMD sh -c "nginx & node server/server.js"
 
 ```bash
 # Scale backend to 5 replicas
-kubectl scale deployment inventory-backend -n inventory --replicas=5
+kubectl scale deployment stowfinder-backend -n stowfinder --replicas=5
 
 # Scale frontend to 3 replicas
-kubectl scale deployment inventory-frontend -n inventory --replicas=3
+kubectl scale deployment stowfinder-frontend -n stowfinder --replicas=3
 ```
 
 ### Autoscaling (Horizontal Pod Autoscaler)
@@ -266,11 +266,11 @@ The frontend has HPA enabled by default (2-5 replicas, 70% CPU target). The back
 
 ```bash
 # View HPA status
-kubectl get hpa -n inventory
-kubectl describe hpa inventory-backend-hpa -n inventory
+kubectl get hpa -n stowfinder
+kubectl describe hpa stowfinder-backend-hpa -n stowfinder
 
 # Adjust scaling
-helm upgrade inventory ./helm/inventory \
+helm upgrade stowfinder ./helm/stowfinder \
   --set backend.autoscaling.maxReplicas=10 \
   --set frontend.autoscaling.maxReplicas=8
 ```
@@ -281,8 +281,8 @@ helm upgrade inventory ./helm/inventory \
 
 ```bash
 # Check PVC
-kubectl get pvc -n inventory
-kubectl describe pvc inventory-pvc -n inventory
+kubectl get pvc -n stowfinder
+kubectl describe pvc stowfinder-pvc -n stowfinder
 
 # Mount options
 - Storage Class: standard (configurable)
@@ -298,7 +298,7 @@ With **PostgreSQL**, also back the database up with your normal tooling (`pg_dum
 
 ```bash
 # Copy database from pod
-kubectl cp inventory/inventory-backend-xxx:/data/inventory.db ./inventory-backup.db -n inventory
+kubectl cp stowfinder/stowfinder-backend-xxx:/data/inventory.db ./inventory-backup.db -n stowfinder
 ```
 
 ## Production checklist
@@ -318,14 +318,14 @@ Before you let other people use it:
 ### Pod Stuck in Pending
 
 ```bash
-kubectl describe pod <pod-name> -n inventory
+kubectl describe pod <pod-name> -n stowfinder
 # Check: PVC status, node resources, image pulls
 ```
 
 ### CrashLoopBackOff
 
 ```bash
-kubectl logs <pod-name> -n inventory
+kubectl logs <pod-name> -n stowfinder
 # Check: Application logs, missing environment variables, port conflicts
 ```
 
@@ -333,21 +333,21 @@ kubectl logs <pod-name> -n inventory
 
 ```bash
 # Verify HTTPRoute
-kubectl describe httproute inventory-frontend -n inventory
+kubectl describe httproute stowfinder-frontend -n stowfinder
 
 # Check service endpoints
-kubectl get endpoints -n inventory
+kubectl get endpoints -n stowfinder
 
 # Test connectivity
 kubectl run -it --rm debug --image=alpine --restart=Never -- sh
-# Inside: wget http://inventory-frontend:80
+# Inside: wget http://stowfinder-frontend:80
 ```
 
 ### Database Locked
 
 ```bash
 # Restart backend pods (might be necessary if DB is corrupted)
-kubectl rollout restart deployment/inventory-backend -n inventory
+kubectl rollout restart deployment/stowfinder-backend -n stowfinder
 ```
 
 ## Monitoring & Logging
@@ -356,13 +356,13 @@ kubectl rollout restart deployment/inventory-backend -n inventory
 
 ```bash
 # Real-time logs
-kubectl logs -f -n inventory -l component=backend
+kubectl logs -f -n stowfinder -l component=backend
 
 # Last 100 lines
-kubectl logs --tail=100 -n inventory -l component=frontend
+kubectl logs --tail=100 -n stowfinder -l component=frontend
 
 # All pods in namespace
-kubectl logs -n inventory --all-containers=true -l app.kubernetes.io/name=inventory
+kubectl logs -n stowfinder --all-containers=true -l app.kubernetes.io/name=inventory
 ```
 
 ### Monitoring Integration (Optional)
@@ -376,13 +376,13 @@ For Prometheus/Grafana:
 
 ```bash
 # Delete entire release
-helm uninstall inventory -n inventory
+helm uninstall stowfinder -n stowfinder
 
 # Delete namespace (removes all resources)
-kubectl delete namespace inventory
+kubectl delete namespace stowfinder
 
 # Delete PVC separately if needed
-kubectl delete pvc inventory-pvc -n inventory
+kubectl delete pvc stowfinder-pvc -n stowfinder
 ```
 
 ## Next Steps
@@ -391,13 +391,13 @@ kubectl delete pvc inventory-pvc -n inventory
 2. Configure GitHub repository secrets (if using private registry)
 3. Push code to `main` branch to trigger CI/CD
 4. Monitor GitHub Actions workflows
-5. Verify deployment with `kubectl get all -n inventory`
+5. Verify deployment with `kubectl get all -n stowfinder`
 6. Access frontend at your configured hostname
 
 ## Support
 
 For issues:
-1. Check pod logs: `kubectl logs <pod-name> -n inventory`
-2. Describe pod: `kubectl describe pod <pod-name> -n inventory`
-3. Check events: `kubectl get events -n inventory`
+1. Check pod logs: `kubectl logs <pod-name> -n stowfinder`
+2. Describe pod: `kubectl describe pod <pod-name> -n stowfinder`
+3. Check events: `kubectl get events -n stowfinder`
 4. Review GitHub Actions logs in repository > Actions tab

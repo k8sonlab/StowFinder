@@ -2,9 +2,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "inventory.fullname" . }}-backend
+  name: {{ include "stowfinder.fullname" . }}-backend
   labels:
-    {{- include "inventory.labels" . | nindent 4 }}
+    {{- include "stowfinder.labels" . | nindent 4 }}
     component: backend
 spec:
   {{- if .Values.persistence.enabled }}
@@ -17,12 +17,12 @@ spec:
   {{- end }}
   selector:
     matchLabels:
-      {{- include "inventory.selectorLabels" . | nindent 6 }}
+      {{- include "stowfinder.selectorLabels" . | nindent 6 }}
       component: backend
   template:
     metadata:
       labels:
-        {{- include "inventory.selectorLabels" . | nindent 8 }}
+        {{- include "stowfinder.selectorLabels" . | nindent 8 }}
         component: backend
     spec:
       {{- with .Values.backend.podSecurityContext }}
@@ -71,7 +71,7 @@ spec:
       - name: data
         {{- if .Values.persistence.enabled }}
         persistentVolumeClaim:
-          claimName: {{ include "inventory.fullname" . }}-pvc
+          claimName: {{ include "stowfinder.fullname" . }}-pvc
         {{- else }}
         emptyDir: {}
         {{- end }}
@@ -79,9 +79,9 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "inventory.fullname" . }}-backend
+  name: {{ include "stowfinder.fullname" . }}-backend
   labels:
-    {{- include "inventory.labels" . | nindent 4 }}
+    {{- include "stowfinder.labels" . | nindent 4 }}
     component: backend
 spec:
   type: {{ .Values.backend.service.type }}
@@ -91,5 +91,5 @@ spec:
       protocol: TCP
       name: http
   selector:
-    {{- include "inventory.selectorLabels" . | nindent 4 }}
+    {{- include "stowfinder.selectorLabels" . | nindent 4 }}
     component: backend
