@@ -140,7 +140,7 @@ jobs:
           helm registry login ${{ env.REGISTRY }} \
             --username ${{ github.actor }} \
             --password-stdin <<< ${{ secrets.GITHUB_TOKEN }}
-          helm push ${CHART_FILE} oci://${{ env.REGISTRY }}/k8sonlab/stowfinder 2>&1 | tee push.log
+          helm push ${CHART_FILE} oci://${{ env.REGISTRY }}/k8sonlab 2>&1 | tee push.log
           DIGEST=$(sed -n 's/^Digest: //p' push.log)
           test -n "${DIGEST}"
           echo "digest=${DIGEST}" >> $GITHUB_OUTPUT
@@ -151,7 +151,7 @@ jobs:
 
       - name: Sign chart with cosign (keyless)
         run: |
-          cosign sign --yes ${{ env.REGISTRY }}/k8sonlab/stowfinder/stowfinder@${{ steps.push.outputs.digest }}
+          cosign sign --yes ${{ env.REGISTRY }}/k8sonlab/stowfinder@${{ steps.push.outputs.digest }}
 
       - name: Publish Artifact Hub repository metadata (verified publisher)
         env:
@@ -163,7 +163,7 @@ jobs:
           fi
           printf 'repositoryID: %s\n' "${ARTIFACTHUB_REPOSITORY_ID}" > artifacthub-repo.yml
           curl -sSL https://github.com/oras-project/oras/releases/download/v1.2.0/oras_1.2.0_linux_amd64.tar.gz | tar -xz oras
-          ./oras push ${{ env.REGISTRY }}/k8sonlab/stowfinder/stowfinder:artifacthub.io \
+          ./oras push ${{ env.REGISTRY }}/k8sonlab/stowfinder:artifacthub.io \
             --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
             artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
 

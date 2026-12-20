@@ -93,7 +93,7 @@ EOF
 
 ```bash
 # Install the published chart from GHCR (OCI, so there is no `helm repo add`)
-helm install stowfinder oci://ghcr.io/k8sonlab/stowfinder/stowfinder --version <x.y.z> \
+helm install stowfinder oci://ghcr.io/k8sonlab/stowfinder --version <x.y.z> \
   --namespace stowfinder \
   --create-namespace
 

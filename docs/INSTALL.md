@@ -43,7 +43,7 @@ This starts PostgreSQL, the API and the web app (the same nginx image as product
 
 Release charts and images are published to GHCR on every release:
 
-- `oci://ghcr.io/k8sonlab/stowfinder/stowfinder` (chart)
+- `oci://ghcr.io/k8sonlab/stowfinder` (chart)
 - `ghcr.io/k8sonlab/stowfinder-server`, `ghcr.io/k8sonlab/stowfinder-client` (images)
 
 ### Create the database secret
@@ -80,7 +80,7 @@ httpRoute:
 ### Install
 
 ```bash
-helm install stowfinder oci://ghcr.io/k8sonlab/stowfinder/stowfinder --version <x.y.z> \
+helm install stowfinder oci://ghcr.io/k8sonlab/stowfinder --version <x.y.z> \
   -n stowfinder -f my-values.yaml
 kubectl -n stowfinder get pods
 ```
