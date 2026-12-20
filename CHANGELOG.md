@@ -4,9 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [0.0.1] - 2026-12-20
+## [1.0.0] - 2026-12-20
 
-First release as **StowFinder**. This is a fresh version line: the earlier `inventory` releases, tags and chart are retired.
+First stable release as **StowFinder**. This is a fresh version line: the earlier `inventory` releases, tags and chart are retired.
 
 ### Added
 
