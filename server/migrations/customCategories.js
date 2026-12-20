@@ -73,6 +73,8 @@ export async function createCustomCategorySchema() {
     'CREATE INDEX IF NOT EXISTS idx_entries_container ON entries(container_id)',
     'CREATE INDEX IF NOT EXISTS idx_entry_values_date ON entry_values(field_id, date_value)',
     'CREATE INDEX IF NOT EXISTS idx_entry_values_number ON entry_values(field_id, number_value)',
-    'CREATE INDEX IF NOT EXISTS idx_entry_values_text ON entry_values(field_id, text_value)'
+    // Text values are not indexed: a long multibyte value can exceed PostgreSQL's index entry size
+    'DROP INDEX IF EXISTS idx_entry_values_text',
+    'CREATE INDEX IF NOT EXISTS idx_entry_values_field ON entry_values(field_id)'
   ]);
 }

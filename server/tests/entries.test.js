@@ -486,3 +486,17 @@ test('the audit log reads ?force the same way the routes do', () => {
     assert.equal(option.details({ query: { force } }).force, expected, String(force));
   }
 });
+
+test('long multibyte text values are stored (text values are not indexed)', async () => {
+  const { category } = await makeBatteries('Long text');
+  const long = Array.from({ length: 2000 }, (_, i) => String.fromCodePoint(0x4e00 + ((i * 7919) % 20000))).join('');
+  const entry = await ok('POST', '/entries', { category_id: category.id, values: { model: long } }, 201);
+  assert.equal(entry.values.model, long);
+  const indexes = (await query(
+    process.env.DB_TYPE === 'postgres'
+      ? "SELECT indexname AS name FROM pg_indexes WHERE tablename = 'entry_values'"
+      : "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'entry_values'"
+  )).map((row) => row.name);
+  assert.equal(indexes.includes('idx_entry_values_text'), false);
+  assert.equal(indexes.includes('idx_entry_values_field'), true);
+});

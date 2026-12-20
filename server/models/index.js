@@ -399,11 +399,12 @@ export class Box {
 
   static async delete(id) {
     const mark = isPostgresDB() ? '$1' : '?';
-    // Items of custom categories stay, just without a container
-    await execTransaction([
+    // Items of custom categories stay, just without a container. Done while no entry is being written,
+    // so an item cannot be saved into a box that is being deleted.
+    await withDefinitionLock(() => execTransaction([
       { sql: `UPDATE entries SET container_id = NULL WHERE container_id = ${mark}`, params: [id] },
       { sql: `DELETE FROM boxes WHERE id = ${mark}`, params: [id] }
-    ]);
+    ]));
     return { id };
   }
 }
