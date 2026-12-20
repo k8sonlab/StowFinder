@@ -19,7 +19,7 @@
     "api"
   ],
   "author": "varet80 (https://github.com/varet80)",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "dependencies": {
     "body-parser": "^1.20.2",
     "cors": "^2.8.5",

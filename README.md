@@ -442,7 +442,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to get involved.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE).
+GNU Affero General Public License v3.0 (AGPL-3.0), see [LICENSE](LICENSE). If you run a modified version of StowFinder as a network service, you must offer its users the source code of your changes.
 
 ## Support
 

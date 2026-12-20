@@ -98,7 +98,10 @@ describe('App with login', () => {
   it('shows the app version in the page footer and not inside the settings menu', async () => {
     authService.getSession.mockResolvedValue(session({}));
     const { wrapper } = await mountApp();
-    expect(wrapper.get('footer.app-footer').text()).toMatch(/^StowFinder · (dev|v\d+\.\d+\.\d+)/);
+    const footer = wrapper.get('footer.app-footer');
+    expect(footer.text()).toMatch(/^StowFinder · (dev|v\d+\.\d+\.\d+)/);
+    expect(footer.text()).toContain('© V. Aretakis');
+    expect(footer.get('a').attributes('href')).toBe('https://github.com/k8sonlab/StowFinder');
     await wrapper.get('.settings-toggle').trigger('click');
     expect(wrapper.get('.settings-panel').text()).not.toContain('StowFinder');
   });
