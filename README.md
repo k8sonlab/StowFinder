@@ -6,7 +6,7 @@
 [![Release](https://github.com/k8sonlab/stowfinder/actions/workflows/release.yml/badge.svg)](https://github.com/k8sonlab/stowfinder/actions/workflows/release.yml)
 [![License](https://img.shields.io/github/license/k8sonlab/stowfinder)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/k8sonlab/stowfinder)](https://github.com/k8sonlab/stowfinder/releases)
-[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/inventory)](https://artifacthub.io/packages/search?repo=inventory)
+[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/stowfinder)](https://artifacthub.io/packages/search?repo=stowfinder)
 
 > **Note:** This project is vibe coded: it was built largely with AI coding assistants (Claude Code) under human direction. It is covered by automated tests and CI, but review it before relying on it for anything important.
  
