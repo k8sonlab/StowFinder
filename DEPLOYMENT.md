@@ -174,6 +174,8 @@ Nothing deploys to your cluster automatically: install or upgrade with `helm` (s
 - **Pull requests to main** → CI and PR Title
 - **Push to main** → CI and Tag Release
 - **Tag `vX.Y.Z`** (or a manual run) → Build and Release
+- **Pull requests to and pushes on `v2`** → CI (no release)
+- **Push to `v2` with `(beta)` or `(rc)` in the PR title scope**, or a manual run of Pre-release on `v2` → pre-release tag, then Build and Release
 
 #### Required Secrets (Optional - uses GITHUB_TOKEN by default)
 
@@ -188,6 +190,32 @@ REGISTRY_PASSWORD=your-token
 ```bash
 # Rebuild and publish the images and chart for an existing tag
 gh workflow run release.yml --ref vX.Y.Z
+```
+
+#### Pre-releases (testing on a separate system)
+
+Work for the next major version is merged into the long-lived `v2` branch. Merging there does not create a stable release. A build for testing is published automatically when the squash-merged PR title carries a **switch** in its scope, the same way `feat`/`fix` decide releases on `main`:
+
+| PR title on `v2` | Result |
+|---|---|
+| `feat(beta): add custom categories` | next `2.0.0-beta.N` (work in progress) |
+| `fix(items,beta): keep quantity` | next `2.0.0-beta.N` (the switch can sit among other scopes) |
+| `fix(rc): correct the migration` | next `2.0.0-rc.N` (feature complete, only fixes remain) |
+| `chore(rc): cut a release candidate` | next `2.0.0-rc.N`, with no code change |
+| `feat: add field builder` (no switch) | no build |
+
+The number counts up separately for beta and rc, starting at 1. The version is based on the next major after the last stable release. A beta sorts before an rc, which sorts before the final release.
+
+You can also publish an exact version by hand:
+
+```bash
+gh workflow run prerelease.yml --ref v2 -f version=2.0.0-beta.1
+```
+
+Either way it creates a GitHub pre-release and builds the server and client images and the Helm chart with that version. The stable `latest` and `X.Y` image tags and the stable version counter are not touched. Install it on a test system with its own database:
+
+```bash
+helm install stowfinder-beta oci://ghcr.io/k8sonlab/stowfinder --version 2.0.0-beta.1
 ```
 
 ## Container Images
