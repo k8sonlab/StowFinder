@@ -666,11 +666,19 @@ async function runMigrations() {
       const bearingsResult = await query(`SELECT id FROM categories WHERE name = ${isPostgresDB() ? '$1' : '?'}`, ['Bearings']);
       if (bearingsResult && bearingsResult.length > 0) {
         const bearingsCatId = bearingsResult[0].id;
-        // Delete items with old Bearings category
-        await exec(`DELETE FROM items WHERE category_id = ${isPostgresDB() ? '$1' : '?'} AND item_type = ${isPostgresDB() ? '$2' : '?'}`, [bearingsCatId, 'Bearings']);
-        // Delete the Bearings category itself
-        await exec(`DELETE FROM categories WHERE id = ${isPostgresDB() ? '$1' : '?'}`, [bearingsCatId]);
-        console.log('🧹 Cleaned up legacy Bearings category');
+        // A category of the same name that was built with custom fields is the user's own: leave it alone
+        const mark = isPostgresDB() ? '$1' : '?';
+        const ownFields = await queryOne(`SELECT COUNT(*) AS count FROM category_fields WHERE category_id = ${mark}`, [bearingsCatId]);
+        const ownEntries = await queryOne(`SELECT COUNT(*) AS count FROM entries WHERE category_id = ${mark}`, [bearingsCatId]);
+        // Only a category that still holds old bearing items is the legacy one; an empty one may be the user's new category
+        const legacyItems = await queryOne(`SELECT COUNT(*) AS count FROM items WHERE category_id = ${mark} AND item_type = 'Bearings'`, [bearingsCatId]);
+        if (Number(ownFields?.count) + Number(ownEntries?.count) === 0 && Number(legacyItems?.count) > 0) {
+          // Delete items with old Bearings category
+          await exec(`DELETE FROM items WHERE category_id = ${isPostgresDB() ? '$1' : '?'} AND item_type = ${isPostgresDB() ? '$2' : '?'}`, [bearingsCatId, 'Bearings']);
+          // Delete the Bearings category itself
+          await exec(`DELETE FROM categories WHERE id = ${isPostgresDB() ? '$1' : '?'}`, [bearingsCatId]);
+          console.log('🧹 Cleaned up legacy Bearings category');
+        }
       }
     } catch (e) {
       // Category might not exist, that's okay

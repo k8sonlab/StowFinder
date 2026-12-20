@@ -35,5 +35,5 @@ test('custom categories and items work on PostgreSQL', {
     env: { ...env, TEST_DB_MODE: 'postgres', TEST_POSTGRES_DB_URL: url.toString() }
   });
   assert.match(stdout, /# fail 0/);
-  assert.match(stdout, /# pass 1[0-9]/);
+  assert.doesNotMatch(stdout, /# pass 0\b/);
 });

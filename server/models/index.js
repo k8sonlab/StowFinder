@@ -1,7 +1,7 @@
 import { query, queryOne, exec, execReturning, execTransaction, isPostgresDB } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 import { debugLog } from '../utils/logging.js';
-import { ApiError, CategoryField, Entry, isValidId } from './customCategories.js';
+import { ApiError, CategoryField, Entry, isValidId, withDefinitionLock } from './customCategories.js';
 
 const NOW = () => isPostgresDB() ? 'NOW()' : "datetime('now')";
 
@@ -197,15 +197,19 @@ export class Category {
   }
 
   static async delete(id) {
-    // A category that still holds items made with its own fields cannot be removed from under them
-    const count = await Entry.countForCategory(id);
-    if (count > 0) throw new ApiError('This category still has items. Delete or move them first.', 409, { in_use: count });
-    // Its field definitions go with it
-    await execTransaction([
-      ...(await CategoryField.deleteStatementsForCategory(id)),
-      { sql: `DELETE FROM categories WHERE id = ${isPostgresDB() ? '$1' : '?'}`, params: [id] }
-    ]);
-    return { id };
+    // Checked and deleted while no entry is being written, so a category cannot lose a just-saved item
+    return withDefinitionLock(async () => {
+      if (!isValidId(id) || !(await queryOne(`SELECT id FROM categories WHERE id = ${isPostgresDB() ? '$1' : '?'}`, [id]))) return null;
+      // A category that still holds items made with its own fields cannot be removed from under them
+      const count = await Entry.countForCategory(id);
+      if (count > 0) throw new ApiError('This category still has items. Delete or move them first.', 409, { in_use: count });
+      // Its field definitions go with it
+      await execTransaction([
+        ...(await CategoryField.deleteStatementsForCategory(id)),
+        { sql: `DELETE FROM categories WHERE id = ${isPostgresDB() ? '$1' : '?'}`, params: [id] }
+      ]);
+      return { id };
+    });
   }
 }
 
@@ -308,7 +312,8 @@ export class Shelf {
 
 // Every table that links to a box, so a box can report how many items it holds
 const BOX_ITEM_TABLES = ['items', 'rc_parts', 'screws', 'nuts', 'bearings', 'washers_bearings', 'oil_pastes', 'batteries', 'other_items', 'cables'];
-const BOX_ITEM_COUNT = `(${BOX_ITEM_TABLES.map((table) => `(SELECT COUNT(*) FROM ${table} WHERE box_id = b.id)`).join(' + ')}) AS item_count`;
+const BOX_ITEM_COUNT = `(${[...BOX_ITEM_TABLES.map((table) => [table, 'box_id']), ['entries', 'container_id']]
+  .map(([table, column]) => `(SELECT COUNT(*) FROM ${table} WHERE ${column} = b.id)`).join(' + ')}) AS item_count`;
 
 export class Box {
   static async getAll() {
@@ -393,8 +398,12 @@ export class Box {
   }
 
   static async delete(id) {
-    const sql = `DELETE FROM boxes WHERE id = ${isPostgresDB() ? '$1' : '?'}`;
-    await exec(sql, [id]);
+    const mark = isPostgresDB() ? '$1' : '?';
+    // Items of custom categories stay, just without a container
+    await execTransaction([
+      { sql: `UPDATE entries SET container_id = NULL WHERE container_id = ${mark}`, params: [id] },
+      { sql: `DELETE FROM boxes WHERE id = ${mark}`, params: [id] }
+    ]);
     return { id };
   }
 }

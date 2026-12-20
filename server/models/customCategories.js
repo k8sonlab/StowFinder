@@ -22,6 +22,16 @@ function params() {
   };
 }
 
+// Definition changes (fields, options, category delete) and entry writes check the current state and then write.
+// Running them one at a time inside this process means a check can never go stale before its write, which covers
+// SQLite and a single server. Several servers sharing one PostgreSQL database would need database locks as well.
+let queueTail = Promise.resolve();
+export function withDefinitionLock(task) {
+  const run = queueTail.then(task, task);
+  queueTail = run.catch(() => {});
+  return run;
+}
+
 // An error the API reports as is, with the HTTP status that fits it
 export class ApiError extends Error {
   constructor(message, status = 400, extra = {}) {
@@ -101,11 +111,6 @@ function cleanOptionList(list) {
 }
 
 export class CategoryField {
-  static async listAll() {
-    const rows = await query('SELECT * FROM category_fields ORDER BY sort_order, created_at, key');
-    return CategoryField.withOptions(rows);
-  }
-
   static async listForCategory(categoryId) {
     if (!isValidId(categoryId)) return [];
     const p = params();
@@ -113,14 +118,28 @@ export class CategoryField {
     return CategoryField.withOptions(rows);
   }
 
+  // Only the options of the given fields are read
   static async withOptions(rows) {
-    const options = await query('SELECT * FROM category_field_options ORDER BY sort_order, value');
+    if (rows.length === 0) return [];
+    const p = params();
+    const marks = rows.map((row) => p.add(row.id));
+    const options = await query(`SELECT * FROM category_field_options WHERE field_id IN (${marks.join(', ')}) ORDER BY sort_order, value`, p.values);
     const byField = new Map();
     for (const option of options) {
       if (!byField.has(option.field_id)) byField.set(option.field_id, []);
       byField.get(option.field_id).push({ id: option.id, value: option.value, sort_order: option.sort_order });
     }
     return rows.map((row) => fieldFromRow(row, byField.get(row.id) || []));
+  }
+
+  // Fields of several categories at once; dropdown options are only read when asked for
+  static async listForCategories(categoryIds, { options = true } = {}) {
+    const ids = categoryIds.filter(isValidId);
+    if (ids.length === 0) return [];
+    const p = params();
+    const marks = ids.map((id) => p.add(id));
+    const rows = await query(`SELECT * FROM category_fields WHERE category_id IN (${marks.join(', ')}) ORDER BY sort_order, created_at, key`, p.values);
+    return options ? CategoryField.withOptions(rows) : rows.map((row) => fieldFromRow(row));
   }
 
   static async getById(id) {
@@ -425,14 +444,16 @@ export class Entry {
   // Adds each entry's values (keyed by field key) and its display name
   static async hydrate(rows) {
     if (rows.length === 0) return [];
-    const fields = await CategoryField.listAll();
+    const categoryIds = [...new Set(rows.map((row) => row.category_id))];
+    const fields = await CategoryField.listForCategories(categoryIds, { options: false });
     const fieldById = new Map(fields.map((field) => [field.id, field]));
     const fieldsByCategory = new Map();
     for (const field of fields) {
       if (!fieldsByCategory.has(field.category_id)) fieldsByCategory.set(field.category_id, []);
       fieldsByCategory.get(field.category_id).push(field);
     }
-    const valuesByEntry = new Map(rows.map((row) => [row.id, {}]));
+    // Keyed by field key, so no inherited property such as "constructor" may show through
+    const valuesByEntry = new Map(rows.map((row) => [row.id, Object.create(null)]));
     const ids = rows.map((row) => row.id);
     for (let start = 0; start < ids.length; start += 400) {
       const p = params();
@@ -445,7 +466,7 @@ export class Entry {
     }
     return rows.map((row) => {
       const categoryFields = fieldsByCategory.get(row.category_id) || [];
-      const values = {};
+      const values = Object.create(null);
       for (const field of categoryFields) values[field.key] = valuesByEntry.get(row.id)[field.key] ?? null;
       return {
         id: row.id,
@@ -580,4 +601,14 @@ export class Entry {
     const row = await queryOne(`SELECT COUNT(*) AS count FROM entries WHERE category_id = ${p.add(categoryId)}`, p.values);
     return Number(row?.count || 0);
   }
+}
+
+// Every operation that changes definitions or entries goes through the lock
+for (const name of ['create', 'update', 'delete', 'addOption', 'updateOption', 'removeOption']) {
+  const original = CategoryField[name];
+  CategoryField[name] = (...args) => withDefinitionLock(() => original.apply(CategoryField, args));
+}
+for (const name of ['create', 'update', 'delete']) {
+  const original = Entry[name];
+  Entry[name] = (...args) => withDefinitionLock(() => original.apply(Entry, args));
 }

@@ -22,10 +22,11 @@ if (process.env.TEST_DB_MODE === 'postgres') {
   process.env.DB_FILE = path.join(directory, 'inventory.db');
 }
 
-const { initializeDatabase, closeDatabase, query, clearApplicationData } = await import('../db.js');
+const { initializeDatabase, closeDatabase, query, exec, clearApplicationData } = await import('../db.js');
 const { runMigrations } = await import('../migrations/run.js');
 const { errorHandler } = await import('../utils/httpErrors.js');
 const { createBackup, restoreBackup, parseBackup } = await import('../utils/backup.js');
+const { findAuditAction } = await import('../utils/auditActions.js');
 const routes = {
   categories: (await import('../routes/categories.js')).default,
   fields: (await import('../routes/fields.js')).default,
@@ -395,4 +396,93 @@ test('backups carry categories, fields, options and items, and old backups still
   assert.equal(restored.entries, 0);
   assert.deepEqual(await query('SELECT id FROM entries'), []);
   assert.deepEqual(await query('SELECT id FROM category_fields'), []);
+});
+
+test('the legacy Bearings cleanup leaves a category the user built with that name alone', async () => {
+  const category = await ok('POST', '/categories', { name: 'Bearings' }, 201);
+  // An empty one, and one with fields, both survive a restart (migrations run on every start)
+  await runMigrations();
+  assert.equal((await ok('GET', '/categories')).some((row) => row.id === category.id), true);
+  await ok('POST', `/categories/${category.id}/fields`, { label: 'Size', type: 'text' }, 201);
+  await runMigrations();
+  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).length, 1);
+  assert.equal((await ok('GET', '/categories')).some((row) => row.id === category.id), true);
+
+  // The old Bearings category (it holds old bearing items and no custom fields) is still cleaned up
+  await ok('DELETE', `/categories/${category.id}`);
+  const legacy = await ok('POST', '/categories', { name: 'Bearings' }, 201);
+  const marks = process.env.DB_TYPE === 'postgres' ? ['$1', '$2', '$3'] : ['?', '?', '?'];
+  await exec(`INSERT INTO items (id, name, item_type, category_id) VALUES (${marks[0]}, ${marks[1]}, 'Bearings', ${marks[2]})`, ['11111111-1111-4111-8111-111111111111', 'Old bearing', legacy.id]);
+  await runMigrations();
+  assert.equal((await ok('GET', '/categories')).some((row) => row.id === legacy.id), false);
+});
+
+test('a field key such as "constructor" never reads an inherited property', async () => {
+  const category = await ok('POST', '/categories', { name: 'Prototype keys' }, 201);
+  const field = await ok('POST', `/categories/${category.id}/fields`, { label: 'Constructor', type: 'text', is_important: true }, 201);
+  assert.equal(field.key, 'constructor');
+  const empty = await ok('POST', '/entries', { category_id: category.id }, 201);
+  assert.equal(empty.values.constructor, null);
+  assert.equal(Object.hasOwn(empty.values, 'constructor'), true);
+  assert.equal(empty.display_name, 'Prototype keys');
+  const filled = await ok('POST', '/entries', { category_id: category.id, values: { constructor: 'Acme' } }, 201);
+  assert.equal(filled.display_name, 'Acme');
+  assert.equal((await call('POST', '/entries', { category_id: category.id, values: JSON.parse('{"__proto__": "x"}') })).status, 400);
+});
+
+test('boxes count their items of custom categories and release them when deleted', async () => {
+  const { category } = await makeBatteries('Box links');
+  const shelf = await ok('POST', '/locations/shelves', { shelf_code: 'BL', location: 'Loft' }, 201);
+  const box = await ok('POST', '/locations/boxes', { shelf_id: shelf.id }, 201);
+  const entry = await ok('POST', '/entries', { category_id: category.id, container_id: box.id }, 201);
+  const listed = (await ok('GET', '/locations/boxes')).find((row) => row.id === box.id);
+  assert.equal(Number(listed.item_count), 1);
+
+  await ok('DELETE', `/locations/boxes/${box.id}`);
+  const kept = await ok('GET', `/entries/${entry.id}`);
+  assert.equal(kept.container_id, null);
+  assert.equal(kept.storage_id, null);
+});
+
+test('deleting or changing something that does not exist answers 404, whatever the id looks like', async () => {
+  assert.equal((await call('DELETE', '/categories/missing')).status, 404);
+  assert.equal((await call('GET', '/categories/missing/fields')).status, 200);
+  assert.equal((await call('GET', '/entries?container_id=missing')).status, 200);
+});
+
+test('definition changes and entry writes cannot interleave', async () => {
+  const category = await ok('POST', '/categories', { name: 'Races' }, 201);
+  const field = await ok('POST', `/categories/${category.id}/fields`, { label: 'Tag', type: 'text' }, 201);
+  const attempts = [];
+  for (let n = 0; n < 6; n += 1) {
+    attempts.push(call('POST', '/entries', { category_id: category.id, values: { tag: `abc ${n}` } }));
+    attempts.push(call('PUT', `/fields/${field.id}`, { type: 'integer' }));
+  }
+  await Promise.all(attempts);
+  // Whichever came first, no value may be stored under a type the field no longer has
+  const current = await ok('GET', `/fields/${field.id}`);
+  const textValues = await query(`SELECT entry_id FROM entry_values WHERE field_id = '${field.id}' AND text_value IS NOT NULL`);
+  if (current.type !== 'text') assert.equal(textValues.length, 0);
+  else assert.ok(textValues.length >= 1);
+
+  // A field cannot be deleted without force while an entry saves a value into it
+  const other = await ok('POST', `/categories/${category.id}/fields`, { label: 'Note', type: 'text' }, 201);
+  const results = await Promise.all([
+    call('POST', '/entries', { category_id: category.id, values: { note: 'keep me' } }),
+    call('DELETE', `/fields/${other.id}`)
+  ]);
+  const saved = results[0].status === 201;
+  const deleted = results[1].status === 200;
+  const stored = await query(`SELECT * FROM entry_values WHERE field_id = '${other.id}'`);
+  assert.equal(saved && deleted, false, 'a saved value must not be deleted without force');
+  assert.equal(stored.length, saved ? 1 : 0);
+});
+
+test('the audit log reads ?force the same way the routes do', () => {
+  for (const [force, expected] of [['true', true], ['1', true], ['0', false], [undefined, false]]) {
+    const { details } = findAuditAction('DELETE', '/api/fields/abc');
+    assert.equal(details({ query: { force } }).force, expected, String(force));
+    const option = findAuditAction('DELETE', '/api/fields/options/abc');
+    assert.equal(option.details({ query: { force } }).force, expected, String(force));
+  }
 });

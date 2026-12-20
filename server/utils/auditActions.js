@@ -3,6 +3,7 @@
 const text = (value, length = 200) => (typeof value === 'string' ? value.slice(0, length) : undefined);
 const object = (value) => (value && typeof value === 'object' && !Buffer.isBuffer(value) && !Array.isArray(value) ? value : {});
 const fieldNames = (body) => Object.keys(object(body)).filter((key) => !['notes', 'parameters'].includes(key)).sort();
+const forced = (req) => ['true', '1'].includes(String(req.query?.force));
 const decode = (value) => { try { return decodeURIComponent(value); } catch { return value; } };
 
 const sourceTypeOf = (req) => text(req.query?.source_type) ?? text(object(req.body).source_type) ?? text(object(req.body).item_type);
@@ -20,10 +21,10 @@ export const AUDIT_ACTIONS = [
   ['DELETE', /^\/api\/categories\/([^/]+)$/, 'category.delete', 'category', () => ({})],
   ['POST', /^\/api\/categories\/([^/]+)\/fields$/, 'field.create', 'category', (req) => ({ key: text(object(req.body).key), label: text(object(req.body).label), type: text(object(req.body).type, 20) })],
   ['PUT', /^\/api\/fields\/options\/([^/]+)$/, 'field_option.update', 'field_option', (req) => ({ changed_fields: fieldNames(req.body) })],
-  ['DELETE', /^\/api\/fields\/options\/([^/]+)$/, 'field_option.delete', 'field_option', (req) => ({ force: req.query?.force === 'true' })],
+  ['DELETE', /^\/api\/fields\/options\/([^/]+)$/, 'field_option.delete', 'field_option', (req) => ({ force: forced(req) })],
   ['POST', /^\/api\/fields\/([^/]+)\/options$/, 'field_option.create', 'field', (req) => ({ value: text(object(req.body).value) })],
   ['PUT', /^\/api\/fields\/([^/]+)$/, 'field.update', 'field', (req) => ({ changed_fields: fieldNames(req.body) })],
-  ['DELETE', /^\/api\/fields\/([^/]+)$/, 'field.delete', 'field', (req) => ({ force: req.query?.force === 'true' })],
+  ['DELETE', /^\/api\/fields\/([^/]+)$/, 'field.delete', 'field', (req) => ({ force: forced(req) })],
 
   ['POST', /^\/api\/entries$/, 'entry.create', 'entry', (req) => ({ category_id: text(object(req.body).category_id), quantity: object(req.body).quantity })],
   ['PATCH', /^\/api\/entries\/([^/]+)\/quantity$/, 'entry.quantity_change', 'entry', (req) => ({ from: object(req.body).expected_quantity, to: object(req.body).quantity })],
