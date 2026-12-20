@@ -1,14 +1,26 @@
 apiVersion: v2
 name: stowfinder
-description: StowFinder - Frontend & Backend deployment
+description: "Self-hosted home and workshop inventory. Stow it, find it: which shelf and box holds your screws, parts, cables and tools."
 type: application
 version: 1.0.0
 appVersion: "1.0.0"
 keywords:
   - inventory
-  - management
+  - stowfinder
+  - homelab
+  - self-hosted
+  - home-inventory
+  - storage
+  - organizer
+  - workshop
+  - parts
+  - electronics
+  - rc
+  - maker
+  - nfc
   - vue
   - nodejs
+icon: https://raw.githubusercontent.com/k8sonlab/StowFinder/main/client/public/icons/icon-512.png
 home: https://github.com/k8sonlab/stowfinder
 sources:
   - https://github.com/k8sonlab/stowfinder
