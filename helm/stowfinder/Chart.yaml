@@ -1,6 +1,6 @@
 apiVersion: v2
 name: stowfinder
-description: Self-hosted home and workshop inventory. Stow it, find it: which shelf and box holds your screws, parts, cables and tools.
+description: "Self-hosted home and workshop inventory. Stow it, find it: which shelf and box holds your screws, parts, cables and tools."
 type: application
 version: 1.0.0
 appVersion: "1.0.0"
