@@ -22,11 +22,12 @@ if (process.env.TEST_DB_MODE === 'postgres') {
   process.env.DB_FILE = path.join(directory, 'inventory.db');
 }
 
-const { initializeDatabase, closeDatabase, query, exec, clearApplicationData } = await import('../db.js');
+const { initializeDatabase, closeDatabase, query, exec, clearApplicationData, withDatabaseLock } = await import('../db.js');
 const { runMigrations } = await import('../migrations/run.js');
 const { errorHandler } = await import('../utils/httpErrors.js');
 const { createBackup, restoreBackup, parseBackup } = await import('../utils/backup.js');
 const { findAuditAction } = await import('../utils/auditActions.js');
+const { withDefinitionLock } = await import('../models/customCategories.js');
 const routes = {
   categories: (await import('../routes/categories.js')).default,
   fields: (await import('../routes/fields.js')).default,
@@ -499,4 +500,29 @@ test('long multibyte text values are stored (text values are not indexed)', asyn
   )).map((row) => row.name);
   assert.equal(indexes.includes('idx_entry_values_text'), false);
   assert.equal(indexes.includes('idx_entry_values_field'), true);
+});
+
+test('definition changes and entry writes run one at a time, under a lock other servers respect', async () => {
+  const log = [];
+  const task = (name) => withDefinitionLock(async () => {
+    log.push(`${name} start`);
+    if (process.env.DB_TYPE === 'postgres') {
+      // Another connection (another server) cannot take the lock while the task holds it
+      const other = await query('SELECT pg_try_advisory_lock(7301500) AS taken');
+      assert.equal(other[0].taken, false);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    log.push(`${name} end`);
+    return name;
+  });
+  assert.deepEqual(await Promise.all([task('a'), task('b'), task('c')]), ['a', 'b', 'c']);
+  assert.deepEqual(log, ['a start', 'a end', 'b start', 'b end', 'c start', 'c end']);
+  // A failing task still releases the lock
+  await assert.rejects(withDatabaseLock(async () => { throw new Error('boom'); }), /boom/);
+  assert.equal(await withDatabaseLock(async () => 'next'), 'next');
+  if (process.env.DB_TYPE === 'postgres') {
+    const free = await query('SELECT pg_try_advisory_lock(7301500) AS taken');
+    assert.equal(free[0].taken, true);
+    await query('SELECT pg_advisory_unlock(7301500)');
+  }
 });

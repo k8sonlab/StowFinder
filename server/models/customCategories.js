@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { query, queryOne, execReturning, execTransaction, isPostgresDB } from '../db.js';
+import { query, queryOne, execReturning, execTransaction, isPostgresDB, withDatabaseLock } from '../db.js';
 
 // User-defined categories: field definitions, dropdown options and entries (the items) with their typed values.
 // SQLite does not enforce foreign keys in this app, so every delete here removes the child rows itself.
@@ -22,12 +22,12 @@ function params() {
   };
 }
 
-// Definition changes (fields, options, category delete) and entry writes check the current state and then write.
-// Running them one at a time inside this process means a check can never go stale before its write, which covers
-// SQLite and a single server. Several servers sharing one PostgreSQL database would need database locks as well.
+// Definition changes (fields, options, category and box delete) and entry writes check the current state and then
+// write. They run one at a time: first in this process (so waiting requests do not each hold a database connection),
+// then under a lock shared by every server on the same PostgreSQL database, so a check can never go stale.
 let queueTail = Promise.resolve();
 export function withDefinitionLock(task) {
-  const run = queueTail.then(task, task);
+  const run = queueTail.then(() => withDatabaseLock(task));
   queueTail = run.catch(() => {});
   return run;
 }

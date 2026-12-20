@@ -360,6 +360,33 @@ export async function restoreTables(tables, data) {
   saveSQLiteDatabase();
 }
 
+// An arbitrary number that identifies this app's lock among the advisory locks of a PostgreSQL server
+const DATABASE_LOCK_KEY = 7301500;
+
+/**
+ * Run a task while holding a lock shared by every server that uses this database, so that checks made by one
+ * server cannot go stale because another one writes in between. SQLite has a single server, so there it just runs.
+ */
+export async function withDatabaseLock(task) {
+  if (!isPostgres) return task();
+  const client = await db.connect();
+  let unlocked = false;
+  try {
+    await client.query('SELECT pg_advisory_lock($1)', [DATABASE_LOCK_KEY]);
+    try {
+      return await task();
+    } finally {
+      try {
+        await client.query('SELECT pg_advisory_unlock($1)', [DATABASE_LOCK_KEY]);
+        unlocked = true;
+      } catch { /* the connection is dropped below, which releases the lock */ }
+    }
+  } finally {
+    // A connection that could not unlock is destroyed instead of going back to the pool still holding the lock
+    client.release(unlocked ? undefined : true);
+  }
+}
+
 /**
  * Close database connection
  */
