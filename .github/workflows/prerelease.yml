@@ -1,8 +1,17 @@
 name: Pre-release
 
 # Publishes a pre-release build (images and Helm chart) from the long-lived v2 branch,
-# for testing on a separate system: X.Y.Z-beta.N while the work is in progress, X.Y.Z-rc.N once it is feature complete. It never touches the stable version counter used by Tag Release.
+# for testing on a separate system. It never touches the stable version counter used by Tag Release.
+#
+# Automatic: a squash merge into v2 is decided by a switch in the PR title scope, like Tag Release does on main.
+#   (beta) in the scope -> next X.Y.Z-beta.N  (work in progress), e.g. "feat(beta): ..." or "feat(items,beta): ..."
+#   (rc) in the scope   -> next X.Y.Z-rc.N    (feature complete), e.g. "fix(rc): ..." or "chore(rc): cut rc"
+#   no switch           -> no build
+# Manual: run the workflow on v2 with an exact version such as 2.0.0-beta.1 or 2.0.0-rc.1.
 on:
+  push:
+    branches:
+      - v2
   workflow_dispatch:
     inputs:
       version:
@@ -14,33 +23,73 @@ permissions:
   contents: write
   actions: write
 
+concurrency:
+  group: prerelease
+  cancel-in-progress: false
+
 jobs:
   prerelease:
     runs-on: ubuntu-latest
     steps:
-      - name: Check the branch and the version
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Determine the version
+        id: version
         env:
-          VERSION: ${{ inputs.version }}
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           if [ "${GITHUB_REF}" != "refs/heads/v2" ]; then
-            echo "Release candidates are only built from the v2 branch (this run is on ${GITHUB_REF})."
-            exit 1
-          fi
-          if ! printf '%s' "${VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[0-9]+$'; then
-            echo "Version must look like 2.0.0-beta.1 or 2.0.0-rc.1 (got: ${VERSION})."
+            echo "Pre-releases are only built from the v2 branch (this run is on ${GITHUB_REF})."
             exit 1
           fi
 
-      - name: Create the pre-release and start the build
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ inputs.version }}
-        run: |
+          if [ "${EVENT}" = "workflow_dispatch" ]; then
+            VERSION="${INPUT_VERSION}"
+            if ! printf '%s' "${VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[0-9]+$'; then
+              echo "Version must look like 2.0.0-beta.1 or 2.0.0-rc.1 (got: ${VERSION})."
+              exit 1
+            fi
+          else
+            # Squash merges make the PR title the commit subject on v2
+            SUBJECT=$(git log -1 --format=%s "$GITHUB_SHA")
+            if printf '%s\n' "$SUBJECT" | grep -Eq '^[a-z]+\(([^)]*,)?rc(,[^)]*)?\)!?:'; then
+              KIND=rc
+            elif printf '%s\n' "$SUBJECT" | grep -Eq '^[a-z]+\(([^)]*,)?beta(,[^)]*)?\)!?:'; then
+              KIND=beta
+            else
+              echo "No pre-release for: $SUBJECT"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            # The pre-release is for the next major version after the last stable release
+            LAST=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)
+            LAST=${LAST:-v0.0.0}
+            IFS=. read -r MAJOR _ _ <<< "${LAST#v}"
+            BASE="$((MAJOR + 1)).0.0"
+
+            PREVIOUS=$(git tag --list "v${BASE}-${KIND}.*" | sed -E "s/^v${BASE//./\\.}-${KIND}\\.//" | grep -E '^[0-9]+$' | sort -n | tail -n1 || true)
+            VERSION="${BASE}-${KIND}.$(( ${PREVIOUS:-0} + 1 ))"
+          fi
+
           TAG="v${VERSION}"
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
             echo "Tag ${TAG} already exists; use the next number."
             exit 1
           fi
+          echo "Publishing ${TAG}"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Create the pre-release and start the build
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
           gh release create "${TAG}" --target "${GITHUB_SHA}" --title "${TAG}" --prerelease --generate-notes
           # Tags created with GITHUB_TOKEN do not trigger workflows, but workflow_dispatch does
           gh workflow run release.yml --ref "${TAG}"
