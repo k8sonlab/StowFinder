@@ -9,7 +9,8 @@ const SUPPORTED_BACKUP_VERSIONS = [1, 2];
 
 // Parents first, so rows can be inserted in this order and deleted in reverse
 export const BACKUP_TABLES = [
-  'categories', 'shelves', 'boxes', 'catalog_enums', 'items', 'rc_parts', 'screws', 'nuts',
+  'categories', 'shelves', 'boxes', 'category_fields', 'category_field_options', 'entries', 'entry_values',
+  'catalog_enums', 'items', 'rc_parts', 'screws', 'nuts',
   'bearings', 'washers_bearings', 'oil_pastes',   'batteries', 'other_items', 'cables',
   'photos', 'photo_hotspots'
 ];
@@ -58,6 +59,10 @@ export function parseBackup(buffer) {
   if (backup.tables.cables === undefined) backup.tables.cables = [];
   // Backups taken before location photos existed have no photos
   for (const table of ['photos', 'photo_hotspots']) {
+    if (backup.tables[table] === undefined) backup.tables[table] = [];
+  }
+  // Backups taken before user-defined categories existed have none
+  for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) {
     if (backup.tables[table] === undefined) backup.tables[table] = [];
   }
   for (const table of BACKUP_TABLES) {

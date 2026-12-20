@@ -38,9 +38,35 @@ Quantity: send `{ "source_type": "screw", "quantity": 1, "expected_quantity": 3 
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /api/categories` | list |
-| `POST /api/categories` | create |
-| `DELETE /api/categories/:id` | delete |
+| `GET /api/categories` | list (each has an optional `emoji`) |
+| `POST /api/categories` | create (`name`, optional `emoji`) |
+| `PUT /api/categories/:id` | rename or change `emoji` / `sort_order` |
+| `DELETE /api/categories/:id` | delete; refused with `409` while the category still has items made with custom fields |
+| `GET /api/categories/:id/fields` | the fields the category defines, in display order |
+| `POST /api/categories/:id/fields` | add a field |
+
+## Custom categories: fields and items (v2 preview)
+
+A category can define its own fields. Every item of such a category also has a quantity and notes. Items are called `entries` in the API for now.
+
+A field has a `type` of `text`, `dropdown`, `boolean`, `expiry`, `integer` or `decimal`; a stable `key` (made from the label, never changes when you rename it); `is_important` (shown highlighted in lists); and, for `expiry` fields, `yellow_days` and `red_days`. Dropdown fields have `options`.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/fields/:id` | one field with its options |
+| `PUT /api/fields/:id` | change `label`, `is_important`, `sort_order`, thresholds; the type only while the field has no values (`409` with `in_use` otherwise) |
+| `DELETE /api/fields/:id` | delete; with values it answers `409` and `in_use` unless `?force=true`, which deletes the values too |
+| `POST /api/fields/:id/options` | add a dropdown value (`value`) |
+| `PUT /api/fields/options/:optionId` | rename a value (items using it follow) or change `sort_order` |
+| `DELETE /api/fields/options/:optionId` | remove a value; `409` and `in_use` while items use it unless `?force=true`, which clears it from them |
+| `GET /api/entries` | list; filters `category_id`, `container_id` and `search` (notes, every field value, category, container) |
+| `GET /api/entries/:id` | one item |
+| `POST /api/entries` | create: `category_id`, optional `quantity`, `notes`, `container_id`, and `values` as an object keyed by field key |
+| `PUT /api/entries/:id` | change what is sent; in `values` a blank value clears that field; the category cannot change |
+| `PATCH /api/entries/:id/quantity` | `{ quantity, expected_quantity }`; `409` with the current quantity if it changed meanwhile |
+| `DELETE /api/entries/:id` | delete |
+
+Values are checked against the field: dropdown values must be one of the options, `expiry` is `YYYY-MM-DD`, `integer` must be whole, and unknown keys are rejected. An item's `display_name` is its important fields joined, or the category name when there are none. Backups include these tables, and older backups still restore.
 
 ## Locations (shelves and boxes)
 
