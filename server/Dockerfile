@@ -32,6 +32,9 @@ COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 # Copy application code
 COPY --chown=node:node . .
 
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
+
 USER node
 
 # Health check

@@ -2,9 +2,9 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "inventory.fullname" . }}-pvc
+  name: {{ include "stowfinder.fullname" . }}-pvc
   labels:
-    {{- include "inventory.labels" . | nindent 4 }}
+    {{- include "stowfinder.labels" . | nindent 4 }}
 spec:
   accessModes:
     - ReadWriteOnce

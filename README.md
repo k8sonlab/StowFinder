@@ -1,10 +1,12 @@
-# Inventory App
+<p align="center"><img src="docs/assets/stowfinder-logo.svg" alt="StowFinder" height="64"></p>
 
-[![CI](https://github.com/k8sonlab/inventory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/k8sonlab/inventory/actions/workflows/ci.yml)
-[![Release](https://github.com/k8sonlab/inventory/actions/workflows/release.yml/badge.svg)](https://github.com/k8sonlab/inventory/actions/workflows/release.yml)
-[![License](https://img.shields.io/github/license/k8sonlab/inventory)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/k8sonlab/inventory)](https://github.com/k8sonlab/inventory/releases)
-[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/inventory)](https://artifacthub.io/packages/search?repo=inventory)
+# StowFinder
+
+[![CI](https://github.com/k8sonlab/stowfinder/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/k8sonlab/stowfinder/actions/workflows/ci.yml)
+[![Release](https://github.com/k8sonlab/stowfinder/actions/workflows/release.yml/badge.svg)](https://github.com/k8sonlab/stowfinder/actions/workflows/release.yml)
+[![License](https://img.shields.io/github/license/k8sonlab/stowfinder)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/k8sonlab/stowfinder)](https://github.com/k8sonlab/stowfinder/releases)
+[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/stowfinder)](https://artifacthub.io/packages/search?repo=stowfinder)
 
 > **Note:** This project is vibe coded: it was built largely with AI coding assistants (Claude Code) under human direction. It is covered by automated tests and CI, but review it before relying on it for anything important.
  
@@ -131,14 +133,14 @@ Access the app at http://localhost:5173
 
 1. **Build images**
    ```bash
-   docker build -f docker/Dockerfile.server -t inventory-server:latest .
-   docker build -f docker/Dockerfile.client -t inventory-client:latest .
+   docker build -f docker/Dockerfile.server -t stowfinder-server:latest .
+   docker build -f docker/Dockerfile.client -t stowfinder-client:latest .
    ```
 
 2. **Load images into Kubernetes** (if using local cluster)
    ```bash
-   kind load docker-image inventory-server:latest
-   kind load docker-image inventory-client:latest
+   kind load docker-image stowfinder-server:latest
+   kind load docker-image stowfinder-client:latest
    ```
 
 3. **Deploy**
@@ -156,7 +158,7 @@ Access the app at http://localhost:5173
 
 The web app is a PWA. Open it in Chrome on Android over **HTTPS**, then use the settings cog → **Install app** (or Chrome's menu → *Install app*). It gets its own home-screen icon and opens full-screen.
 
-- Only the app itself (scripts, styles, icons) is cached. Inventory data is never cached, so stock numbers are always live; without a connection the app shows an "offline" notice.
+- Only the app itself (scripts, styles, icons) is cached. Your data is never cached, so stock numbers are always live; without a connection the app shows an "offline" notice.
 - Chrome only offers installation on HTTPS (or `localhost`).
 - Updates install themselves the next time the app is opened with a connection.
 

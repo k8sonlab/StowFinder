@@ -9,11 +9,11 @@ export default defineConfig({
     // API data is never cached: stock counts must always come live from the server.
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/apple-touch-icon.png'],
+      includeAssets: ['icons/apple-touch-icon.png', 'favicon.svg'],
       manifest: {
-        name: 'Inventory Manager',
-        short_name: 'Inventory',
-        description: 'Shelves, boxes and parts at a glance',
+        name: 'StowFinder',
+        short_name: 'StowFinder',
+        description: 'Stow it, find it: shelves, boxes and parts at a glance',
         start_url: '/',
         scope: '/',
         display: 'standalone',

@@ -2,6 +2,8 @@ import { dumpTables, isPostgresDB, restoreTables } from '../db.js';
 
 const BACKUP_FORMAT = 'inventory-backup';
 const BACKUP_VERSION = 2;
+// Release of the app that wrote the backup (set at image build time), so a later release can tell which structure it holds
+const appVersion = () => process.env.APP_VERSION || 'dev';
 // Version 1 backups (made before location photos existed) can still be restored
 const SUPPORTED_BACKUP_VERSIONS = [1, 2];
 
@@ -26,6 +28,7 @@ export async function createBackup({ includeAccounts = false } = {}) {
   const backup = {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
+    appVersion: appVersion(),
     dbType: currentDbType(),
     createdAt: new Date().toISOString(),
     tables: await dumpTables(BACKUP_TABLES)

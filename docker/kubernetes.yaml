@@ -113,7 +113,7 @@ spec:
     spec:
       containers:
       - name: server
-        image: inventory-server:latest
+        image: stowfinder-server:latest
         imagePullPolicy: Never
         ports:
         - containerPort: 3000
@@ -188,7 +188,7 @@ spec:
     spec:
       containers:
       - name: client
-        image: inventory-client:latest
+        image: stowfinder-client:latest
         imagePullPolicy: Never
         ports:
         - containerPort: 5173

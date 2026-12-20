@@ -1,10 +1,10 @@
-# Inventory Helm chart
+# StowFinder Helm chart
 
-Helm chart for **Inventory**, a self-hosted **storage organizer** for the things you keep in boxes: screws, nuts, bearings, batteries, cables, RC parts, oils and anything else in your workshop, garage or home.
+Helm chart for **StowFinder**, a self-hosted **storage organizer** for the things you keep in boxes: screws, nuts, bearings, batteries, cables, RC parts, oils and anything else in your workshop, garage or home.
 
-> **Not a Kubernetes inventory, and not an IT asset tracker.** Despite the name and where it runs, Inventory does not list or audit your cluster's resources, nodes, images or workloads, and it does not track computers, licenses, serial numbers or other IT assets (a CMDB). It is a small web app that answers one everyday question: *"Where did I put that M3 screw, and do I still have any?"* Kubernetes (and this chart) is only how you host it.
+> **Not a Kubernetes inventory, and not an IT asset tracker.** Despite the name and where it runs, StowFinder does not list or audit your cluster's resources, nodes, images or workloads, and it does not track computers, licenses, serial numbers or other IT assets (a CMDB). It is a small web app that answers one everyday question: *"Where did I put that M3 screw, and do I still have any?"* Kubernetes (and this chart) is only how you host it.
 
-## What is Inventory?
+## What is StowFinder?
 
 You describe your physical storage once, then record what is in it:
 
@@ -49,7 +49,7 @@ Items are always stored in one of these categories; "Other Items" is the catch-a
 - **Use it like an app:** light and dark themes, a mobile-friendly UI and installable on Android (PWA).
 - **Operate it:** a REST API, health endpoints, and JSON access and audit logs for every change.
 
-See the [user guide](https://github.com/k8sonlab/inventory/blob/main/docs/USER-GUIDE.md) for a walkthrough.
+See the [user guide](https://github.com/k8sonlab/stowfinder/blob/main/docs/USER-GUIDE.md) for a walkthrough.
 
 ## What this chart deploys
 
@@ -68,20 +68,20 @@ See the [user guide](https://github.com/k8sonlab/inventory/blob/main/docs/USER-G
 The chart is published as an OCI artifact on GHCR:
 
 ```bash
-kubectl create namespace inventory
-kubectl -n inventory create secret generic inventory-db --from-literal=password='<a strong password>'
+kubectl create namespace stowfinder
+kubectl -n stowfinder create secret generic inventory-db --from-literal=password='<a strong password>'
 
-helm install inventory oci://ghcr.io/k8sonlab/inventory/inventory --version <x.y.z> \
-  -n inventory -f my-values.yaml
+helm install stowfinder oci://ghcr.io/k8sonlab/stowfinder --version <x.y.z> \
+  -n stowfinder -f my-values.yaml
 ```
 
-Find the available versions on the [Artifact Hub page](https://artifacthub.io/packages/helm/inventory/inventory) or the [releases](https://github.com/k8sonlab/inventory/releases). Upgrade with `helm upgrade` and the same values file; database migrations run automatically when the backend starts. Take a backup first (Settings, Backup & restore).
+Find the available versions on the [Artifact Hub page](https://artifacthub.io/packages/helm/stowfinder/stowfinder) or the [releases](https://github.com/k8sonlab/stowfinder/releases). Upgrade with `helm upgrade` and the same values file; database migrations run automatically when the backend starts. Take a backup first (Settings, Backup & restore).
 
 To try it without a Gateway:
 
 ```bash
-helm install inventory oci://ghcr.io/k8sonlab/inventory/inventory --version <x.y.z> -n inventory --set httpRoute.enabled=false
-kubectl -n inventory port-forward svc/inventory-frontend 8080:80
+helm install stowfinder oci://ghcr.io/k8sonlab/stowfinder --version <x.y.z> -n stowfinder --set httpRoute.enabled=false
+kubectl -n stowfinder port-forward svc/stowfinder-frontend 8080:80
 ```
 
 ## SQLite or PostgreSQL
@@ -110,7 +110,7 @@ backend:
 persistence:
   enabled: false
 httpRoute:
-  hostname: inventory.example.com
+  hostname: stowfinder.example.com
   parentRefs:
     - { name: my-gateway, namespace: gateway-system, sectionName: https }
 ```
@@ -126,8 +126,8 @@ Out of the box **there is no login and everyone is an administrator**. After ins
 Release charts are signed with [cosign](https://github.com/sigstore/cosign) (keyless, through GitHub Actions), and the chart values are validated by a `values.schema.json`, so a mistyped value fails at `helm install` instead of at runtime. To verify a chart before installing it:
 
 ```bash
-cosign verify ghcr.io/k8sonlab/inventory/inventory:<x.y.z> \
-  --certificate-identity-regexp '^https://github.com/k8sonlab/inventory/\.github/workflows/release\.yml@' \
+cosign verify ghcr.io/k8sonlab/stowfinder:<x.y.z> \
+  --certificate-identity-regexp '^https://github.com/k8sonlab/stowfinder/\.github/workflows/release\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -139,7 +139,7 @@ cosign verify ghcr.io/k8sonlab/inventory/inventory:<x.y.z> \
 | `nameOverride`, `fullnameOverride` | unset | Override resource names |
 | `frontend.enabled` | `true` | Deploy the frontend |
 | `frontend.replicaCount` | `2` | Frontend replicas (ignored when autoscaling is on) |
-| `frontend.image.repository` | `ghcr.io/k8sonlab/inventory-client` | Frontend image |
+| `frontend.image.repository` | `ghcr.io/k8sonlab/stowfinder-client` | Frontend image |
 | `frontend.image.pullPolicy` | `IfNotPresent` | Image pull policy |
 | `frontend.service.type` | `ClusterIP` | Service type |
 | `frontend.service.port` | `80` | Service port |
@@ -150,7 +150,7 @@ cosign verify ghcr.io/k8sonlab/inventory/inventory:<x.y.z> \
 | `frontend.autoscaling.targetCPUUtilizationPercentage` | `70` | HPA CPU target |
 | `backend.enabled` | `true` | Deploy the backend |
 | `backend.replicaCount` | `1` | Backend replicas. Keep `1` with SQLite |
-| `backend.image.repository` | `ghcr.io/k8sonlab/inventory-server` | Backend image |
+| `backend.image.repository` | `ghcr.io/k8sonlab/stowfinder-server` | Backend image |
 | `backend.image.pullPolicy` | `IfNotPresent` | Image pull policy |
 | `backend.service.type` | `ClusterIP` | Service type |
 | `backend.service.port` / `targetPort` | `3000` / `3000` | Service and container port |
@@ -163,7 +163,7 @@ cosign verify ghcr.io/k8sonlab/inventory/inventory:<x.y.z> \
 | `backend.podSecurityContext` | non-root, UID/GID/fsGroup `1000` | Pod security context |
 | `backend.securityContext` | no privilege escalation, drop `ALL` capabilities | Container security context |
 | `httpRoute.enabled` | `true` | Create a Gateway API `HTTPRoute` |
-| `httpRoute.hostname` | `inventory.example.com` | Hostname to route |
+| `httpRoute.hostname` | `stowfinder.example.com` | Hostname to route |
 | `httpRoute.parentRefs` | `[]` | Gateways the route attaches to |
 | `persistence.enabled` | `true` | Create a PVC for the SQLite file |
 | `persistence.size` | `5Gi` | PVC size |
@@ -176,14 +176,14 @@ cosign verify ghcr.io/k8sonlab/inventory/inventory:<x.y.z> \
 | `healthCheck.frontend.enabled` | `true` | Frontend probes |
 | `healthCheck.frontend.initialDelaySeconds` / `periodSeconds` | `5` / `10` | Probe timing |
 
-Image tags default to the chart's `appVersion`. See [`values.yaml`](https://github.com/k8sonlab/inventory/blob/main/helm/inventory/values.yaml) for the full file with comments.
+Image tags default to the chart's `appVersion`. See [`values.yaml`](https://github.com/k8sonlab/stowfinder/blob/main/helm/stowfinder/values.yaml) for the full file with comments.
 
 ## More documentation
 
-- [Installation guide](https://github.com/k8sonlab/inventory/blob/main/docs/INSTALL.md)
-- [User guide](https://github.com/k8sonlab/inventory/blob/main/docs/USER-GUIDE.md)
-- [API reference](https://github.com/k8sonlab/inventory/blob/main/docs/API.md)
-- [Deployment notes](https://github.com/k8sonlab/inventory/blob/main/DEPLOYMENT.md)
-- [Report an issue](https://github.com/k8sonlab/inventory/issues)
+- [Installation guide](https://github.com/k8sonlab/stowfinder/blob/main/docs/INSTALL.md)
+- [User guide](https://github.com/k8sonlab/stowfinder/blob/main/docs/USER-GUIDE.md)
+- [API reference](https://github.com/k8sonlab/stowfinder/blob/main/docs/API.md)
+- [Deployment notes](https://github.com/k8sonlab/stowfinder/blob/main/DEPLOYMENT.md)
+- [Report an issue](https://github.com/k8sonlab/stowfinder/issues)
 
 Licensed under Apache-2.0.

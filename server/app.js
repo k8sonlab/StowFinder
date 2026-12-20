@@ -40,7 +40,7 @@ export function createApp() {
   // Health check
   app.use('/healthz', healthRoutes);
   app.get('/api/health', (req, res) => {
-    res.json({ status: 'OK', message: 'Inventory API is running' });
+    res.json({ status: 'OK', message: 'StowFinder API is running' });
   });
 
   // Who is asking, and are they allowed? (the health checks and sign-in routes stay open)

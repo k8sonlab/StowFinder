@@ -2,15 +2,15 @@
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: {{ include "inventory.fullname" . }}-backend-hpa
+  name: {{ include "stowfinder.fullname" . }}-backend-hpa
   labels:
-    {{- include "inventory.labels" . | nindent 4 }}
+    {{- include "stowfinder.labels" . | nindent 4 }}
     component: backend
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: {{ include "inventory.fullname" . }}-backend
+    name: {{ include "stowfinder.fullname" . }}-backend
   minReplicas: {{ .Values.backend.autoscaling.minReplicas }}
   maxReplicas: {{ .Values.backend.autoscaling.maxReplicas }}
   metrics:
@@ -26,15 +26,15 @@ spec:
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: {{ include "inventory.fullname" . }}-frontend-hpa
+  name: {{ include "stowfinder.fullname" . }}-frontend-hpa
   labels:
-    {{- include "inventory.labels" . | nindent 4 }}
+    {{- include "stowfinder.labels" . | nindent 4 }}
     component: frontend
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: {{ include "inventory.fullname" . }}-frontend
+    name: {{ include "stowfinder.fullname" . }}-frontend
   minReplicas: {{ .Values.frontend.autoscaling.minReplicas }}
   maxReplicas: {{ .Values.frontend.autoscaling.maxReplicas }}
   metrics:

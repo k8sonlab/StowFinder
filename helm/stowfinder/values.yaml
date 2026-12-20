@@ -7,7 +7,7 @@ frontend:
   enabled: true
   replicaCount: 2
   image:
-    repository: ghcr.io/k8sonlab/inventory-client
+    repository: ghcr.io/k8sonlab/stowfinder-client
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
@@ -37,7 +37,7 @@ backend:
   # DB_NAME, DB_USER and DB_PASSWORD (from a Secret) under backend.env.
   replicaCount: 1
   image:
-    repository: ghcr.io/k8sonlab/inventory-server
+    repository: ghcr.io/k8sonlab/stowfinder-server
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
@@ -76,7 +76,7 @@ backend:
     #       key: password
     # Sign in with Google (optional); see the README. The client secret comes from a Secret:
     # - name: PUBLIC_URL
-    #   value: https://inventory.example.com
+    #   value: https://stowfinder.example.com
     # - name: OIDC_CLIENT_ID
     #   value: 1234567890-abc.apps.googleusercontent.com
     # - name: OIDC_CLIENT_SECRET
@@ -102,7 +102,7 @@ backend:
 ## Gateway API - HTTPRoute configuration
 httpRoute:
   enabled: true
-  hostname: inventory.example.com
+  hostname: stowfinder.example.com
   parentRefs: []
 
 ## Persistent storage
