@@ -229,6 +229,7 @@ export async function execTransaction(statements) {
  */
 export async function clearApplicationData({ preserveLocations = false } = {}) {
   const tables = [
+    'entry_values', 'entries', 'category_field_options', 'category_fields',
     'items', 'rc_parts', 'screws', 'nuts', 'bearings', 'washers_bearings',
     'oil_pastes', 'batteries', 'other_items', 'cables', 'boxes', 'shelves',
     'categories', 'catalog_enums'

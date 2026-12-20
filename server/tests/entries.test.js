@@ -1,0 +1,398 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { once } from 'node:events';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import express from 'express';
+
+// Runs on SQLite by default. entries-postgres.test.js runs this same file against a throwaway PostgreSQL database.
+const directory = await mkdtemp(path.join(os.tmpdir(), 'inventory-entries-'));
+if (process.env.TEST_DB_MODE === 'postgres') {
+  const url = new URL(process.env.TEST_POSTGRES_DB_URL);
+  process.env.DB_TYPE = 'postgres';
+  process.env.DB_HOST = url.hostname;
+  process.env.DB_PORT = url.port || '5432';
+  process.env.DB_USER = decodeURIComponent(url.username);
+  process.env.DB_PASSWORD = decodeURIComponent(url.password);
+  process.env.DB_NAME = url.pathname.slice(1);
+  process.env.DB_SSL = 'disable';
+} else {
+  process.env.DB_TYPE = 'sqlite';
+  process.env.DB_FILE = path.join(directory, 'inventory.db');
+}
+
+const { initializeDatabase, closeDatabase, query, clearApplicationData } = await import('../db.js');
+const { runMigrations } = await import('../migrations/run.js');
+const { errorHandler } = await import('../utils/httpErrors.js');
+const { createBackup, restoreBackup, parseBackup } = await import('../utils/backup.js');
+const routes = {
+  categories: (await import('../routes/categories.js')).default,
+  fields: (await import('../routes/fields.js')).default,
+  entries: (await import('../routes/entries.js')).default,
+  locations: (await import('../routes/locations.js')).default
+};
+
+let server;
+let base;
+
+before(async () => {
+  await initializeDatabase();
+  await runMigrations();
+  await runMigrations(); // running them again must change nothing
+  const app = express();
+  app.use(express.json());
+  for (const [name, router] of Object.entries(routes)) app.use(`/api/${name}`, router);
+  app.use(errorHandler);
+  server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+
+after(async () => {
+  await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
+  await closeDatabase();
+  await rm(directory, { recursive: true });
+});
+
+async function call(method, url, body) {
+  const response = await fetch(base + url, {
+    method,
+    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const text = await response.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* not JSON */ }
+  return { status: response.status, json, text };
+}
+
+const ok = async (method, url, body, status = 200) => {
+  const result = await call(method, url, body);
+  assert.equal(result.status, status, `${method} ${url} -> ${result.status} ${result.text}`);
+  return result.json;
+};
+
+// A Batteries-like category used by several tests
+async function makeBatteries(name = 'Batteries') {
+  const category = await ok('POST', '/categories', { name, emoji: '🔋' }, 201);
+  const url = `/categories/${category.id}/fields`;
+  const company = await ok('POST', url, { label: 'Company', type: 'dropdown', options: ['Duracell', 'Energizer'], is_important: true }, 201);
+  const model = await ok('POST', url, { label: 'Model', type: 'text', is_important: true }, 201);
+  const expiry = await ok('POST', url, { label: 'Expiration', type: 'expiry', yellow_days: 90, red_days: 0 }, 201);
+  const mah = await ok('POST', url, { label: 'Capacity (mAh)', type: 'integer' }, 201);
+  const voltage = await ok('POST', url, { label: 'Voltage', type: 'decimal' }, 201);
+  const rechargeable = await ok('POST', url, { label: 'Rechargeable', type: 'boolean' }, 201);
+  return { category, company, model, expiry, mah, voltage, rechargeable };
+}
+
+test('migrations add the custom category tables and columns', async () => {
+  const columns = (await query(
+    process.env.DB_TYPE === 'postgres'
+      ? "SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'categories'"
+      : 'PRAGMA table_info(categories)'
+  )).map((column) => column.name);
+  assert.ok(columns.includes('emoji') && columns.includes('legacy_key'));
+  for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) {
+    assert.deepEqual(await query(`SELECT * FROM ${table}`), [], table);
+  }
+});
+
+test('categories keep an emoji, can be renamed and refuse bad input', async () => {
+  const created = await ok('POST', '/categories', { name: 'RC cars', emoji: ' 🏎️ ' }, 201);
+  assert.equal(created.emoji, '🏎️');
+  const listed = (await ok('GET', '/categories')).find((category) => category.id === created.id);
+  assert.equal(listed.emoji, '🏎️');
+  assert.equal((await ok('POST', '/categories', { name: 'No emoji' }, 201)).emoji, null);
+
+  const renamed = await ok('PUT', `/categories/${created.id}`, { name: 'RC parts v2', emoji: '🚗', sort_order: 5 });
+  assert.deepEqual([renamed.name, renamed.emoji, renamed.sort_order], ['RC parts v2', '🚗', 5]);
+  assert.equal((await ok('PUT', `/categories/${created.id}`, { emoji: '' })).emoji, null);
+  assert.equal((await call('PUT', '/categories/missing', { name: 'x' })).status, 404);
+  assert.equal((await call('PUT', `/categories/${created.id}`, { name: 'No emoji' })).status, 409);
+  assert.equal((await call('PUT', `/categories/${created.id}`, { name: '  ' })).status, 400);
+  assert.equal((await call('PUT', `/categories/${created.id}`, { sort_order: 1.5 })).status, 400);
+  assert.equal((await call('PUT', `/categories/${created.id}`, { emoji: 'x'.repeat(20) })).status, 400);
+  assert.equal((await call('POST', '/categories', { name: 'Long', emoji: 'x'.repeat(20) })).status, 400);
+});
+
+test('fields are created with stable keys, thresholds and an important flag', async () => {
+  const { category, company, model, expiry } = await makeBatteries('Field tests');
+  assert.deepEqual([company.key, model.key, expiry.key], ['company', 'model', 'expiration']);
+  assert.equal(company.is_important, true);
+  assert.deepEqual(company.options.map((option) => option.value), ['Duracell', 'Energizer']);
+  assert.deepEqual([expiry.yellow_days, expiry.red_days], [90, 0]);
+
+  // A second field with the same label gets a distinct key; renaming never changes it
+  const again = await ok('POST', `/categories/${category.id}/fields`, { label: 'Company', type: 'text' }, 201);
+  assert.equal(again.key, 'company_2');
+  const renamed = await ok('PUT', `/fields/${company.id}`, { label: 'Brand', is_important: false, sort_order: 9 });
+  assert.deepEqual([renamed.key, renamed.label, renamed.is_important, renamed.sort_order], ['company', 'Brand', false, 9]);
+  assert.equal((await ok('GET', `/fields/${company.id}`)).label, 'Brand');
+  const listed = await ok('GET', `/categories/${category.id}/fields`);
+  assert.equal(listed.length, 7);
+  assert.deepEqual(listed.slice(0, 3).map((field) => field.key), ['model', 'expiration', 'capacity_mah']);
+
+  // An explicit key is checked and must be unique
+  assert.equal((await ok('POST', `/categories/${category.id}/fields`, { key: 'sku', label: 'SKU', type: 'text' }, 201)).key, 'sku');
+  assert.equal((await call('POST', `/categories/${category.id}/fields`, { key: 'sku', label: 'SKU 2', type: 'text' })).status, 409);
+  assert.equal((await call('POST', `/categories/${category.id}/fields`, { key: 'Bad Key', label: 'x', type: 'text' })).status, 400);
+  // A label with no letters still gets a usable key
+  assert.equal((await ok('POST', `/categories/${category.id}/fields`, { label: '123', type: 'text' }, 201)).key, 'field_123');
+});
+
+test('field definitions reject invalid input', async () => {
+  const { category, company, expiry } = await makeBatteries('Field validation');
+  const url = `/categories/${category.id}/fields`;
+  assert.equal((await call('POST', '/categories/missing/fields', { label: 'x', type: 'text' })).status, 404);
+  assert.equal((await call('POST', url, { type: 'text' })).status, 400);
+  assert.equal((await call('POST', url, { label: 'x', type: 'colour' })).status, 400);
+  assert.equal((await call('POST', url, { label: 'x'.repeat(300), type: 'text' })).status, 400);
+  assert.equal((await call('POST', url, { label: 'x', type: 'text', options: ['a'] })).status, 400);
+  assert.equal((await call('POST', url, { label: 'x', type: 'dropdown', options: 'a' })).status, 400);
+  assert.equal((await call('POST', url, { label: 'x', type: 'dropdown', options: ['a', 'a'] })).status, 400);
+  assert.equal((await call('POST', url, { label: 'x', type: 'text', yellow_days: 30 })).status, 400);
+  assert.equal((await call('POST', url, { label: 'x', type: 'expiry', yellow_days: 10, red_days: 30 })).status, 400);
+  assert.equal((await call('POST', url, { label: 'x', type: 'expiry', yellow_days: -1 })).status, 400);
+  assert.equal((await call('POST', url, { label: 'x', type: 'text', sort_order: 'first' })).status, 400);
+  assert.equal((await call('PUT', '/fields/missing', { label: 'x' })).status, 404);
+  assert.equal((await call('GET', '/fields/missing')).status, 404);
+  assert.equal((await call('PUT', `/fields/${company.id}`, { label: '' })).status, 400);
+  assert.equal((await call('PUT', `/fields/${company.id}`, { type: 'colour' })).status, 400);
+  assert.equal((await call('PUT', `/fields/${expiry.id}`, { yellow_days: 5, red_days: 10 })).status, 400);
+  const updated = await ok('PUT', `/fields/${expiry.id}`, { yellow_days: 60, red_days: 7 });
+  assert.deepEqual([updated.yellow_days, updated.red_days], [60, 7]);
+});
+
+test('a field without values can change type; one with values cannot', async () => {
+  const { category, company, model } = await makeBatteries('Type changes');
+  // dropdown -> text drops the options
+  const changed = await ok('PUT', `/fields/${company.id}`, { type: 'text' });
+  assert.deepEqual([changed.type, changed.options], ['text', []]);
+  assert.equal((await ok('PUT', `/fields/${model.id}`, { type: 'expiry', yellow_days: 30 })).yellow_days, 30);
+  // text -> boolean clears thresholds that no longer apply
+  assert.equal((await ok('PUT', `/fields/${model.id}`, { type: 'boolean' })).yellow_days, null);
+
+  const entry = await ok('POST', '/entries', { category_id: category.id, values: { company: 'Duracell' } }, 201);
+  const refused = await call('PUT', `/fields/${company.id}`, { type: 'integer' });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json.in_use, 1);
+  assert.equal((await ok('PUT', `/fields/${company.id}`, { label: 'Make' })).label, 'Make');
+  assert.equal((await ok('GET', `/entries/${entry.id}`)).values.company, 'Duracell');
+});
+
+test('deleting a field that has values needs confirmation', async () => {
+  const { category, mah } = await makeBatteries('Field delete');
+  const entry = await ok('POST', '/entries', { category_id: category.id, values: { capacity_mah: 2000 } }, 201);
+  const refused = await call('DELETE', `/fields/${mah.id}`);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json.in_use, 1);
+  await ok('DELETE', `/fields/${mah.id}?force=true`);
+  assert.equal((await call('GET', `/fields/${mah.id}`)).status, 404);
+  assert.equal('capacity_mah' in (await ok('GET', `/entries/${entry.id}`)).values, false);
+  assert.equal((await call('DELETE', '/fields/missing')).status, 404);
+  // A field nobody uses is deleted straight away, with its options
+  const dropdown = await ok('POST', `/categories/${category.id}/fields`, { label: 'Colour', type: 'dropdown', options: ['Red'] }, 201);
+  await ok('DELETE', `/fields/${dropdown.id}`);
+  assert.deepEqual(await query(`SELECT id FROM category_field_options WHERE field_id = '${dropdown.id}'`), []);
+});
+
+test('dropdown options can be added, renamed (items follow) and removed', async () => {
+  const { category, company, model } = await makeBatteries('Options');
+  const added = await ok('POST', `/fields/${company.id}/options`, { value: 'Varta' }, 201);
+  assert.deepEqual(added.options.map((option) => option.value), ['Duracell', 'Energizer', 'Varta']);
+  assert.equal((await call('POST', `/fields/${company.id}/options`, { value: 'Varta' })).status, 409);
+  assert.equal((await call('POST', `/fields/${company.id}/options`, { value: '' })).status, 400);
+  assert.equal((await call('POST', `/fields/${model.id}/options`, { value: 'x' })).status, 400);
+  assert.equal((await call('POST', '/fields/missing/options', { value: 'x' })).status, 404);
+
+  const [duracell, energizer] = added.options;
+  const entry = await ok('POST', '/entries', { category_id: category.id, values: { company: 'Duracell' } }, 201);
+  const renamed = await ok('PUT', `/fields/options/${duracell.id}`, { value: 'Duracell Plus' });
+  assert.ok(renamed.options.some((option) => option.value === 'Duracell Plus'));
+  assert.equal((await ok('GET', `/entries/${entry.id}`)).values.company, 'Duracell Plus');
+  assert.equal((await call('PUT', `/fields/options/${duracell.id}`, { value: 'Energizer' })).status, 409);
+  assert.equal((await ok('PUT', `/fields/options/${energizer.id}`, { sort_order: -1 })).options[0].value, 'Energizer');
+  assert.equal((await call('PUT', '/fields/options/missing', { value: 'x' })).status, 404);
+
+  // Removing a value in use asks first, then clears it from the items
+  const refused = await call('DELETE', `/fields/options/${duracell.id}`);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json.in_use, 1);
+  await ok('DELETE', `/fields/options/${duracell.id}?force=true`);
+  assert.equal((await ok('GET', `/entries/${entry.id}`)).values.company, null);
+  await ok('DELETE', `/fields/options/${energizer.id}`);
+  assert.equal((await call('DELETE', '/fields/options/missing')).status, 404);
+});
+
+test('entries store every field type and give the important fields as the display name', async () => {
+  const { category } = await makeBatteries('Entry types');
+  const created = await ok('POST', '/entries', {
+    category_id: category.id,
+    quantity: 4,
+    notes: 'Kitchen drawer',
+    values: { company: 'Duracell', model: 'Ultra', expiration: '2030-05-17', capacity_mah: '2000', voltage: 1.5, rechargeable: false }
+  }, 201);
+  assert.equal(created.quantity, 4);
+  assert.equal(created.notes, 'Kitchen drawer');
+  assert.deepEqual(created.values, { company: 'Duracell', model: 'Ultra', expiration: '2030-05-17', capacity_mah: 2000, voltage: 1.5, rechargeable: false });
+  assert.equal(created.display_name, 'Duracell Ultra');
+  assert.equal(created.category_name, 'Entry types');
+
+  // Fields left out come back empty, and with no important value the category name is the display name
+  const bare = await ok('POST', '/entries', { category_id: category.id }, 201);
+  assert.equal(bare.quantity, 0);
+  assert.equal(bare.values.model, null);
+  assert.equal(bare.display_name, 'Entry types');
+  assert.equal((await ok('GET', `/entries/${created.id}`)).values.expiration, '2030-05-17');
+});
+
+test('entries reject values that do not fit their field', async () => {
+  const { category } = await makeBatteries('Entry validation');
+  const post = (body) => call('POST', '/entries', { category_id: category.id, ...body });
+  assert.equal((await call('POST', '/entries', {})).status, 400);
+  assert.equal((await call('POST', '/entries', { category_id: 'missing' })).status, 404);
+  assert.equal((await post({ values: { nope: 'x' } })).status, 400);
+  assert.equal((await post({ values: 'x' })).status, 400);
+  assert.equal((await post({ values: [] })).status, 400);
+  assert.equal((await post({ values: { company: 'Unknown' } })).status, 400);
+  assert.equal((await post({ values: { company: 5 } })).status, 400);
+  assert.equal((await post({ values: { model: 5 } })).status, 400);
+  assert.equal((await post({ values: { model: 'x'.repeat(2001) } })).status, 400);
+  assert.equal((await post({ values: { rechargeable: 'yes' } })).status, 400);
+  assert.equal((await post({ values: { expiration: '2030-02-30' } })).status, 400);
+  assert.equal((await post({ values: { expiration: '05/17/2030' } })).status, 400);
+  assert.equal((await post({ values: { expiration: 20300517 } })).status, 400);
+  assert.equal((await post({ values: { capacity_mah: 2.5 } })).status, 400);
+  assert.equal((await post({ values: { capacity_mah: 'abc' } })).status, 400);
+  assert.equal((await post({ values: { voltage: 'abc' } })).status, 400);
+  assert.equal((await post({ values: { voltage: 'Infinity' } })).status, 400);
+  assert.equal((await post({ quantity: -1 })).status, 400);
+  assert.equal((await post({ quantity: 1.5 })).status, 400);
+  assert.equal((await post({ quantity: 2147483648 })).status, 400);
+  assert.equal((await post({ notes: 5 })).status, 400);
+  assert.equal((await post({ container_id: 'missing' })).status, 400);
+  assert.deepEqual(await ok('GET', `/entries?category_id=${category.id}`), []);
+  // Blank values are simply "no value"
+  const blanks = await ok('POST', '/entries', { category_id: category.id, values: { model: '  ', company: null, voltage: '' } }, 201);
+  assert.equal(blanks.values.model, null);
+});
+
+test('entries can be updated in part, cleared field by field and moved to a container', async () => {
+  const { category } = await makeBatteries('Entry update');
+  const shelf = await ok('POST', '/locations/shelves', { shelf_code: 'EU', location: 'Garage' }, 201);
+  const box = await ok('POST', '/locations/boxes', { shelf_id: shelf.id, box_name: 'Batteries box' }, 201);
+  const entry = await ok('POST', '/entries', { category_id: category.id, quantity: 2, values: { model: 'AA', voltage: 1.5, rechargeable: true } }, 201);
+
+  const moved = await ok('PUT', `/entries/${entry.id}`, { container_id: box.id, notes: 'moved', values: { model: 'AAA', voltage: null } });
+  assert.equal(moved.container_id, box.id);
+  assert.equal(moved.storage_id, box.storage_id);
+  assert.equal(moved.box_name, 'Batteries box');
+  assert.equal(moved.notes, 'moved');
+  assert.deepEqual([moved.quantity, moved.values.model, moved.values.voltage, moved.values.rechargeable], [2, 'AAA', null, true]);
+  assert.equal((await ok('PUT', `/entries/${entry.id}`, { container_id: null })).container_id, null);
+  assert.equal((await ok('PUT', `/entries/${entry.id}`, { quantity: 9 })).quantity, 9);
+  assert.equal((await ok('PUT', `/entries/${entry.id}`, { notes: null })).notes, '');
+  assert.equal((await ok('PUT', `/entries/${entry.id}`, { category_id: category.id })).id, entry.id);
+
+  assert.equal((await call('PUT', '/entries/missing', { quantity: 1 })).status, 404);
+  assert.equal((await call('PUT', `/entries/${entry.id}`, { category_id: 'another' })).status, 400);
+  assert.equal((await call('PUT', `/entries/${entry.id}`, { values: { nope: 1 } })).status, 400);
+  assert.equal((await call('PUT', `/entries/${entry.id}`, { container_id: 'missing' })).status, 400);
+  assert.equal((await call('PUT', `/entries/${entry.id}`, { notes: 5 })).status, 400);
+  assert.equal((await call('PUT', `/entries/${entry.id}`, { quantity: -2 })).status, 400);
+});
+
+test('search covers notes, every kind of value, the category and the container', async () => {
+  const { category } = await makeBatteries('Search tests');
+  const shelf = await ok('POST', '/locations/shelves', { shelf_code: 'SR', location: 'Shed' }, 201);
+  const box = await ok('POST', '/locations/boxes', { shelf_id: shelf.id, box_name: 'Torch spares' }, 201);
+  const a = await ok('POST', '/entries', { category_id: category.id, notes: 'for the torch', container_id: box.id, values: { model: 'Ultra 100%', capacity_mah: 2450, expiration: '2031-08-09' } }, 201);
+  const b = await ok('POST', '/entries', { category_id: category.id, values: { company: 'Energizer', model: 'Max' } }, 201);
+  const ids = async (search, extra = '') => (await ok('GET', `/entries?category_id=${category.id}${extra}&search=${encodeURIComponent(search)}`)).map((entry) => entry.id);
+
+  assert.deepEqual(await ids('TORCH'), [a.id]);          // notes, case-insensitive
+  assert.deepEqual(await ids('ultra'), [a.id]);          // text value
+  assert.deepEqual(await ids('energizer'), [b.id]);      // dropdown value
+  assert.deepEqual(await ids('2450'), [a.id]);           // number value
+  assert.deepEqual(await ids('2031-08'), [a.id]);        // date value
+  assert.deepEqual(await ids('spares'), [a.id]);         // container name
+  assert.deepEqual(await ids(box.storage_id), [a.id]);   // container code
+  assert.deepEqual((await ids('search tests')).sort(), [a.id, b.id].sort()); // category name
+  assert.deepEqual(await ids('100%'), [a.id]);           // % is literal, not a wildcard
+  assert.deepEqual(await ids('%'), [a.id]);
+  assert.deepEqual(await ids('_'), []);                  // _ is literal too
+  assert.deepEqual(await ids('nothing like this'), []);
+  assert.equal((await ids('')).length, 2);
+  assert.deepEqual(await ids('', `&container_id=${box.id}`), [a.id]);
+  assert.equal((await ok('GET', `/entries?category_id=${category.id}&search=${encodeURIComponent('  ultra  ')}`)).length, 1);
+  assert.deepEqual(await ok('GET', '/entries?category_id=missing'), []);
+  assert.ok((await ok('GET', '/entries')).length >= 2);
+});
+
+test('quantity changes are refused when the quantity moved on', async () => {
+  const { category } = await makeBatteries('Quantity');
+  const entry = await ok('POST', '/entries', { category_id: category.id, quantity: 5 }, 201);
+  const changed = await ok('PATCH', `/entries/${entry.id}/quantity`, { quantity: 3, expected_quantity: 5 });
+  assert.equal(changed.quantity, 3);
+  const stale = await call('PATCH', `/entries/${entry.id}/quantity`, { quantity: 1, expected_quantity: 5 });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json.quantity, 3);
+  assert.equal((await call('PATCH', '/entries/missing/quantity', { quantity: 1, expected_quantity: 0 })).status, 404);
+  assert.equal((await call('PATCH', `/entries/${entry.id}/quantity`, { quantity: -1, expected_quantity: 3 })).status, 400);
+  assert.equal((await call('PATCH', `/entries/${entry.id}/quantity`, { quantity: 1 })).status, 400);
+  assert.equal((await call('PATCH', `/entries/${entry.id}/quantity`, { quantity: 1, expected_quantity: 3, extra: true })).status, 400);
+  assert.equal((await ok('GET', `/entries/${entry.id}`)).quantity, 3);
+});
+
+test('deleting an entry removes its values; a category with items cannot be deleted', async () => {
+  const { category, model } = await makeBatteries('Deletes');
+  const entry = await ok('POST', '/entries', { category_id: category.id, values: { model: 'x' } }, 201);
+  const refused = await call('DELETE', `/categories/${category.id}`);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json.in_use, 1);
+
+  await ok('DELETE', `/entries/${entry.id}`);
+  assert.equal((await call('GET', `/entries/${entry.id}`)).status, 404);
+  assert.equal((await call('DELETE', `/entries/${entry.id}`)).status, 404);
+  assert.deepEqual(await query(`SELECT * FROM entry_values WHERE entry_id = '${entry.id}'`), []);
+
+  await ok('DELETE', `/categories/${category.id}`);
+  assert.equal((await call('GET', `/fields/${model.id}`)).status, 404);
+  assert.deepEqual(await query(`SELECT id FROM category_fields WHERE category_id = '${category.id}'`), []);
+  assert.deepEqual(await query(`SELECT id FROM category_field_options WHERE field_id IN (SELECT id FROM category_fields WHERE category_id = '${category.id}')`), []);
+});
+
+test('backups carry categories, fields, options and items, and old backups still restore', async () => {
+  const { category } = await makeBatteries('Backup tests');
+  const shelf = await ok('POST', '/locations/shelves', { shelf_code: 'BK', location: 'Cellar' }, 201);
+  const box = await ok('POST', '/locations/boxes', { shelf_id: shelf.id }, 201);
+  const entry = await ok('POST', '/entries', {
+    category_id: category.id, quantity: 7, container_id: box.id,
+    values: { company: 'Energizer', model: 'Max', expiration: '2032-01-02', capacity_mah: 1200, voltage: 3.7, rechargeable: true }
+  }, 201);
+  const before = await ok('GET', `/entries/${entry.id}`);
+
+  const backup = JSON.parse(JSON.stringify(await createBackup()));
+  for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) {
+    assert.ok(backup.tables[table].length > 0, table);
+  }
+  assert.equal(backup.tables.categories.find((row) => row.id === category.id).emoji, '🔋');
+
+  // Wipe, then restore: the item comes back exactly as it was
+  await clearApplicationData();
+  assert.equal((await call('GET', `/entries/${entry.id}`)).status, 404);
+  await restoreBackup(parseBackup(Buffer.from(JSON.stringify(backup))));
+  const after = await ok('GET', `/entries/${entry.id}`);
+  assert.deepEqual({ ...after, created_at: null, updated_at: null }, { ...before, created_at: null, updated_at: null });
+  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).length, 6);
+
+  // A backup made before custom categories existed has none of these tables; restoring it empties them
+  const old = JSON.parse(JSON.stringify(backup));
+  for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) delete old.tables[table];
+  old.tables.categories = old.tables.categories.map(({ emoji, legacy_key, ...row }) => row);
+  const restored = await restoreBackup(parseBackup(Buffer.from(JSON.stringify(old))));
+  assert.equal(restored.entries, 0);
+  assert.deepEqual(await query('SELECT id FROM entries'), []);
+  assert.deepEqual(await query('SELECT id FROM category_fields'), []);
+});

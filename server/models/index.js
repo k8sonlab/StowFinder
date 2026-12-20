@@ -1,6 +1,7 @@
-import { query, queryOne, exec, execReturning, isPostgresDB } from '../db.js';
+import { query, queryOne, exec, execReturning, execTransaction, isPostgresDB } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 import { debugLog } from '../utils/logging.js';
+import { ApiError, CategoryField, Entry, isValidId } from './customCategories.js';
 
 const NOW = () => isPostgresDB() ? 'NOW()' : "datetime('now')";
 
@@ -141,16 +142,53 @@ export class Category {
     return await query(`SELECT * FROM categories ORDER BY CASE WHEN name = 'Other Items' THEN 0 ELSE 1 END, sort_order, name`);
   }
 
-  static async create(name) {
+  static async create(name, emoji) {
     // Check if category already exists
     const existing = await Category.getByName(name);
     if (existing) return existing;
 
     const id = uuidv4();
     const now = NOW();
-    const sql = `INSERT INTO categories (id, name, created_at) VALUES (${isPostgresDB() ? '$1, $2' : '?, ?'}, ${now})`;
-    await exec(sql, [id, name]);
-    return { id, name };
+    const symbol = Category.cleanEmoji(emoji);
+    const sql = `INSERT INTO categories (id, name, emoji, created_at) VALUES (${isPostgresDB() ? '$1, $2, $3' : '?, ?, ?'}, ${now})`;
+    await exec(sql, [id, name, symbol]);
+    return { id, name, emoji: symbol };
+  }
+
+  static cleanEmoji(emoji) {
+    if (emoji === undefined || emoji === null || emoji === '') return null;
+    if (typeof emoji !== 'string' || emoji.trim().length > 16) throw new ApiError('emoji must be a short piece of text such as 🔋', 400);
+    return emoji.trim();
+  }
+
+  // Rename, change the emoji or the position of a category
+  static async update(id, body = {}) {
+    const ph = (index) => (isPostgresDB() ? `$${index}` : '?');
+    const existing = isValidId(id) && await queryOne(`SELECT * FROM categories WHERE id = ${ph(1)}`, [id]);
+    if (!existing) return null;
+    const sets = [];
+    const values = [];
+    if (body.name !== undefined) {
+      if (typeof body.name !== 'string' || body.name.trim() === '' || body.name.trim().length > 255) throw new ApiError('name must be 1 to 255 characters', 400);
+      const taken = await queryOne(`SELECT id FROM categories WHERE name = ${ph(1)} AND id != ${ph(2)}`, [body.name.trim(), id]);
+      if (taken) throw new ApiError('A category with that name already exists', 409);
+      values.push(body.name.trim());
+      sets.push(`name = ${ph(values.length)}`);
+    }
+    if (body.emoji !== undefined) {
+      values.push(Category.cleanEmoji(body.emoji));
+      sets.push(`emoji = ${ph(values.length)}`);
+    }
+    if (body.sort_order !== undefined) {
+      if (!Number.isInteger(body.sort_order) || Math.abs(body.sort_order) > 1000000) throw new ApiError('sort_order must be a whole number', 400);
+      values.push(body.sort_order);
+      sets.push(`sort_order = ${ph(values.length)}`);
+    }
+    if (sets.length > 0) {
+      values.push(id);
+      await exec(`UPDATE categories SET ${sets.join(', ')} WHERE id = ${ph(values.length)}`, values);
+    }
+    return queryOne(`SELECT * FROM categories WHERE id = ${ph(1)}`, [id]);
   }
 
   static async getByName(name) {
@@ -159,8 +197,14 @@ export class Category {
   }
 
   static async delete(id) {
-    const sql = `DELETE FROM categories WHERE id = ${isPostgresDB() ? '$1' : '?'}`;
-    await exec(sql, [id]);
+    // A category that still holds items made with its own fields cannot be removed from under them
+    const count = await Entry.countForCategory(id);
+    if (count > 0) throw new ApiError('This category still has items. Delete or move them first.', 409, { in_use: count });
+    // Its field definitions go with it
+    await execTransaction([
+      ...(await CategoryField.deleteStatementsForCategory(id)),
+      { sql: `DELETE FROM categories WHERE id = ${isPostgresDB() ? '$1' : '?'}`, params: [id] }
+    ]);
     return { id };
   }
 }

@@ -1,5 +1,6 @@
 import { initializeDatabase, isPostgresDB, closeDatabase, query, queryOne, exec, execMultiple, getDatabase } from '../db.js';
 import { randomUUID } from 'crypto';
+import { createCustomCategorySchema } from './customCategories.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -651,6 +652,8 @@ async function runMigrations() {
     ]) {
       await exec(statement);
     }
+
+    await createCustomCategorySchema();
 
     // Cables has no Excel sheet, so its category is created here rather than by the importer
     if (!(await queryOne(`SELECT id FROM categories WHERE name = ${isPostgresDB() ? '$1' : '?'}`, ['Cables']))) {
