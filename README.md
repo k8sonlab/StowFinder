@@ -19,7 +19,8 @@ A full-stack inventory management application with Node.js backend, PostgreSQL d
 | Document | For |
 | --- | --- |
 | [Installation guide](docs/INSTALL.md) | local, Docker Compose and Helm, configuration reference |
-| [User guide](docs/USER-GUIDE.md) | using the app every day: adding items, shelves and boxes, photos, accounts, backups |
+| [User guide](docs/USER-GUIDE.md) | using the app every day: adding items, categories and fields, locations and containers, photos, accounts, backups |
+| [Upgrading to 2.0](docs/UPGRADE-2.0.md) | what changes from 1.x, and what to do before you upgrade |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | running it on Kubernetes with Helm, Envoy Gateway, PostgreSQL |
 | [API reference](docs/API.md) | every endpoint and the access level it needs |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | tests, pull requests and how releases are versioned |
@@ -56,15 +57,15 @@ inventory/
 ## Features
 
 - ✅ **Dual Database Support**: Choose between SQLite (local) or PostgreSQL (production) via env variable
-- ✅ **Multiple Item Types**: Screws, Nuts, Bearings, RC Parts, Oils/Pastes, Batteries, and more
-- ✅ **Hierarchical Storage**: Shelves → Boxes → Items
+- ✅ **Your own categories**: give each category an emoji and its own fields (text, dropdown, yes/no, expiry date, whole number, decimal); the built-in ones are just a starting point
+- ✅ **Hierarchical Storage**: Locations → Containers → Items
 - ✅ **Search & Filter**: Find items by name, location, or category
-- ✅ **Dynamic Parameters**: Different item types have different parameters (stored as JSON)
+- ✅ **Typed values**: every field value is stored in a typed column (no JSON blobs), so search and sorting work on real numbers and dates
 - ✅ **Quantity Tracking**: Keep track of stock levels
-- ✅ **Catalog Reference**: Centralized catalog of options (sizes, colors, companies, etc.)
+- ✅ **Dropdown values you control**: add values on the spot or edit them in the category builder
 - ✅ **Responsive Vue.js UI**: Modern, mobile-friendly interface with light and dark themes
 - ✅ **Add values as you go**: every dropdown has a `-- New entry --` choice, so you never leave a half-filled form
-- ✅ **Location photos**: mark shelves on a photo of your storage; photos live in the database
+- ✅ **Location photos**: mark locations and containers on a photo of your storage; photos live in the database
 - ✅ **Accounts and login**: Read / Write / Admin levels, optional login, Google sign-in by linking
 - ✅ **Installable on Android** (PWA) and **JSON access and audit logs**
 - ✅ **Backup and restore** of everything, optionally including accounts
@@ -169,10 +170,10 @@ Everything is written to stdout as **one JSON object per line**, so any log coll
 nginx creates a `request_id` (or keeps a sane one sent by the gateway), forwards it as `X-Request-Id`, and the API puts it in its access line, its audit line and the `X-Request-Id` response header. Searching one id shows the whole journey of a request.
 
 ```json
-{"type":"audit","timestamp":"2026-12-18T05:06:16.400Z","request_id":"trace-abc-12345","action":"item.quantity_change","outcome":"success","status":200,"resource":"item","resource_id":"...","actor":{"type":"anonymous","ip":"10.0.0.7","forwarded_for":"203.0.113.9","user_agent":"Mozilla/5.0 ..."},"details":{"source_type":"screw","from":5,"to":9},"duration_ms":4.2}
+{"type":"audit","timestamp":"2026-12-18T05:06:16.400Z","request_id":"trace-abc-12345","action":"entry.quantity_change","outcome":"success","status":200,"resource":"item","resource_id":"...","actor":{"type":"anonymous","ip":"10.0.0.7","forwarded_for":"203.0.113.9","user_agent":"Mozilla/5.0 ..."},"details":{"from":5,"to":9},"duration_ms":4.2}
 ```
 
-**What is audited:** item create / update / quantity change (old and new value) / delete; categories; shelves (create, rename, move boxes, delete); boxes (create, update, move, delete); field options; photos (upload, replace picture, save squares, rename, delete); `backup.download` and `backup.restore` (with the restored counts). Any other write under `/api/` is logged as `api.write`. `outcome` is `success`, `failure` (rejected, conflicting or invalid requests, with a `reason`) or `aborted` (client disconnected).
+**What is audited:** item (entry) create / update / quantity change (old and new value) / delete; categories and their fields and options (including moving and merging); locations (create, rename, move containers, delete); containers (create, update, move, delete); accounts and profile changes; photos (upload, replace picture, save squares, rename, delete); `backup.download` and `backup.restore` (with the restored counts). Any other write under `/api/` is logged as `api.write`. `outcome` is `success`, `failure` (rejected, conflicting or invalid requests, with a `reason`) or `aborted` (client disconnected).
 
 **What is not logged:** reads, health checks, notes, photo bytes and backup contents (only ids, names, field names and counts), so the audit trail itself never leaks the inventory.
 
@@ -180,7 +181,7 @@ Without a signed-in user, `actor` is the network address, forwarded address and 
 
 ## Login, accounts and settings
 
-Open **Settings** (cog menu) as an administrator. Out of the box nothing changes: there is no login and everyone can do everything.
+Open **Settings** (round account button at the top) as an administrator. Out of the box nothing changes: there is no login and everyone can do everything.
 
 - **Require login:** turns the sign-in page on. It can only be turned on once at least one active administrator account exists, and with login on the last active administrator cannot be deleted, disabled or demoted.
 - **Without login** you choose the access level of visitors: **Read**, **Write**, or **Admin** (full control, the default, which is how the app worked before login existed). An administrator can still sign in from the menu to manage a site that is read-only or write-only for visitors.
@@ -211,23 +212,21 @@ If you ever lock yourself out, run `UPDATE app_settings SET value = 'false' WHER
 
 ## Data Structure
 
-The spreadsheet import was removed in v2 (CSV import is planned). The tables below are the old built-in structure; v2 turns each into a category with its own fields.
+| Table | Purpose |
+|-------|---------|
+| `locations` | Places (a shelf, a cupboard, a room): code, description, notes |
+| `containers` | Boxes, drawers and trays inside a location, with a Storage ID such as `S11-B01` |
+| `categories` | Your categories (name, emoji) |
+| `category_fields` | The fields of a category: label, stable key, type, important flag, yellow/red days for expiry |
+| `category_field_options` | The values of a dropdown field |
+| `entries` | The items: category, container, quantity, notes |
+| `entry_values` | One typed value (text, number, date or yes/no) per item and field |
+| `photos`, `photo_hotspots` | Location photos and their squares |
+| `users`, `user_identities`, `sessions`, `app_settings` | Accounts, linked Google accounts, sessions and settings |
 
-| Old table | Purpose | Key Fields |
-|-------|---------|-----------|
-| **Shelves** | Storage locations (e.g., Brown Kallax, White Shelf) | Shelf ID, Location, Notes |
-| **Boxes** | Physical containers within shelves | Shelf ID, Storage ID (S11-B01), Box Name, Box Type |
-| **Screws** | Fastener inventory | Size, Length, Head Type, Drive Type, Thread Type, Storage ID, Amount |
-| **Nut** | Fasteners | Size, Type, Color, Washer, Storage ID, Amount |
-| **Bearings** | Rolling elements | Type, Model Type, ID, OD, Width, Storage ID, Amount |
-| **Other Items** | Miscellaneous parts | Item Type, Name, Storage ID, Amount |
-| **Cables** | Cables and adapters (created by the migration) | Type, End A, End B, Length, Gauge, Color, Name, Company, Storage ID, Amount |
-| **RC Parts** | RC model parts | Company, Model, Item Type, Part Number, Storage ID, Amount |
-| **OilsPAstes** | Lubricants | Company, Type, Weight/Type, ML, Storage ID, Amount |
-| **Batteries** | Power sources | Type, Amount, Model, Expiration |
-| **Types Catalog** | Reference data for enums | Head Types, Thread Types, Drive Types, Colors, etc. |
+The 1.x item tables (`screws`, `nuts`, `bearings`, ...) and `catalog_enums` stay in the database after an upgrade but are no longer used. See [Upgrading to 2.0](docs/UPGRADE-2.0.md).
 
-All inventory items are linked to boxes (containers).
+All items are stored in a container.
 
 ## API Endpoints
 
@@ -248,13 +247,13 @@ The Items page is split into small parts. `views/ItemsView.vue` only wires them 
 
 To also run the PostgreSQL integration tests and the quantity API tests against PostgreSQL, set `TEST_POSTGRES_URL` to a PostgreSQL connection URL when running `npm test`. Tests create and remove their own isolated databases; the test user needs `CREATE DATABASE` permission. They cover floating-to-integer quantity migration, rounding down imported quantities, decimal dimensions, and quantity-only updates for every item source. Without this variable, the PostgreSQL tests are skipped and quantity API tests use SQLite.
 
-### Items
-- `GET /api/items` - List all items (supports filters: search, category_id, box_id, item_type)
-- `GET /api/items/:id` - Get single item
-- `POST /api/items` - Create item
-- `PUT /api/items/:id` - Update item
-- `DELETE /api/items/:id` - Delete item
-- `PATCH /api/items/:id/quantity` - Update only quantity and its modification timestamp. Send `{ "source_type": "screw", "quantity": 1, "expected_quantity": 3 }`. Supports all item sources. Integer quantities between 0 and 2147483647 are required; fractions and unrelated fields are rejected. Stale edits return HTTP 409 with the current quantity.
+### Items (entries)
+- `GET /api/entries` - List items (filters: `search`, `category_id`, `container_id`)
+- `GET /api/entries/:id` - Get one item
+- `POST /api/entries` - Create an item: `category_id`, optional `quantity`, `notes`, `container_id` and `values` keyed by field key
+- `PUT /api/entries/:id` - Update an item
+- `DELETE /api/entries/:id` - Delete an item
+- `PATCH /api/entries/:id/quantity` - Update only the quantity. Send `{ "quantity": 1, "expected_quantity": 3 }`; if the stored quantity is no longer `expected_quantity` the answer is `409` with the current value. Quantities are whole numbers from 0 to 2147483647.
 
 Click a quantity in any category tab to edit it inline, then **Save** (or press Enter). **Cancel** or Escape discards the edit. Quantities are non-negative whole numbers, including zero. Errors leave the editor open without reporting success; conflicting edits show the current quantity for review before retrying. No other item fields are updated.
 
@@ -273,18 +272,16 @@ DB_TYPE=sqlite DB_FILE=/tmp/inventory-demo.db npm start
 In another terminal, run `cd client && npm run dev` from the project root and open `http://localhost:5173`. Select a category tab, click a quantity, save it, then reload to verify persistence. The Vite development proxy connects to the backend on port 3000. `/tmp/inventory-demo.db` is sample data only; choose a persistent path if you want to keep it beyond temporary-file cleanup.
 
 ### Backup and restore
-- `GET /api/backup` - Downloads all inventory data (categories, shelves, boxes, field options, every item table and location photos) as one JSON file. Add `?accounts=1` to include accounts, access levels, linked Google accounts and access settings (with password hashes).
+- `GET /api/backup` - Downloads all inventory data (categories with their fields and options, items, locations, containers and location photos) as one JSON file. Add `?accounts=1` to include accounts, access levels, linked Google accounts and access settings (with password hashes).
 - `POST /api/backup/restore` - Replaces all inventory data with an uploaded backup. Send the file as the raw request body with `Content-Type: application/octet-stream`. The restore runs in one transaction, so a failed restore leaves your data unchanged. Add `?accounts=1` to replace the accounts from the file too (everybody is signed out afterwards).
 
-Both need an **administrator** and are on the **Manage → 💾 Backup** tab (cog menu → Backup & restore). See [Login, accounts and settings](#login-accounts-and-settings).
+Both need an **administrator** and are on the **Manage → 💾 Backup** tab (cog menu → Admin → Backup & restore). See [Login, accounts and settings](#login-accounts-and-settings).
 
-### Categories
-- `GET /api/categories` - List all categories
-- `POST /api/categories` - Create category
-- `DELETE /api/categories/:id` - Delete category
+### Categories and fields
+Under `/api/categories` and `/api/fields`: create, rename, reorder and delete categories and their fields, edit dropdown values, and move or merge a category into another with a field mapping preview. See the [API reference](docs/API.md).
 
-### Storage (Shelves & Boxes)
-Under `/api/locations`: shelves (`GET/POST /shelves`, `PUT/DELETE /shelves/:id`, `PUT /shelves/:id/move-boxes`) and boxes (`GET/POST /boxes`, `PUT/DELETE /boxes/:id`, `PUT /boxes/:id/move`). See the [API reference](docs/API.md) for these, field options, photos, sign-in, accounts and settings.
+### Storage (locations and containers)
+Under `/api/locations` (paths unchanged from 1.x): locations (called shelves in the paths) (`GET/POST /shelves`, `PUT/DELETE /shelves/:id`, `PUT /shelves/:id/move-boxes`) and containers (called boxes in the paths: `GET/POST /boxes`, `PUT/DELETE /boxes/:id`, `PUT /boxes/:id/move`). See the [API reference](docs/API.md) for these, photos, sign-in, accounts and settings.
 
 ## Environment Variables
 
@@ -342,16 +339,11 @@ Just change the `DB_TYPE` variable and restart the server!
 Supports both **SQLite** and **PostgreSQL** with identical schema:
 
 ```
-shelves (1) ──→ (n) boxes ──→ (n) items ──→ categories
-                                 └─→ parameters (JSON)
+locations (1) ──→ (n) containers ──→ (n) entries ──→ categories ──→ category_fields
+                                         └─→ entry_values (typed, one per field)
 ```
 
-**Tables:**
-- **shelves**: Physical storage locations (T01, S11, etc.)
-- **boxes**: Containers within shelves, identified by Storage ID (S11-B01, T01-B04, etc.)
-- **items**: Individual inventory items with polymorphic parameters
-- **categories**: Item type categories (Screws, Nuts, etc.)
-- **catalog_enums**: Reference data for dropdowns (sizes, colors, companies, etc.)
+**Tables:** see [Data Structure](#data-structure).
 
 **Storage:**
 - **SQLite**: Single `inventory.db` file in project root
@@ -364,10 +356,7 @@ Existing PostgreSQL floating/numeric quantity columns are converted to `INTEGER`
 ## Customization
 
 ### Add a new kind of item
-Create a category in the app and give it its own fields (category builder, coming in v2).
-
-### Add Frontend Fields
-Update Vue components in `client/src/views/ItemsView.vue` to display custom parameters based on `item_type`.
+Cog menu → **Categories**: add a category, give it an emoji and its own fields, and mark the fields that name an item as important.
 
 ## Troubleshooting
 
@@ -387,7 +376,7 @@ psql -U inventory_user -d inventory_db
 ## Next Steps
 
 1. Start adding items in the app.
-2. Set up shelves and boxes under **Manage Locations**, and optionally photos of your storage.
+2. Set up locations and containers under **Manage Locations**, and optionally photos of your storage.
 3. Turn on login under **Settings** once you have created an administrator account, and set up backups.
 4. Read the [user guide](docs/USER-GUIDE.md).
 
