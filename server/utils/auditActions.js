@@ -18,12 +18,15 @@ export const AUDIT_ACTIONS = [
 
   ['POST', /^\/api\/categories$/, 'category.create', 'category', (req) => ({ name: text(object(req.body).name) })],
   ['PUT', /^\/api\/categories\/([^/]+)$/, 'category.update', 'category', (req) => ({ changed_fields: fieldNames(req.body) })],
-  ['DELETE', /^\/api\/categories\/([^/]+)$/, 'category.delete', 'category', () => ({})],
+  ['DELETE', /^\/api\/categories\/([^/]+)$/, 'category.delete', 'category', (req) => ({ force: forced(req) })],
+  ['POST', /^\/api\/categories\/([^/]+)\/move\/preview$/, 'category.move_preview', 'category', (req) => ({ target_id: text(object(req.body).target_id) })],
+  ['POST', /^\/api\/categories\/([^/]+)\/move$/, 'category.move', 'category', (req, body) => ({ target_id: text(object(req.body).target_id), moved: object(body).moved, deleted_source: object(body).deleted_source })],
   ['POST', /^\/api\/categories\/([^/]+)\/fields$/, 'field.create', 'category', (req) => ({ key: text(object(req.body).key), label: text(object(req.body).label), type: text(object(req.body).type, 20) })],
   ['PUT', /^\/api\/fields\/options\/([^/]+)$/, 'field_option.update', 'field_option', (req) => ({ changed_fields: fieldNames(req.body) })],
   ['DELETE', /^\/api\/fields\/options\/([^/]+)$/, 'field_option.delete', 'field_option', (req) => ({ force: forced(req) })],
   ['POST', /^\/api\/fields\/([^/]+)\/options$/, 'field_option.create', 'field', (req) => ({ value: text(object(req.body).value) })],
   ['PUT', /^\/api\/fields\/([^/]+)$/, 'field.update', 'field', (req) => ({ changed_fields: fieldNames(req.body) })],
+  ['POST', /^\/api\/fields\/([^/]+)\/migrate-delete$/, 'field.migrate_delete', 'field', (req) => ({ to_notes: object(req.body).to_notes === true, target_field_id: text(object(req.body).target_field_id) })],
   ['DELETE', /^\/api\/fields\/([^/]+)$/, 'field.delete', 'field', (req) => ({ force: forced(req) })],
 
   ['POST', /^\/api\/entries$/, 'entry.create', 'entry', (req) => ({ category_id: text(object(req.body).category_id), quantity: object(req.body).quantity })],

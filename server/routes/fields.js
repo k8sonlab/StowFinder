@@ -1,5 +1,6 @@
 import express from 'express';
 import { CategoryField } from '../models/customCategories.js';
+import { migrateAndDeleteField } from '../models/categoryMove.js';
 import { sendApiError } from '../utils/httpErrors.js';
 
 // Field definitions and their dropdown options. Listing and creating fields is under /api/categories/:id/fields.
@@ -55,6 +56,15 @@ router.delete('/:id', async (req, res) => {
     if (!result) return res.status(404).json({ error: 'Field not found' });
     if (result.inUse) return res.status(409).json({ error: 'Items have values for this field. Confirm to delete them too.', in_use: result.inUse });
     res.json({ message: 'Field deleted' });
+  } catch (error) {
+    sendApiError(res, error);
+  }
+});
+
+// Deletes a field after moving its values to another field of the category, or into the items' notes
+router.post('/:id/migrate-delete', async (req, res) => {
+  try {
+    res.json(await migrateAndDeleteField(req.params.id, req.body || {}));
   } catch (error) {
     sendApiError(res, error);
   }

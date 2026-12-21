@@ -44,6 +44,10 @@ export const fieldsService = {
   },
   removeOption(optionId, force = false) {
     return api.delete(`/fields/options/${optionId}`, { params: force ? { force: true } : {} });
+  },
+  // Deletes a field after moving its values: { target_field_id } into another field, or { to_notes: true }
+  migrateDelete(fieldId, body) {
+    return api.post(`/fields/${fieldId}/migrate-delete`, body);
   }
 };
 
@@ -63,8 +67,16 @@ export const categoriesService = {
   createField(id, body) {
     return api.post(`/categories/${id}/fields`, body);
   },
-  delete(id) {
-    return api.delete(`/categories/${id}`);
+  // force deletes the category's items too
+  delete(id, force = false) {
+    return api.delete(`/categories/${id}`, { params: force ? { force: true } : {} });
+  },
+  // body: { target_id, mapping: [{ from_field_id, to_field_id }], delete_source }
+  movePreview(id, body) {
+    return api.post(`/categories/${id}/move/preview`, body);
+  },
+  move(id, body) {
+    return api.post(`/categories/${id}/move`, body);
   }
 };
 

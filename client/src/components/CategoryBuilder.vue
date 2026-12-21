@@ -24,6 +24,7 @@
           <input v-model="editEmoji" class="emoji-input" maxlength="16" aria-label="Category emoji" />
           <input v-model="editName" maxlength="255" aria-label="Category name" @keyup.enter="saveCategory" />
           <button type="button" class="btn-primary" :disabled="!editName.trim() || !categoryChanged" @click="saveCategory">Save</button>
+          <button type="button" class="btn-danger" @click="removeCategory">Delete category</button>
         </div>
         <p class="hint">Every item also has a quantity, a container and notes. Add the fields that describe this kind of item.</p>
 
@@ -56,6 +57,24 @@
         </template>
       </section>
     </div>
+
+    <MoveCategoryModal
+      v-if="removing"
+      :category="removing.category"
+      :count="removing.count"
+      :source-fields="removing.fields"
+      :categories="categories"
+      @close="removing = null"
+      @done="afterCategoryRemoved"
+    />
+    <FieldMigrateModal
+      v-if="migrating"
+      :field="migrating.field"
+      :siblings="fields"
+      :count="migrating.count"
+      @close="migrating = null"
+      @done="afterFieldMigrated"
+    />
   </div>
 </template>
 
@@ -64,10 +83,12 @@ import { computed, onMounted, ref } from 'vue';
 import AppIcon from './AppIcon.vue';
 import FieldForm from './FieldForm.vue';
 import OptionsEditor from './OptionsEditor.vue';
+import MoveCategoryModal from './MoveCategoryModal.vue';
+import FieldMigrateModal from './FieldMigrateModal.vue';
 import { categoriesService, fieldsService } from '../services/api.js';
 import { useAuth } from '../composables/useAuth.js';
 import { categoriesChanged } from '../composables/categoryChanges.js';
-import { confirmAction, errorMessage, notifyError } from '../composables/useNotifications.js';
+import { errorMessage, notifyError } from '../composables/useNotifications.js';
 
 const TYPE_LABELS = { text: 'Text', dropdown: 'Dropdown menu', boolean: 'True / false', expiry: 'Expiration date', integer: 'Whole number', decimal: 'Decimal number' };
 const typeLabel = (type) => TYPE_LABELS[type] || type;
@@ -88,6 +109,8 @@ const newName = ref('');
 const newEmoji = ref('');
 const editName = ref('');
 const editEmoji = ref('');
+const removing = ref(null);
+const migrating = ref(null);
 
 const selected = computed(() => categories.value.find((cat) => cat.id === selectedId.value) || null);
 const categoryChanged = computed(() => selected.value && (editName.value.trim() !== selected.value.name || editEmoji.value.trim() !== (selected.value.emoji || '')));
@@ -202,18 +225,38 @@ async function removeField(field) {
   } catch (error) {
     const used = error?.response?.status === 409 ? error.response.data?.in_use : null;
     if (!used) return notifyError(errorMessage(error, 'Could not delete the field.'));
-    const confirmed = await confirmAction({
-      title: `Delete the field "${field.label}"?`,
-      message: `${used} item${used === 1 ? ' has' : 's have'} a value for it. Those values will be deleted too. This cannot be undone.`
-    });
-    if (!confirmed) return;
-    try {
-      await fieldsService.remove(field.id, true);
-    } catch (second) {
-      return notifyError(errorMessage(second, 'Could not delete the field.'));
-    }
+    // Items hold values for it: ask what should happen to them
+    migrating.value = { field, count: used };
+    return;
   }
   await loadFields();
+}
+
+async function afterFieldMigrated() {
+  migrating.value = null;
+  await loadFields();
+}
+
+async function removeCategory() {
+  const category = selected.value;
+  try {
+    await categoriesService.delete(category.id);
+  } catch (error) {
+    const used = error?.response?.status === 409 ? error.response.data?.in_use : null;
+    if (!used) return notifyError(errorMessage(error, 'Could not delete the category.'));
+    removing.value = { category, count: used, fields: fields.value };
+    return;
+  }
+  await afterCategoryRemoved();
+}
+
+async function afterCategoryRemoved() {
+  removing.value = null;
+  selectedId.value = '';
+  fields.value = [];
+  await loadCategories();
+  categoriesChanged();
+  if (categories.value.length > 0) await select(categories.value[0].id);
 }
 
 onMounted(async () => {
