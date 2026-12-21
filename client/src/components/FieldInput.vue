@@ -48,6 +48,7 @@
 import { computed } from 'vue';
 import EnumSelect from './EnumSelect.vue';
 import { fieldsService } from '../services/api.js';
+import { sortOptions } from '../config/entryFields.js';
 
 // One input for one field of a category, chosen by the field's type
 const props = defineProps({
@@ -61,6 +62,6 @@ const emit = defineEmits(['update:modelValue', 'option-added']);
 
 // A required field must be filled in; a true/false field always has a value
 const needsValue = computed(() => Boolean(props.field.is_required) && props.field.type !== 'boolean' && !props.allowEmpty);
-const optionValues = computed(() => (props.field.options || []).map((option) => option.value));
+const optionValues = computed(() => sortOptions(props.field.options).map((option) => option.value));
 const createOption = (value) => fieldsService.addOption(props.field.id, value);
 </script>

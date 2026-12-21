@@ -77,6 +77,14 @@ describe('a hidden Name field', () => {
 });
 
 describe('FieldInput', () => {
+  it('lists dropdown values alphabetically', () => {
+    const unsorted = { ...FIELDS[0], options: [{ value: 'varta' }, { value: 'Duracell' }, { value: 'Energizer' }] };
+    const wrapper = mount(FieldInput, { props: { field: unsorted, modelValue: '' } });
+    const listed = wrapper.findAll('option').map((option) => option.text());
+    const values = listed.filter((text) => ['Duracell', 'Energizer', 'varta'].includes(text));
+    expect(values).toEqual(['Duracell', 'Energizer', 'varta']);
+  });
+
   const mountField = (item, modelValue = '', props = {}) => mount(FieldInput, { props: { field: item, modelValue, ...props } });
 
   it('uses a text box for text and sends what is typed', async () => {

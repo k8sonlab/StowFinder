@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  blankValues, columnsForFields, daysUntil, entryName, expiryStatus, fieldSortKey, sortCompare, sortEntries, valuesFromEntry, valuesPayload
+  blankValues, columnsForFields, sortOptions, daysUntil, entryName, expiryStatus, fieldSortKey, sortCompare, sortEntries, valuesFromEntry, valuesPayload
 } from '../src/config/entryFields.js';
 
 const field = (key, type, extra = {}) => ({ id: `f-${key}`, key, label: key.toUpperCase(), type, is_important: false, ...extra });
@@ -130,5 +130,14 @@ describe('form values', () => {
     expect(entryName({ display_name: 'M3 screw', category_name: 'Screws' })).toBe('M3 screw');
     expect(entryName({ category_name: 'Screws' })).toBe('Screws');
     expect(entryName({})).toBe('item');
+  });
+});
+
+describe('sortOptions', () => {
+  it('lists dropdown values alphabetically, ignoring case, without changing the original', () => {
+    const options = [{ value: 'zinc' }, { value: 'Black' }, { value: 'alu' }, { value: 'M10' }, { value: 'M2' }];
+    expect(sortOptions(options).map((option) => option.value)).toEqual(['alu', 'Black', 'M2', 'M10', 'zinc']);
+    expect(options[0].value).toBe('zinc');
+    expect(sortOptions(undefined)).toEqual([]);
   });
 });
