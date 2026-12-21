@@ -4,7 +4,19 @@ import ManageView from '../src/views/ManageView.vue';
 import { authService, backupService, categoriesService } from '../src/services/api.js';
 import { resetAuth, useAuth } from '../src/composables/useAuth.js';
 import { resetNotifications } from '../src/composables/useNotifications.js';
+import { createMemoryHistory } from 'vue-router';
+import { createAppRouter } from '../src/router.js';
 import { confirmButton, mountWithHost } from './helpers.js';
+
+// The backup page is opened from the cog menu, i.e. by its address
+async function mountBackupPage() {
+  const router = createAppRouter(createMemoryHistory());
+  router.push('/manage/backup');
+  await router.isReady();
+  const wrapper = mountWithHost(ManageView, {}, [router]);
+  await flushPromises();
+  return wrapper;
+}
 
 vi.mock('../src/services/api.js', () => ({
   backupService: { download: vi.fn(), restore: vi.fn() },
@@ -35,9 +47,7 @@ describe('ManageView', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     backupService.download.mockResolvedValue({ data: new Blob(['{}']) });
     backupService.restore.mockResolvedValue({ data: {} });
-    const wrapper = mountWithHost(ManageView);
-    await flushPromises();
-    await wrapper.findAll('.family-bar button').find((b) => b.text().includes('Backup')).trigger('click');
+    const wrapper = await mountBackupPage();
 
     await wrapper.findAll('button').find((b) => b.text() === 'Download backup').trigger('click');
     await flushPromises();
@@ -65,9 +75,7 @@ describe('ManageView', () => {
     const anchors = [];
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function record() { anchors.push(this.download); });
     backupService.download.mockResolvedValue({ data: new Blob(['{}']) });
-    const wrapper = mountWithHost(ManageView);
-    await flushPromises();
-    await wrapper.findAll('.family-bar button').find((b) => b.text().includes('Backup')).trigger('click');
+    const wrapper = await mountBackupPage();
     expect(wrapper.text()).toContain('contains every password hash');
     await wrapper.findAll('input[type="checkbox"]')[0].setValue(true);
     await wrapper.findAll('button').find((b) => b.text() === 'Download backup').trigger('click');
@@ -81,9 +89,7 @@ describe('ManageView', () => {
     backupService.restore.mockResolvedValue({ data: {} });
     authService.getSession.mockResolvedValue({ data: { login_enabled: true, anonymous_access: 'admin', access: 'none', user: null, oidc: { enabled: false, provider: null, linked_email: null } } });
     Object.assign(useAuth().state, { loaded: true, login_enabled: true, access: 'admin', user: { id: 'u', username: 'boss', role: 'admin' } });
-    const wrapper = mountWithHost(ManageView);
-    await flushPromises();
-    await wrapper.findAll('.family-bar button').find((b) => b.text().includes('Backup')).trigger('click');
+    const wrapper = await mountBackupPage();
     const file = new File(['{}'], 'backup.json', { type: 'application/json' });
     const input = wrapper.get('input[type="file"]');
     Object.defineProperty(input.element, 'files', { value: [file] });

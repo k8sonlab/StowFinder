@@ -107,7 +107,7 @@ Open the site in Chrome over HTTPS, then cog menu → **Install app** (or Chrome
 | Problem | Try |
 | --- | --- |
 | "Offline" notice | Check the connection; data is never cached |
-| Can't edit / no Backup tab | Your account level is Read, or you are not an administrator |
+| Can't edit / no Backup & restore in the cog menu | Your account level is Read, or you are not an administrator |
 | A quantity edit is rejected | Someone else changed it; review the new value and save again |
 | Search finds nothing | Search is case-insensitive and every word must match; try fewer words or a shorter term |
 

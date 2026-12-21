@@ -3,11 +3,11 @@ import { mount } from '@vue/test-utils';
 import NotificationHost from '../src/components/NotificationHost.vue';
 
 // Mounts a view next to the notification host, as App.vue does, so toasts and confirmation dialogs are real
-export function mountWithHost(component, props = {}) {
+export function mountWithHost(component, props = {}, plugins = []) {
   const Wrapper = defineComponent({
     render: () => h('div', [h(component, props), h(NotificationHost)])
   });
-  return mount(Wrapper, { attachTo: document.body });
+  return mount(Wrapper, { attachTo: document.body, global: { plugins } });
 }
 
 export const confirmDialog = (wrapper) => wrapper.find('.confirm-box');

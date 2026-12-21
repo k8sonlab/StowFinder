@@ -1,17 +1,5 @@
 <template>
   <div class="manage-view">
-    <div class="choice-bar family-bar" role="group" aria-label="What to manage">
-      <button
-        v-for="tab in tabs"
-        :key="tab.variant"
-        type="button"
-        class="choice"
-        :class="{ active: selected === tab.variant }"
-        :aria-pressed="selected === tab.variant"
-        @click="selected = tab.variant"
-      >{{ tab.label }}</button>
-    </div>
-
     <CategoryBuilder v-if="selected === 'categories'" class="manage-section" />
 
     <div v-else-if="selected === 'backup'" class="manage-section">
@@ -47,10 +35,7 @@ import { categoriesChanged } from '../composables/categoryChanges.js';
 import { loadSession, useAuth } from '../composables/useAuth.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
 
-const TABS = [
-  { variant: 'categories', label: '📂 Categories' },
-  { variant: 'backup', label: '💾 Backup' }
-];
+const TABS = [{ variant: 'categories' }, { variant: 'backup' }];
 
 // #/manage/categories or #/manage/backup opens that section directly; Categories is the default (no router in some tests)
 const route = inject(routeLocationKey, null);
@@ -123,32 +108,6 @@ const restoreBackup = async () => {
   gap: 1.5rem;
   max-width: 800px;
   margin: 0 auto;
-}
-
-.manage-view .choice-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-}
-
-.manage-view .choice {
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  cursor: pointer;
-  font-size: 0.95rem;
-}
-
-.manage-view .choice.active {
-  background: var(--accent-solid);
-  border-color: var(--accent-solid);
-  color: white;
-}
-
-.manage-view .family-bar {
-  margin-bottom: 0;
 }
 
 .manage-view .manage-section {
