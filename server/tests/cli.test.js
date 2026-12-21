@@ -140,6 +140,24 @@ test('migrate, backup, cleanup, restore and merge', async () => {
   assert.match(second.text, /entries\s+0/);
   assert.equal(await count('entries'), 3);
   assert.equal((await run('merge')).code, 1);
+
+  // A Name field with another key is the same Name field: it is not added as a second core field
+  await run('backup', file);
+  const renamed = JSON.parse(await readFile(file, 'utf8'));
+  const core = renamed.tables.category_fields.find((row) => row.category_id === tools.id && (row.is_core === true || Number(row.is_core) === 1));
+  const incomingCore = randomUUID();
+  const hammer = randomUUID();
+  renamed.tables.category_fields = renamed.tables.category_fields.filter((row) => row.id !== core.id);
+  renamed.tables.entry_values = renamed.tables.entry_values.filter((row) => row.field_id !== core.id);
+  renamed.tables.category_fields.push({ ...core, id: incomingCore, key: 'item_name_2' });
+  renamed.tables.entries.push({ ...first, id: hammer, notes: 'hammer' });
+  renamed.tables.entry_values.push({ entry_id: hammer, field_id: incomingCore, text_value: 'Hammer', number_value: null, date_value: null, bool_value: null });
+  await writeFile(file, JSON.stringify(renamed));
+  assert.match((await run('merge', file)).text, /fields\s+0/);
+  const coreFields = await query(`SELECT id FROM category_fields WHERE category_id = ${p(1)} AND is_core = ${isPostgresDB() ? 'TRUE' : '1'}`, [tools.id]);
+  assert.equal(coreFields.length, 1);
+  const stored = await query(`SELECT text_value FROM entry_values WHERE entry_id = ${p(1)} AND field_id = ${p(2)}`, [hammer, coreFields[0].id]);
+  assert.equal(stored[0].text_value, 'Hammer');
 });
 
 test('merge refuses a 1.x backup', async () => {

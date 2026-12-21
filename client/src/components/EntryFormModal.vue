@@ -12,7 +12,7 @@
       <template v-if="fields.length || categoryChosen">
         <div v-for="field in fields" :key="field.id" class="form-group" :class="{ 'checkbox-group': field.type === 'boolean' }">
           <label v-if="field.type !== 'boolean'">{{ field.label }}{{ field.is_required ? ' *' : '' }}</label>
-          <FieldInput v-model="values[field.key]" :field="field" @option-added="onOptionAdded" />
+          <FieldInput v-model="values[field.key]" :field="field" :allow-empty="wasEmpty(field)" @option-added="onOptionAdded" />
         </div>
       </template>
 
@@ -115,6 +115,9 @@ const onOptionAdded = (field, value) => {
   }
   emit('option-added', field, value);
 };
+
+// Editing an item that never had a value for a field: the field may stay empty, as the server allows
+const wasEmpty = (field) => editing.value && (props.item?.values?.[field.key] ?? '') === '';
 
 const save = async () => {
   if (saving.value || !categoryChosen.value || !fieldsReady.value) return;

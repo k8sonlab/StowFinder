@@ -162,6 +162,19 @@ describe('EntryFormModal', () => {
     expect(input(wrapper, 'Length').element.value).toBe('');
   });
 
+  it('a required field that an old item never had stays optional while editing, but is required for a new item and once filled', async () => {
+    const required = FIELDS.map((item) => (item.key === 'model' ? { ...item, is_required: true } : item));
+    const old = { id: 'e2', category_id: 'c1', quantity: 1, notes: '', container_id: 'b1', values: { company: 'Duracell', model: null } };
+    const editing = await mountForm({ item: old, categoryFields: required });
+    expect(input(editing, 'Model').element.validity.valueMissing).toBe(false);
+    const filled = await mountForm({ item: { ...old, values: { company: 'Duracell', model: 'X' } }, categoryFields: required });
+    expect(input(filled, 'Model').element.validity.valueMissing).toBe(false);
+    await input(filled, 'Model').setValue('');
+    expect(input(filled, 'Model').element.validity.valueMissing).toBe(true);
+    const adding = await mountForm({ categoryFields: required });
+    expect(input(adding, 'Model').element.validity.valueMissing).toBe(true);
+  });
+
   it('edits an item: starts from its values, sends them to update, and cannot change category', async () => {
     const item = { id: 'e1', category_id: 'c1', quantity: 3, notes: 'old', container_id: 'b1', values: { company: 'Duracell', model: 'X', mah: 1, voltage: 1.5, rechargeable: true, expiry: '2030-01-01' } };
     const wrapper = await mountForm({ item });

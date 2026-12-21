@@ -51,8 +51,9 @@ export async function mergeBackup(backup, { dryRun = false } = {}) {
   // Categories, fields and options
   const categories = await query('SELECT id, name FROM categories');
   const categoryByName = new Map(categories.map((row) => [lower(row.name), row.id]));
-  const fields = await query('SELECT id, category_id, key, type FROM category_fields');
+  const fields = await query('SELECT id, category_id, key, type, is_core FROM category_fields');
   const fieldByKey = new Map(fields.map((row) => [`${row.category_id}/${row.key}`, row]));
+  const coreByCategory = new Map(fields.filter((row) => row.is_core === true || Number(row.is_core) === 1).map((row) => [row.category_id, row]));
   const options = await query('SELECT field_id, value FROM category_field_options');
   const optionKeys = new Set(options.map((row) => `${row.field_id}/${row.value}`));
   let nextSort = Math.max(0, ...(await query('SELECT sort_order FROM categories')).map((row) => Number(row.sort_order) || 0)) + 1;
@@ -70,6 +71,12 @@ export async function mergeBackup(backup, { dryRun = false } = {}) {
   for (const row of t.category_fields) {
     const categoryId = categoryMap.get(row.category_id);
     if (!categoryId) continue;
+    // A category has one Name field: the incoming one is the existing one, whatever its key is
+    if (row.is_core === true || Number(row.is_core) === 1) {
+      const core = coreByCategory.get(categoryId);
+      if (core) { fieldMap.set(row.id, { id: core.id, type: core.type }); continue; }
+      coreByCategory.set(categoryId, { id: row.id, type: row.type });
+    }
     const found = fieldByKey.get(`${categoryId}/${row.key}`);
     if (found) {
       if (found.type === row.type) fieldMap.set(row.id, { id: found.id, type: found.type });

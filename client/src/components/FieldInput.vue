@@ -53,12 +53,14 @@ import { fieldsService } from '../services/api.js';
 const props = defineProps({
   field: { type: Object, required: true },
   modelValue: { type: [String, Number, Boolean], default: '' },
-  compact: { type: Boolean, default: false }
+  compact: { type: Boolean, default: false },
+  // An item saved before the field was required may stay empty while it is edited
+  allowEmpty: { type: Boolean, default: false }
 });
 const emit = defineEmits(['update:modelValue', 'option-added']);
 
 // A required field must be filled in; a true/false field always has a value
-const needsValue = computed(() => Boolean(props.field.is_required) && props.field.type !== 'boolean');
+const needsValue = computed(() => Boolean(props.field.is_required) && props.field.type !== 'boolean' && !props.allowEmpty);
 const optionValues = computed(() => (props.field.options || []).map((option) => option.value));
 const createOption = (value) => fieldsService.addOption(props.field.id, value);
 </script>
