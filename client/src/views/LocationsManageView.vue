@@ -75,6 +75,9 @@
 
       <h3>📦 Containers</h3>
       <div v-if="canWrite" class="manage-form">
+        <select v-model="newBoxType" aria-label="Container type">
+          <option v-for="type in types" :key="type.id" :value="type.id">{{ type.code }} – {{ type.name }}</option>
+        </select>
         <input v-model="newBoxName" placeholder="Container name (optional - auto-generated if empty)" />
         <button @click="addBox" class="btn-primary">Add Container</button>
       </div>
@@ -86,7 +89,15 @@
           <div v-if="editing?.kind === 'box' && editing.id === box.id" class="item-content edit-row">
             <strong>{{ box.storage_id }}</strong>
             <input v-model="editing.box_name" placeholder="Container name" />
-            <input v-model="editing.box_type" placeholder="Container type / description" />
+            <select v-model="editing.type_id" aria-label="Container type">
+              <option v-for="type in types" :key="type.id" :value="type.id">{{ type.code }} – {{ type.name }}</option>
+            </select>
+            <input v-model="editing.box_type" placeholder="Description (optional)" />
+            <div v-if="typeChanged(editing)" class="type-change" role="group" aria-label="What happens to the ID">
+              <label><input v-model="editing.rename_id" type="radio" :value="false" /> Keep the ID <strong>{{ box.storage_id }}</strong></label>
+              <label><input v-model="editing.rename_id" type="radio" :value="true" /> Rename it to the new letter</label>
+              <p v-if="editing.rename_id" class="warning">The printed label and NFC sticker of this container must be redone. Its items stay in it.</p>
+            </div>
           </div>
           <div v-else-if="moving?.id === box.id" class="item-content edit-row">
             <strong>{{ box.storage_id }}</strong>
@@ -116,14 +127,50 @@
         </div>
       </div>
     </div>
+
+    <section class="manage-section types-section" aria-label="Container types">
+      <h2>🏷️ Container types</h2>
+      <p class="hint">The letter starts the ID of every new container, for example <code>S01-T03</code>. IDs of existing containers never change.</p>
+      <div class="manage-list">
+        <div v-for="(type, index) in types" :key="type.id" class="manage-item">
+          <div v-if="editingType?.id === type.id" class="item-content edit-row">
+            <input v-model="editingType.code" class="code-input" maxlength="1" aria-label="Type letter" />
+            <input v-model="editingType.name" placeholder="Name, for example Trays" aria-label="Type name" @keyup.enter="saveType" />
+          </div>
+          <div v-else class="item-content">
+            <span class="type-code">{{ type.code }}</span>
+            <strong>{{ type.name }}</strong>
+            <small>{{ typeCountText(type) }}</small>
+          </div>
+          <template v-if="canWrite">
+            <template v-if="editingType?.id === type.id">
+              <button class="btn-icon" title="Save" :disabled="!editingType.code.trim() || !editingType.name.trim()" :aria-label="`Save type ${type.name}`" @click="saveType"><AppIcon name="save" /></button>
+              <button class="btn-icon" title="Cancel" @click="editingType = null"><AppIcon name="close" /></button>
+            </template>
+            <template v-else>
+              <button class="btn-icon" title="Move up" :disabled="index === 0" :aria-label="`Move type ${type.name} up`" @click="moveType(index, -1)">↑</button>
+              <button class="btn-icon" title="Move down" :disabled="index === types.length - 1" :aria-label="`Move type ${type.name} down`" @click="moveType(index, 1)">↓</button>
+              <button class="btn-icon" title="Edit" :aria-label="`Edit type ${type.name}`" @click="editingType = { id: type.id, code: type.code, name: type.name }"><AppIcon name="edit" /></button>
+              <button class="btn-icon" title="Delete" :aria-label="`Delete type ${type.name}`" @click="deleteType(type)"><AppIcon name="trash" /></button>
+            </template>
+          </template>
+        </div>
+      </div>
+      <p v-if="editingType" class="hint">Changing a letter only affects containers you add from now on.</p>
+      <div v-if="canWrite" class="manage-form">
+        <input v-model="newType.code" class="code-input" maxlength="1" placeholder="T" aria-label="New type letter" />
+        <input v-model="newType.name" placeholder="Name, for example Trays" aria-label="New type name" @keyup.enter="addType" />
+        <button class="btn-primary" :disabled="!newType.code.trim() || !newType.name.trim()" @click="addType">Add type</button>
+      </div>
+    </section>
   </div>
 </template>
 
 <script setup>
 import AppIcon from '../components/AppIcon.vue';
-import { computed, inject, ref, onMounted } from 'vue';
+import { computed, inject, ref, watch, onMounted } from 'vue';
 import { routeLocationKey } from 'vue-router';
-import { locationsService } from '../services/api.js';
+import { containerTypesService, locationsService } from '../services/api.js';
 import { useAuth } from '../composables/useAuth.js';
 import { loadLocationPhotos, photoLinkFor } from '../composables/useLocationPhotos.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
@@ -139,6 +186,11 @@ const shelves = ref([]);
 const boxes = ref([]);
 const newShelf = ref({ shelf_code: '', location: '', notes: '' });
 const newBoxName = ref('');
+const types = ref([]);
+const newBoxType = ref('');
+const nextId = ref('');
+const editingType = ref(null);
+const newType = ref({ code: '', name: '' });
 const editing = ref(null);
 const moving = ref(null);
 const movingAll = ref(null);
@@ -162,14 +214,16 @@ const startEdit = (kind, row) => {
   moving.value = null;
   editing.value = kind === 'shelf'
     ? { kind, id: row.id, shelf_code: row.shelf_code, location: row.location || '', notes: row.notes || '' }
-    : { kind, id: row.id, box_name: row.box_name || '', box_type: row.box_type || '' };
+    : { kind, id: row.id, box_name: row.box_name || '', box_type: row.box_type || '', type_id: row.type_id || '', original_type_id: row.type_id || '', rename_id: false };
 };
+
+const typeChanged = (edit) => Boolean(edit.type_id) && edit.type_id !== edit.original_type_id;
 
 // "Small screws - Type · 3 items"; the name is skipped when it only repeats the box number
 const boxDetails = (box) => {
   const count = Number(box.item_count) || 0;
   const label = box.box_name && box.box_name !== box.storage_id ? box.box_name + (box.box_type ? ' - ' + box.box_type : '') : box.box_type || '';
-  return [label, count === 1 ? '1 item' : `${count} items`].filter(Boolean).join(' · ');
+  return [box.type_name, label, count === 1 ? '1 item' : `${count} items`].filter(Boolean).join(' · ');
 };
 
 const startMove = (box) => {
@@ -260,7 +314,7 @@ const saveEdit = async () => {
         relabel.value = { title: `Location ${oldCode} renamed to ${response.data.shelf_code}. Relabel these containers:`, rows: changes };
       }
     } else {
-      await locationsService.updateBox(id, fields);
+      await locationsService.updateBox(id, { box_name: fields.box_name, box_type: fields.box_type, type_id: fields.type_id, rename_id: fields.rename_id });
     }
     // Boxes also display their shelf's location
     await loadBoxes();
@@ -324,16 +378,93 @@ const deleteShelf = async (shelf) => {
   }
 };
 
-const nextBoxName = computed(() => {
-  if (!selectedShelf.value) return '';
-  const nextNum = (selectedBoxes.value.length + 1).toString().padStart(2, '0');
-  return `${selectedShelf.value.shelf_code}-B${nextNum}`;
-});
+// The server picks the number, so the preview always matches the ID the container will get
+const nextBoxName = computed(() => nextId.value);
+
+const refreshNextId = async () => {
+  nextId.value = '';
+  if (!selectedShelf.value || !newBoxType.value) return;
+  try {
+    const response = await locationsService.nextContainerId(selectedShelf.value.id, newBoxType.value);
+    nextId.value = response?.data?.storage_id || '';
+  } catch (error) {
+    console.error('Error getting the next container ID:', error);
+  }
+};
+watch([() => selected.value, newBoxType, boxes], refreshNextId);
+
+const typeCountText = (type) => {
+  const count = Number(type.container_count) || 0;
+  return count === 1 ? '1 container' : `${count} containers`;
+};
+
+const loadTypes = async () => {
+  try {
+    const response = await containerTypesService.getAll();
+    types.value = response.data || [];
+    if (!types.value.some((type) => type.id === newBoxType.value)) newBoxType.value = types.value[0]?.id || '';
+  } catch (error) {
+    console.error('Error loading container types:', error);
+  }
+};
+
+// A change of a type can change what containers show (name, count), so they are loaded again
+const typesChanged = async () => {
+  await Promise.all([loadTypes(), loadBoxes()]);
+};
+
+const addType = async () => {
+  if (!newType.value.code.trim() || !newType.value.name.trim()) return;
+  try {
+    await containerTypesService.create({ code: newType.value.code.trim(), name: newType.value.name.trim() });
+    newType.value = { code: '', name: '' };
+    await typesChanged();
+  } catch (error) {
+    console.error('Error adding container type:', error);
+    notifyError(errorMessage(error, 'Could not add the container type.'));
+  }
+};
+
+const saveType = async () => {
+  if (!editingType.value || !editingType.value.code.trim() || !editingType.value.name.trim()) return;
+  try {
+    await containerTypesService.update(editingType.value.id, { code: editingType.value.code.trim(), name: editingType.value.name.trim() });
+    editingType.value = null;
+    await typesChanged();
+  } catch (error) {
+    console.error('Error saving container type:', error);
+    notifyError(errorMessage(error, 'Could not save the container type.'));
+  }
+};
+
+const moveType = async (index, step) => {
+  const ids = types.value.map((type) => type.id);
+  [ids[index], ids[index + step]] = [ids[index + step], ids[index]];
+  try {
+    await containerTypesService.reorder(ids);
+    await typesChanged();
+  } catch (error) {
+    console.error('Error ordering container types:', error);
+    notifyError(errorMessage(error, 'Could not change the order.'));
+  }
+};
+
+const deleteType = async (type) => {
+  const confirmed = await confirmAction({ title: `Delete the type "${type.name}"?`, message: 'This cannot be undone.' });
+  if (!confirmed) return;
+  try {
+    await containerTypesService.remove(type.id);
+    await typesChanged();
+  } catch (error) {
+    console.error('Error deleting container type:', error);
+    notifyError(errorMessage(error, 'Could not delete the container type.'));
+  }
+};
 
 const addBox = async () => {
   if (!selectedShelf.value) return;
   try {
-    await locationsService.createBox(selectedShelf.value.id, null, newBoxName.value || '', '');
+    await locationsService.createBox(selectedShelf.value.id, null, newBoxName.value || '', '', newBoxType.value || null);
     newBoxName.value = '';
     loadBoxes();
   } catch (error) {
@@ -362,6 +493,7 @@ const deleteBox = async (box) => {
 onMounted(async () => {
   await loadShelves();
   loadBoxes();
+  await loadTypes();
   // Opened from a location photo: #/locations?shelf=<id>
   const wanted = route?.query?.shelf;
   if (wanted && shelves.value.some((shelf) => shelf.id === wanted)) select(wanted);
@@ -436,6 +568,22 @@ onMounted(async () => {
   border-bottom: 2px solid var(--surface-2);
   padding-bottom: 10px;
 }
+
+.types-section .item-content { display: flex; align-items: center; gap: 8px; }
+.type-code {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+.manage-form .code-input, .code-input { flex: 0 0 56px; min-width: 56px; width: 56px; text-align: center; text-transform: uppercase; }
+.type-change { display: flex; flex-direction: column; gap: 4px; flex-basis: 100%; font-size: 0.9rem; }
+.type-change label { display: flex; align-items: center; gap: 6px; }
+.type-change .warning { background: var(--warning-soft); color: var(--warning); border-radius: var(--radius-sm); padding: 8px 10px; margin: 4px 0 0; }
 
 .manage-form {
   display: flex;

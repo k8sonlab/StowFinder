@@ -97,8 +97,12 @@ export const locationsService = {
   getBoxesByShelf(shelf_id) {
     return api.get(`/locations/boxes/shelf/${shelf_id}`);
   },
-  createBox(shelf_id, storage_id = null, box_name = '', box_type = '') {
-    return api.post('/locations/boxes', { shelf_id, storage_id, box_name, box_type });
+  createBox(shelf_id, storage_id = null, box_name = '', box_type = '', type_id = null) {
+    return api.post('/locations/boxes', { shelf_id, storage_id, box_name, box_type, type_id });
+  },
+  // The ID a new container of this type would get (the server numbers per letter)
+  nextContainerId(shelf_id, type_id) {
+    return api.get(`/locations/shelves/${shelf_id}/next-container-id`, { params: { type_id } });
   },
   updateShelf(id, { shelf_code, location, notes }) {
     return api.put(`/locations/shelves/${id}`, { shelf_code, location, notes });
@@ -109,14 +113,33 @@ export const locationsService = {
   deleteShelf(id) {
     return api.delete(`/locations/shelves/${id}`);
   },
-  updateBox(id, { box_name, box_type }) {
-    return api.put(`/locations/boxes/${id}`, { box_name, box_type });
+  // type_id changes the type; rename_id also gives the container an ID with the letter of the new type
+  updateBox(id, { box_name, box_type, type_id, rename_id }) {
+    return api.put(`/locations/boxes/${id}`, { box_name, box_type, type_id, rename_id });
   },
   moveBox(id, shelf_id) {
     return api.put(`/locations/boxes/${id}/move`, { shelf_id });
   },
   deleteBox(id) {
     return api.delete(`/locations/boxes/${id}`);
+  }
+};
+
+export const containerTypesService = {
+  getAll() {
+    return api.get('/container-types');
+  },
+  create({ code, name }) {
+    return api.post('/container-types', { code, name });
+  },
+  update(id, { code, name }) {
+    return api.put(`/container-types/${id}`, { code, name });
+  },
+  reorder(ids) {
+    return api.put('/container-types/order', { ids });
+  },
+  remove(id) {
+    return api.delete(`/container-types/${id}`);
   }
 };
 

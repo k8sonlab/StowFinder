@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { api, authService, backupService, categoriesService, entriesService, fieldsService, locationsService, photosService, settingsService, setUnauthorizedHandler, usersService } from '../src/services/api.js';
+import { api, authService, backupService, categoriesService, containerTypesService, entriesService, fieldsService, locationsService, photosService, settingsService, setUnauthorizedHandler, usersService } from '../src/services/api.js';
 
 let calls;
 beforeEach(() => {
@@ -53,13 +53,32 @@ describe('API service', () => {
     await locationsService.getBoxesByShelf('s1');
     expect(last().url).toBe('/locations/boxes/shelf/s1');
     await locationsService.createBox('s1');
-    expect(body(last())).toEqual({ shelf_id: 's1', storage_id: null, box_name: '', box_type: '' });
-    await locationsService.updateBox('b1', { box_name: 'n', box_type: 't' });
+    expect(body(last())).toEqual({ shelf_id: 's1', storage_id: null, box_name: '', box_type: '', type_id: null });
+    await locationsService.createBox('s1', null, 'n', '', 't1');
+    expect(body(last()).type_id).toBe('t1');
+    await locationsService.nextContainerId('s1', 't1');
+    expect(last()).toMatchObject({ method: 'get', url: '/locations/shelves/s1/next-container-id', params: { type_id: 't1' } });
+    await locationsService.updateBox('b1', { box_name: 'n', box_type: 't', type_id: 't2', rename_id: true });
     expect(last()).toMatchObject({ method: 'put', url: '/locations/boxes/b1' });
+    expect(body(last())).toEqual({ box_name: 'n', box_type: 't', type_id: 't2', rename_id: true });
     await locationsService.moveBox('b1', 's2');
     expect(last().url).toBe('/locations/boxes/b1/move');
     await locationsService.deleteBox('b1');
     expect(last()).toMatchObject({ method: 'delete', url: '/locations/boxes/b1' });
+  });
+
+  it('container types', async () => {
+    await containerTypesService.getAll();
+    expect(last()).toMatchObject({ method: 'get', url: '/container-types' });
+    await containerTypesService.create({ code: 'T', name: 'Trays' });
+    expect(body(last())).toEqual({ code: 'T', name: 'Trays' });
+    await containerTypesService.update('t1', { code: 'D', name: 'Drawers' });
+    expect(last()).toMatchObject({ method: 'put', url: '/container-types/t1' });
+    await containerTypesService.reorder(['t2', 't1']);
+    expect(last()).toMatchObject({ method: 'put', url: '/container-types/order' });
+    expect(body(last())).toEqual({ ids: ['t2', 't1'] });
+    await containerTypesService.remove('t1');
+    expect(last()).toMatchObject({ method: 'delete', url: '/container-types/t1' });
   });
 
   it('backup', async () => {
