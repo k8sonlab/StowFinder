@@ -188,8 +188,8 @@ watch(needsLogin, async (now, before) => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2rem;
-  height: 2rem;
+  min-width: 40px;
+  height: 40px;
   padding: 0 0.5rem;
   box-sizing: border-box;
   border: 1px solid transparent;
