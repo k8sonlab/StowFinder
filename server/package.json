@@ -11,6 +11,7 @@
     "test:coverage": "node -e \"require('fs').mkdirSync('coverage',{recursive:true})\" && node --test --experimental-test-coverage --test-coverage-exclude='tests/**' --test-coverage-lines=85 --test-coverage-functions=85 --test-coverage-branches=65 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info tests/*.test.js",
     "migrate": "node migrations/run.js",
     "setup": "npm run migrate",
+    "cli": "node cli.js",
     "fix-battery-expiration": "node migrations/fixBatteryExpiration.js"
   },
   "keywords": [
