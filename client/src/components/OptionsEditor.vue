@@ -2,7 +2,7 @@
   <div class="options-editor">
     <div v-for="option in options" :key="option.id" class="option-row">
       <input
-        :value="option.value"
+        :value="drafts[option.id] ?? option.value"
         :aria-label="`Value ${option.value}`"
         :disabled="!canWrite"
         @input="drafts[option.id] = $event.target.value"
@@ -110,7 +110,16 @@ const remove = async (option) => {
 .option-row input {
   flex: 1;
   min-width: 0;
+  padding: 0.5rem 0.65rem;
   background: var(--surface);
+  border: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+.option-row input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
 }
 
 .option-save {

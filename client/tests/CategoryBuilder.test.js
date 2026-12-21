@@ -182,6 +182,7 @@ describe('CategoryBuilder', () => {
     expect(wrapper.find('[aria-label="Save value M3"]').exists()).toBe(false);
     m3.element.value = 'M3.2';
     await m3.trigger('input');
+    expect(byLabel('Value M3').element.value).toBe('M3.2'); // typing is not reset by the re-render
     await wrapper.get('[aria-label="Save value M3"]').trigger('click');
     await flushPromises();
     expect(fieldsService.renameOption).toHaveBeenCalledWith('o1', 'M3.2');
