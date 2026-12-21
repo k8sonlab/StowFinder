@@ -31,6 +31,19 @@ export const entriesService = {
 export const fieldsService = {
   addOption(fieldId, value) {
     return api.post(`/fields/${fieldId}/options`, { value });
+  },
+  update(fieldId, body) {
+    return api.put(`/fields/${fieldId}`, body);
+  },
+  // force deletes the values items hold for this field too
+  remove(fieldId, force = false) {
+    return api.delete(`/fields/${fieldId}`, { params: force ? { force: true } : {} });
+  },
+  renameOption(optionId, value) {
+    return api.put(`/fields/options/${optionId}`, { value });
+  },
+  removeOption(optionId, force = false) {
+    return api.delete(`/fields/options/${optionId}`, { params: force ? { force: true } : {} });
   }
 };
 
@@ -43,6 +56,12 @@ export const categoriesService = {
   },
   create(name, emoji) {
     return api.post('/categories', { name, emoji });
+  },
+  update(id, body) {
+    return api.put(`/categories/${id}`, body);
+  },
+  createField(id, body) {
+    return api.post(`/categories/${id}/fields`, body);
   },
   delete(id) {
     return api.delete(`/categories/${id}`);

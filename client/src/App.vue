@@ -65,6 +65,7 @@ import FirstAdminModal from './components/FirstAdminModal.vue';
 import { categoriesService } from './services/api.js';
 import { useOnline } from './composables/useOnline.js';
 import { loadSession, useAuth } from './composables/useAuth.js';
+import { categoriesVersion } from './composables/categoryChanges.js';
 
 const online = useOnline();
 const { state: auth, needsLogin, isReadOnly } = useAuth();
@@ -111,6 +112,8 @@ async function loadCategories() {
     console.error('Error loading categories:', error);
   }
 }
+
+watch(categoriesVersion, loadCategories);
 
 onMounted(async () => {
   await loadSession();

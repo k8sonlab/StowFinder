@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import ManageView from '../src/views/ManageView.vue';
-import { authService, backupService, categoriesService, enumsService } from '../src/services/api.js';
+import { authService, backupService, categoriesService } from '../src/services/api.js';
 import { resetAuth, useAuth } from '../src/composables/useAuth.js';
 import { resetNotifications } from '../src/composables/useNotifications.js';
 import { confirmButton, mountWithHost } from './helpers.js';
@@ -10,8 +10,8 @@ vi.mock('../src/services/api.js', () => ({
   backupService: { download: vi.fn(), restore: vi.fn() },
   authService: { getSession: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
-  categoriesService: { getAll: vi.fn(), create: vi.fn(), delete: vi.fn() },
-  enumsService: { getValues: vi.fn(), createValue: vi.fn(), deleteValue: vi.fn() }
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn(), create: vi.fn(), update: vi.fn(), createField: vi.fn() },
+  fieldsService: { addOption: vi.fn(), update: vi.fn(), remove: vi.fn(), renameOption: vi.fn(), removeOption: vi.fn() }
 }));
 
 beforeEach(() => {
@@ -19,9 +19,7 @@ beforeEach(() => {
   resetAuth();
   resetNotifications();
   categoriesService.getAll.mockResolvedValue({ data: [] });
-  enumsService.getValues.mockResolvedValue({ data: ['Acme Oil'] });
-  enumsService.createValue.mockResolvedValue({ data: {} });
-  enumsService.deleteValue.mockResolvedValue({ data: {} });
+  categoriesService.getFields.mockResolvedValue({ data: [] });
 });
 
 describe('ManageView', () => {
@@ -29,26 +27,6 @@ describe('ManageView', () => {
     const wrapper = mountWithHost(ManageView);
     await flushPromises();
     expect(wrapper.text()).not.toContain('Parameter Options');
-  });
-
-  it('manages Oil/Paste company and type options', async () => {
-    const wrapper = mountWithHost(ManageView);
-    await flushPromises();
-    await wrapper.findAll('.family-bar button').find((b) => b.text().includes('Oil/Paste')).trigger('click');
-    const card = wrapper.get('.manage-section--oil');
-    expect(card.findAll('.choice').map((b) => b.text())).toEqual(['Company', 'Type']);
-    await card.findAll('.choice')[0].trigger('click');
-    await flushPromises();
-    expect(enumsService.getValues).toHaveBeenCalledWith('oil_paste_company');
-    expect(card.text()).toContain('Acme Oil');
-    await card.get('input').setValue('Other Oil');
-    await card.get('button.btn-primary').trigger('click');
-    await flushPromises();
-    expect(enumsService.createValue).toHaveBeenCalledWith('oil_paste_company', 'Other Oil');
-    await card.get('button.btn-icon').trigger('click');
-    await confirmButton(wrapper).trigger('click');
-    await flushPromises();
-    expect(enumsService.deleteValue).toHaveBeenCalledWith('oil_paste_company', 'Acme Oil');
   });
 
   it('downloads a backup and only restores after confirmation', async () => {
@@ -119,6 +97,6 @@ describe('ManageView', () => {
     expect(authService.getSession).toHaveBeenCalled();
     expect(useAuth().needsLogin.value).toBe(true);
     // Nobody is signed in any more, so the backup section closes
-    expect(wrapper.text()).toContain('Choose what you want to manage');
+    expect(wrapper.text()).not.toContain('Download backup');
   });
 });
