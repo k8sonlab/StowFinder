@@ -2,6 +2,8 @@
 
 StowFinder keeps track of small parts (screws, nuts, bearings, cables, RC parts, oils, batteries and more) and where they are stored. Everything lives in a hierarchy: **Location → Container → Items**. Each container has a **Storage ID** such as `S11-B01` (location code + container number), which you can write on a label.
 
+New here? The [Getting started guide](GETTING-STARTED.md) is a shorter, non-technical introduction.
+
 Open the app in a browser; on Android you can install it like an app (see [Install as an app](#install-on-android)).
 
 ## The idea
