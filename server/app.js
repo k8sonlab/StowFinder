@@ -10,6 +10,7 @@ import categoryRoutes from './routes/categories.js';
 import fieldRoutes from './routes/fields.js';
 import entryRoutes from './routes/entries.js';
 import storageRoutes from './routes/locations.js';
+import containerTypeRoutes from './routes/containerTypes.js';
 import healthRoutes from './routes/health.js';
 import backupRoutes from './routes/backup.js';
 import photoRoutes from './routes/photos.js';
@@ -51,6 +52,7 @@ export function createApp() {
   app.use('/api/fields', fieldRoutes);
   app.use('/api/entries', entryRoutes);
   app.use('/api/locations', storageRoutes);
+  app.use('/api/container-types', containerTypeRoutes);
   app.use('/api/backup', backupRoutes);
   app.use('/api/photos', photoRoutes);
   app.use('/api/auth/oidc', oidcRoutes);

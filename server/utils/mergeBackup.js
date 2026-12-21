@@ -1,5 +1,6 @@
 import { query, execTransaction, isPostgresDB } from '../db.js';
 import { ensureNameFields } from '../migrations/nameFields.js';
+import { ensureContainerTypes } from '../migrations/containerTypes.js';
 
 const lower = (value) => String(value ?? '').trim().toLowerCase();
 
@@ -34,6 +35,16 @@ export async function mergeBackup(backup, { dryRun = false } = {}) {
     statements.push(insert('locations', { id: row.id, shelf_code: row.shelf_code, location: row.location, notes: row.notes }));
     summary.locations += 1;
   }
+  // Container types match by letter; a letter this database does not have yet is added
+  const typeByCode = new Map((await query('SELECT id, code FROM container_types')).map((row) => [row.code, row.id]));
+  const typeMap = new Map();
+  for (const row of t.container_types || []) {
+    if (!typeByCode.has(row.code)) {
+      typeByCode.set(row.code, row.id);
+      statements.push(insert('container_types', { id: row.id, code: row.code, name: row.name, sort_order: row.sort_order }));
+    }
+    typeMap.set(row.id, typeByCode.get(row.code));
+  }
   const containers = await query('SELECT id, storage_id FROM containers');
   const containerByStorage = new Map(containers.map((row) => [lower(row.storage_id), row.id]));
   const containerMap = new Map();
@@ -43,7 +54,8 @@ export async function mergeBackup(backup, { dryRun = false } = {}) {
     containerMap.set(row.id, row.id);
     containerByStorage.set(lower(row.storage_id), row.id);
     statements.push(insert('containers', {
-      id: row.id, shelf_id: locationMap.get(row.shelf_id) ?? null, storage_id: row.storage_id, box_name: row.box_name, box_type: row.box_type
+      id: row.id, shelf_id: locationMap.get(row.shelf_id) ?? null, storage_id: row.storage_id, box_name: row.box_name, box_type: row.box_type,
+      type_id: typeMap.get(row.type_id) ?? null
     }));
     summary.containers += 1;
   }
@@ -124,6 +136,7 @@ export async function mergeBackup(backup, { dryRun = false } = {}) {
   if (!dryRun && statements.length > 0) {
     await execTransaction(statements);
     await ensureNameFields();
+    await ensureContainerTypes();
   }
   return summary;
 }

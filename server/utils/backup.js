@@ -1,17 +1,18 @@
 import { dumpTables, isPostgresDB, restoreTables } from '../db.js';
 import { ensureCopiedMarker, migrateBuiltInCategories } from '../migrations/builtinCategories.js';
 import { ensureNameFields } from '../migrations/nameFields.js';
+import { ensureContainerTypes } from '../migrations/containerTypes.js';
 
 const BACKUP_FORMAT = 'inventory-backup';
-const BACKUP_VERSION = 4;
+const BACKUP_VERSION = 5;
 // Release of the app that wrote the backup (set at image build time), so a later release can tell which structure it holds
 const appVersion = () => process.env.APP_VERSION || 'dev';
 // Version 1 backups (made before location photos existed) can still be restored
-const SUPPORTED_BACKUP_VERSIONS = [1, 2, 3, 4];
+const SUPPORTED_BACKUP_VERSIONS = [1, 2, 3, 4, 5];
 
 // Parents first, so rows can be inserted in this order and deleted in reverse
 export const BACKUP_TABLES = [
-  'categories', 'locations', 'containers', 'category_fields', 'category_field_options', 'entries', 'entry_values',
+  'categories', 'locations', 'container_types', 'containers', 'category_fields', 'category_field_options', 'entries', 'entry_values',
   'catalog_enums', 'items', 'rc_parts', 'screws', 'nuts',
   'bearings', 'washers_bearings', 'oil_pastes',   'batteries', 'other_items', 'cables',
   'photos', 'photo_hotspots'
@@ -63,6 +64,8 @@ export function parseBackup(buffer) {
   for (const [old, current] of [['shelves', 'locations'], ['boxes', 'containers']]) {
     if (backup.tables[current] === undefined && backup.tables[old] !== undefined) backup.tables[current] = backup.tables[old];
   }
+  // Backups taken before container types existed have none: every container becomes a box when restored
+  if (backup.tables.container_types === undefined) backup.tables.container_types = [];
   // Backups taken before location photos existed have no photos
   for (const table of ['photos', 'photo_hotspots']) {
     if (backup.tables[table] === undefined) backup.tables[table] = [];
@@ -108,5 +111,7 @@ export async function restoreBackup(backup, { includeAccounts = false } = {}) {
   else await ensureCopiedMarker();
   // Backups from before the Name field existed get one for each category
   await ensureNameFields();
+  // Backups from before container types existed get the Boxes type
+  await ensureContainerTypes();
   return Object.fromEntries(BACKUP_TABLES.map(table => [table, backup.tables[table].length]));
 }

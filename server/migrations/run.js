@@ -5,6 +5,7 @@ import { addUserDisplayName } from './userDisplayName.js';
 import { renameLocationTables } from './renameLocationTables.js';
 import { migrateBuiltInCategories } from './builtinCategories.js';
 import { ensureNameFields } from './nameFields.js';
+import { ensureContainerTypes } from './containerTypes.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -695,6 +696,8 @@ async function runMigrations() {
 
     // Built-in categories become custom categories (fields, options, entries); one replica at a time
     await withDatabaseLock(() => migrateBuiltInCategories());
+    // Container types (B = Boxes ...) and the type of every container
+    await withDatabaseLock(() => ensureContainerTypes());
     // Every category has its core Name field
     await withDatabaseLock(() => ensureNameFields());
 

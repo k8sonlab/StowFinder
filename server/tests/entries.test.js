@@ -418,7 +418,7 @@ test('backups carry categories, fields, options and items, and old backups still
 test('a 1.x backup restores its old items as entries, and a v2 backup never brings back deleted items', async () => {
   await runMigrations();
   const legacy = JSON.parse(JSON.stringify(await createBackup()));
-  assert.equal(legacy.version, 4);
+  assert.equal(legacy.version, 5);
   for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) delete legacy.tables[table];
   legacy.version = 1;
   const batteryId = '11111111-1111-4111-8111-111111111111';

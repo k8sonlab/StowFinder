@@ -82,10 +82,19 @@ router.get('/boxes/shelf/:shelf_id', async (req, res) => {
   }
 });
 
+// The ID a new container of this type would get on a location (shown before it is added)
+router.get('/shelves/:id/next-container-id', async (req, res) => {
+  try {
+    res.json(await Box.nextId(req.params.id, req.query.type_id || null));
+  } catch (error) {
+    sendError(res, error, 400);
+  }
+});
+
 router.post('/boxes', async (req, res) => {
   try {
-    const { shelf_id, storage_id, box_name, box_type } = req.body;
-    const box = await Box.create(shelf_id, storage_id, box_name, box_type);
+    const { shelf_id, storage_id, box_name, box_type, type_id } = req.body;
+    const box = await Box.create(shelf_id, storage_id, box_name, box_type, type_id);
     res.status(201).json(box);
   } catch (error) {
     sendError(res, error, 400);
@@ -94,8 +103,8 @@ router.post('/boxes', async (req, res) => {
 
 router.put('/boxes/:id', async (req, res) => {
   try {
-    const { box_name, box_type } = req.body;
-    const box = await Box.update(req.params.id, { box_name, box_type });
+    const { box_name, box_type, type_id, rename_id } = req.body;
+    const box = await Box.update(req.params.id, { box_name, box_type, type_id, rename_id: rename_id === true });
     if (!box) return res.status(404).json({ error: 'Container not found' });
     res.json(box);
   } catch (error) {
