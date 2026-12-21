@@ -35,7 +35,7 @@
           <tbody>
             <tr v-for="(row, index) in rows" :key="row.id">
               <th scope="row">{{ index + 1 }}</th>
-              <td v-for="field in fields" :key="field.id" :data-label="field.label">
+              <td v-for="field in fields" :key="field.id" :data-label="field.is_required ? `${field.label} *` : field.label">
                 <FieldInput v-model="row.values[field.key]" :field="field" compact @option-added="onOptionAdded" />
               </td>
               <td data-label="Container *">

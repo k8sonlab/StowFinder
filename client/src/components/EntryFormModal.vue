@@ -11,7 +11,7 @@
 
       <template v-if="fields.length || categoryChosen">
         <div v-for="field in fields" :key="field.id" class="form-group" :class="{ 'checkbox-group': field.type === 'boolean' }">
-          <label v-if="field.type !== 'boolean'">{{ field.label }}</label>
+          <label v-if="field.type !== 'boolean'">{{ field.label }}{{ field.is_required ? ' *' : '' }}</label>
           <FieldInput v-model="values[field.key]" :field="field" @option-added="onOptionAdded" />
         </div>
       </template>

@@ -11,6 +11,7 @@
     :label="field.label"
     :aria-label="field.label"
     :placeholder="`-- Select ${field.label} --`"
+    :required="needsValue"
     :compact="compact"
     @update:model-value="emit('update:modelValue', $event)"
     @created="emit('option-added', field, $event)"
@@ -19,6 +20,7 @@
     v-else-if="field.type === 'expiry'"
     :value="modelValue ?? ''"
     type="date"
+    :required="needsValue"
     :aria-label="field.label"
     @input="emit('update:modelValue', $event.target.value)"
   />
@@ -26,6 +28,7 @@
     v-else-if="field.type === 'integer' || field.type === 'decimal'"
     :value="modelValue ?? ''"
     type="number"
+    :required="needsValue"
     :step="field.type === 'integer' ? '1' : 'any'"
     :aria-label="field.label"
     @input="emit('update:modelValue', $event.target.value === '' ? '' : Number($event.target.value))"
@@ -34,6 +37,7 @@
     v-else
     :value="modelValue ?? ''"
     type="text"
+    :required="needsValue"
     maxlength="2000"
     :aria-label="field.label"
     @input="emit('update:modelValue', $event.target.value)"
@@ -53,6 +57,8 @@ const props = defineProps({
 });
 const emit = defineEmits(['update:modelValue', 'option-added']);
 
+// A required field must be filled in; a true/false field always has a value
+const needsValue = computed(() => Boolean(props.field.is_required) && props.field.type !== 'boolean');
 const optionValues = computed(() => (props.field.options || []).map((option) => option.value));
 const createOption = (value) => fieldsService.addOption(props.field.id, value);
 </script>

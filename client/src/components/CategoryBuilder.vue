@@ -34,15 +34,20 @@
               <strong :class="{ important: field.is_important }">{{ field.label }}</strong>
               <span class="type">{{ typeLabel(field.type) }}</span>
               <span v-if="field.type === 'expiry'" class="type">{{ thresholdText(field) }}</span>
+              <span v-if="field.is_core" class="type">Name (always shown, cannot be removed)</span>
               <label v-if="canWrite" class="check">
-                <input type="checkbox" :checked="field.is_important" :aria-label="`${field.label} is important`" @change="setImportant(field, $event.target.checked)" />
+                <input type="checkbox" :checked="field.is_important" :disabled="field.is_core" :aria-label="`${field.label} is important`" @change="setImportant(field, $event.target.checked)" />
                 Important
+              </label>
+              <label v-if="canWrite" class="check">
+                <input type="checkbox" :checked="field.is_required" :aria-label="`${field.label} is required`" @change="setRequired(field, $event.target.checked)" />
+                Required
               </label>
               <span v-if="canWrite" class="field-actions">
                 <button type="button" class="btn-icon" :disabled="index === 0" :aria-label="`Move ${field.label} up`" @click="move(index, -1)">↑</button>
                 <button type="button" class="btn-icon" :disabled="index === fields.length - 1" :aria-label="`Move ${field.label} down`" @click="move(index, 1)">↓</button>
                 <button type="button" class="btn-secondary" :aria-label="`Edit ${field.label}`" @click="editing = field.id">Edit</button>
-                <button type="button" class="btn-icon" :aria-label="`Delete field ${field.label}`" @click="removeField(field)"><AppIcon name="trash" /></button>
+                <button v-if="!field.is_core" type="button" class="btn-icon" :aria-label="`Delete field ${field.label}`" @click="removeField(field)"><AppIcon name="trash" /></button>
               </span>
             </div>
             <FieldForm v-if="editing === field.id" :field="field" @save="(payload) => saveField(field, payload)" @cancel="editing = ''" />
@@ -191,6 +196,15 @@ async function saveField(field, payload) {
   } catch (error) {
     notifyError(errorMessage(error, 'Could not save the field.'));
   }
+}
+
+async function setRequired(field, value) {
+  try {
+    await fieldsService.update(field.id, { is_required: value });
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not change the field.'));
+  }
+  await loadFields();
 }
 
 async function setImportant(field, value) {

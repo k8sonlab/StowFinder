@@ -32,6 +32,26 @@ beforeEach(() => {
   entriesService.update.mockResolvedValue({ data: {} });
 });
 
+describe('required fields', () => {
+  it('FieldInput asks for a value on every kind of input except true/false', () => {
+    const required = (item) => mount(FieldInput, { props: { field: { ...item, is_required: true }, modelValue: '' } });
+    expect(required(FIELDS[1]).get('input').attributes('required')).toBeDefined();
+    expect(required(FIELDS[2]).get('input').attributes('required')).toBeDefined();
+    expect(required(FIELDS[5]).get('input').attributes('required')).toBeDefined();
+    expect(required(FIELDS[0]).get('select').attributes('required')).toBeDefined();
+    expect(required(FIELDS[4]).get('input').attributes('required')).toBeUndefined();
+    expect(mount(FieldInput, { props: { field: FIELDS[1], modelValue: '' } }).get('input').attributes('required')).toBeUndefined();
+  });
+
+  it('the item form marks a required field with a star', async () => {
+    categoriesService.getFields.mockResolvedValue({ data: FIELDS.map((item) => (item.key === 'model' ? { ...item, is_required: true } : { ...item })) });
+    mountWithHost(EntryFormModal, { categories: CATEGORIES, boxes: BOXES, categoryId: 'c1' });
+    await flushPromises();
+    expect(document.body.textContent).toContain('Model *');
+    expect(document.body.textContent).not.toContain('Mah *');
+  });
+});
+
 describe('FieldInput', () => {
   const mountField = (item, modelValue = '', props = {}) => mount(FieldInput, { props: { field: item, modelValue, ...props } });
 
