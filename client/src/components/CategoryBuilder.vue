@@ -28,30 +28,60 @@
         </div>
         <p class="hint">Every item also has a quantity, a container and notes. Add the fields that describe this kind of item.</p>
 
+        <div v-if="fields.length > 1 || orderChanged" class="list-tools">
+          <button type="button" class="btn-secondary" @click="expandAll">Expand all</button>
+          <button type="button" class="btn-secondary" @click="collapseAll">Collapse all</button>
+          <template v-if="canWrite && orderChanged">
+            <button type="button" class="btn-primary" :disabled="savingOrder" @click="saveOrder">Save order</button>
+            <button type="button" class="btn-secondary" :disabled="savingOrder" @click="cancelOrder">Cancel</button>
+          </template>
+          <span v-else-if="canWrite && fields.length > 1" class="hint">Drag a field by its handle, or use the arrows, then save the order.</span>
+        </div>
+
         <ul class="field-list" aria-label="Fields">
-          <li v-for="(field, index) in fields" :key="field.id" class="field-row">
+          <li
+            v-for="(field, index) in shownFields"
+            :key="field.id"
+            class="field-row"
+            :class="{ dragging: dragId === field.id, 'drop-target': overId === field.id && dragId && dragId !== field.id }"
+            :draggable="canWrite && dragReady === field.id"
+            @dragstart="onDragStart(field, $event)"
+            @dragover.prevent="onDragOver(field)"
+            @drop.prevent="onDrop(field)"
+            @dragend="onDragEnd"
+          >
             <div class="field-summary">
+              <span v-if="canWrite" class="drag-handle" role="img" aria-label="Drag to reorder" title="Drag to reorder" @mousedown="dragReady = field.id" @touchstart.passive="dragReady = field.id">⠿</span>
+              <button type="button" class="toggle" :aria-expanded="isOpen(field)" :aria-label="`${isOpen(field) ? 'Collapse' : 'Expand'} ${field.label}`" @click="toggle(field)">{{ isOpen(field) ? '▾' : '▸' }}</button>
               <strong :class="{ important: field.is_important }">{{ field.label }}</strong>
               <span class="type">{{ typeLabel(field.type) }}</span>
-              <span v-if="field.type === 'expiry'" class="type">{{ thresholdText(field) }}</span>
-              <span v-if="field.is_core" class="type">Name (always shown, cannot be removed)</span>
-              <label v-if="canWrite" class="check">
-                <input type="checkbox" :checked="field.is_important" :disabled="field.is_core" :aria-label="`${field.label} is important`" @change="setImportant(field, $event.target.checked)" />
-                Important
-              </label>
-              <label v-if="canWrite" class="check">
-                <input type="checkbox" :checked="field.is_required" :aria-label="`${field.label} is required`" @change="setRequired(field, $event.target.checked)" />
-                Required
-              </label>
+              <span v-if="field.is_required" class="type">required</span>
+              <span v-if="field.is_core" class="type">name</span>
               <span v-if="canWrite" class="field-actions">
                 <button type="button" class="btn-icon" :disabled="index === 0" :aria-label="`Move ${field.label} up`" @click="move(index, -1)">↑</button>
-                <button type="button" class="btn-icon" :disabled="index === fields.length - 1" :aria-label="`Move ${field.label} down`" @click="move(index, 1)">↓</button>
-                <button type="button" class="btn-secondary" :aria-label="`Edit ${field.label}`" @click="editing = field.id">Edit</button>
-                <button v-if="!field.is_core" type="button" class="btn-icon" :aria-label="`Delete field ${field.label}`" @click="removeField(field)"><AppIcon name="trash" /></button>
+                <button type="button" class="btn-icon" :disabled="index === shownFields.length - 1" :aria-label="`Move ${field.label} down`" @click="move(index, 1)">↓</button>
               </span>
             </div>
-            <FieldForm v-if="editing === field.id" :field="field" @save="(payload) => saveField(field, payload)" @cancel="editing = ''" />
-            <OptionsEditor v-if="field.type === 'dropdown'" :field-id="field.id" :options="field.options || []" @changed="loadFields" />
+            <div v-if="isOpen(field)" class="field-details">
+              <div class="field-summary">
+                <span v-if="field.type === 'expiry'" class="type">{{ thresholdText(field) }}</span>
+                <span v-if="field.is_core" class="type">The Name field is always shown and cannot be removed.</span>
+                <label v-if="canWrite" class="check">
+                  <input type="checkbox" :checked="field.is_important" :disabled="field.is_core" :aria-label="`${field.label} is important`" @change="setImportant(field, $event.target.checked)" />
+                  Important
+                </label>
+                <label v-if="canWrite" class="check">
+                  <input type="checkbox" :checked="field.is_required" :aria-label="`${field.label} is required`" @change="setRequired(field, $event.target.checked)" />
+                  Required
+                </label>
+                <span v-if="canWrite" class="field-actions">
+                  <button type="button" class="btn-secondary" :aria-label="`Edit ${field.label}`" @click="editing = field.id">Edit</button>
+                  <button v-if="!field.is_core" type="button" class="btn-icon" :aria-label="`Delete field ${field.label}`" @click="removeField(field)"><AppIcon name="trash" /></button>
+                </span>
+              </div>
+              <FieldForm v-if="editing === field.id" :field="field" @save="(payload) => saveField(field, payload)" @cancel="editing = ''" />
+              <OptionsEditor v-if="field.type === 'dropdown'" :field-id="field.id" :options="field.options || []" @changed="loadFields" />
+            </div>
           </li>
         </ul>
         <p v-if="fields.length === 0" class="empty-state">No fields yet</p>
@@ -117,6 +147,30 @@ const editName = ref('');
 const editEmoji = ref('');
 const removing = ref(null);
 const migrating = ref(null);
+// Fields start collapsed; the ids of the open ones
+const openIds = ref(new Set());
+// The order being arranged (field ids) until it is saved; null while it is the saved order
+const draftOrder = ref(null);
+const savingOrder = ref(false);
+const dragId = ref('');
+const dragReady = ref('');
+const overId = ref('');
+
+const shownFields = computed(() => {
+  if (!draftOrder.value) return fields.value;
+  const byId = new Map(fields.value.map((field) => [field.id, field]));
+  return draftOrder.value.map((id) => byId.get(id)).filter(Boolean);
+});
+const orderChanged = computed(() => Boolean(draftOrder.value) && draftOrder.value.some((id, index) => id !== fields.value[index]?.id));
+const isOpen = (field) => openIds.value.has(field.id);
+const toggle = (field) => {
+  const next = new Set(openIds.value);
+  if (next.has(field.id)) next.delete(field.id);
+  else next.add(field.id);
+  openIds.value = next;
+};
+const expandAll = () => { openIds.value = new Set(fields.value.map((field) => field.id)); };
+const collapseAll = () => { openIds.value = new Set(); editing.value = ''; };
 
 const selected = computed(() => categories.value.find((cat) => cat.id === selectedId.value) || null);
 const categoryChanged = computed(() => selected.value && (editName.value.trim() !== selected.value.name || editEmoji.value.trim() !== (selected.value.emoji || '')));
@@ -137,7 +191,11 @@ async function loadFields() {
   const id = selectedId.value;
   try {
     const response = await categoriesService.getFields(id);
-    if (id === selectedId.value) fields.value = response.data || [];
+    if (id === selectedId.value) {
+      fields.value = response.data || [];
+      const known = new Set(fields.value.map((field) => field.id));
+      if (draftOrder.value && (draftOrder.value.length !== known.size || draftOrder.value.some((fieldId) => !known.has(fieldId)))) draftOrder.value = null;
+    }
   } catch (error) {
     notifyError(errorMessage(error, 'Could not load the fields.'));
   }
@@ -147,6 +205,8 @@ async function select(id) {
   selectedId.value = id;
   adding.value = false;
   editing.value = '';
+  draftOrder.value = null;
+  openIds.value = new Set();
   editName.value = selected.value?.name ?? '';
   editEmoji.value = selected.value?.emoji ?? '';
   fields.value = [];
@@ -216,20 +276,63 @@ async function setImportant(field, value) {
   await loadFields();
 }
 
-// The whole list is renumbered 0..n after the swap, so gaps left by deleted fields and equal numbers cannot
-// leave the order unchanged; only the fields whose stored position differs are saved
-async function move(index, step) {
+// Arranging only changes the draft; "Save order" stores all the positions in one request
+function arrange(ids) {
+  draftOrder.value = ids;
+}
+
+function move(index, step) {
   const other = index + step;
-  if (other < 0 || other >= fields.value.length) return;
-  const reordered = [...fields.value];
-  [reordered[index], reordered[other]] = [reordered[other], reordered[index]];
+  const ids = shownFields.value.map((field) => field.id);
+  if (other < 0 || other >= ids.length) return;
+  [ids[index], ids[other]] = [ids[other], ids[index]];
+  arrange(ids);
+}
+
+function onDragStart(field, event) {
+  dragId.value = field.id;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', field.id);
+  }
+}
+
+function onDragOver(field) {
+  if (dragId.value) overId.value = field.id;
+}
+
+function onDrop(target) {
+  const from = dragId.value;
+  onDragEnd();
+  if (!from || from === target.id) return;
+  const ids = shownFields.value.map((field) => field.id);
+  const fromIndex = ids.indexOf(from);
+  const toIndex = ids.indexOf(target.id);
+  if (fromIndex < 0 || toIndex < 0) return;
+  ids.splice(toIndex, 0, ids.splice(fromIndex, 1)[0]);
+  arrange(ids);
+}
+
+function onDragEnd() {
+  dragId.value = '';
+  dragReady.value = '';
+  overId.value = '';
+}
+
+function cancelOrder() {
+  draftOrder.value = null;
+}
+
+async function saveOrder() {
+  if (!orderChanged.value || savingOrder.value) return;
+  savingOrder.value = true;
   try {
-    await Promise.all(reordered
-      .map((field, position) => ({ field, position }))
-      .filter(({ field, position }) => field.sort_order !== position)
-      .map(({ field, position }) => fieldsService.update(field.id, { sort_order: position })));
+    await categoriesService.reorderFields(selectedId.value, draftOrder.value);
+    draftOrder.value = null;
   } catch (error) {
-    notifyError(errorMessage(error, 'Could not move the field.'));
+    notifyError(errorMessage(error, 'Could not save the order.'));
+  } finally {
+    savingOrder.value = false;
   }
   await loadFields();
 }
@@ -371,6 +474,43 @@ onMounted(async () => {
   align-items: center;
   gap: 0.3rem;
   font-size: 0.85rem;
+}
+
+.list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.field-row.dragging {
+  opacity: 0.5;
+}
+
+.field-row.drop-target {
+  border-color: var(--accent);
+}
+
+.drag-handle {
+  cursor: grab;
+  color: var(--text-muted);
+  user-select: none;
+  padding: 0 0.2rem;
+}
+
+.toggle {
+  background: none;
+  border: none;
+  color: var(--text);
+  cursor: pointer;
+  padding: 0 0.2rem;
+}
+
+.field-details {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
 }
 
 .field-actions {

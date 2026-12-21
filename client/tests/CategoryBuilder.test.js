@@ -8,7 +8,7 @@ import { resetNotifications } from '../src/composables/useNotifications.js';
 import { confirmButton, mountWithHost, toastTexts } from './helpers.js';
 
 vi.mock('../src/services/api.js', () => ({
-  categoriesService: { getAll: vi.fn(), getFields: vi.fn(), create: vi.fn(), update: vi.fn(), createField: vi.fn(), delete: vi.fn(), move: vi.fn(), movePreview: vi.fn() },
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn(), reorderFields: vi.fn(), create: vi.fn(), update: vi.fn(), createField: vi.fn(), delete: vi.fn(), move: vi.fn(), movePreview: vi.fn() },
   fieldsService: { addOption: vi.fn(), update: vi.fn(), remove: vi.fn(), renameOption: vi.fn(), removeOption: vi.fn(), migrateDelete: vi.fn() }
 }));
 
@@ -24,10 +24,15 @@ let wrapper;
 const buttonNamed = (label) => wrapper.findAll('button').find((button) => button.text() === label);
 const byLabel = (label) => wrapper.get(`[aria-label="${label}"]`);
 
-async function open(role = 'admin') {
+// The fields start collapsed; most tests need their controls, so they are expanded unless asked not to
+async function open(role = 'admin', { collapsed = false } = {}) {
   Object.assign(useAuth().state, { loaded: true, access: role });
   wrapper = mountWithHost(CategoryBuilder);
   await flushPromises();
+  if (!collapsed && buttonNamed('Expand all')) {
+    await buttonNamed('Expand all').trigger('click');
+    await flushPromises();
+  }
 }
 
 beforeEach(() => {
@@ -39,6 +44,7 @@ beforeEach(() => {
   categoriesService.create.mockResolvedValue({ data: { id: 'c3', name: 'Servos', emoji: '🤖' } });
   categoriesService.update.mockResolvedValue({ data: {} });
   categoriesService.createField.mockResolvedValue({ data: {} });
+  categoriesService.reorderFields.mockResolvedValue({ data: [] });
   for (const name of ['addOption', 'update', 'remove', 'renameOption', 'removeOption']) fieldsService[name].mockResolvedValue({ data: {} });
 });
 
@@ -127,35 +133,86 @@ describe('CategoryBuilder', () => {
     await flushPromises();
     expect(fieldsService.update).toHaveBeenLastCalledWith('n1', { is_required: true });
     await byLabel('Move Name down').trigger('click');
+    await buttonNamed('Save order').trigger('click');
     await flushPromises();
-    expect(fieldsService.update).toHaveBeenCalledWith('n1', { sort_order: 1 });
+    expect(categoriesService.reorderFields).toHaveBeenCalledWith('c1', ['f1', 'n1', 'f2', 'f3']);
     await byLabel('Edit Name').trigger('click');
     expect(byLabel('Field type').attributes('disabled')).toBeDefined();
   });
 
-  it('moves a field by swapping the positions of the two neighbours', async () => {
+  it('shows the fields collapsed, and opens one or all of them', async () => {
+    await open('admin', { collapsed: true });
+    expect(wrapper.findAll('.field-row strong').map((item) => item.text())).toEqual(['Size', 'Expires', 'Notes2']);
+    expect(wrapper.find('[aria-label="Notes2 is important"]').exists()).toBe(false);
+    await byLabel('Expand Notes2').trigger('click');
+    expect(byLabel('Notes2 is important').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="Expires is important"]').exists()).toBe(false);
+    await byLabel('Collapse Notes2').trigger('click');
+    expect(wrapper.find('[aria-label="Notes2 is important"]').exists()).toBe(false);
+    await buttonNamed('Expand all').trigger('click');
+    expect(wrapper.find('[aria-label="Size is important"]').exists()).toBe(true);
+    await buttonNamed('Collapse all').trigger('click');
+    expect(wrapper.find('[aria-label="Size is important"]').exists()).toBe(false);
+  });
+
+  it('arranges with the arrows without saving until Save order, then saves every position in one request', async () => {
     await open();
     expect(byLabel('Move Size up').attributes('disabled')).toBeDefined();
     expect(byLabel('Move Notes2 down').attributes('disabled')).toBeDefined();
+    expect(buttonNamed('Save order')).toBeUndefined();
     await byLabel('Move Expires up').trigger('click');
+    expect(wrapper.findAll('.field-row strong').map((item) => item.text())).toEqual(['Expires', 'Size', 'Notes2']);
+    expect(categoriesService.reorderFields).not.toHaveBeenCalled();
+    categoriesService.getFields.mockResolvedValue({ data: [FIELDS[1], FIELDS[0], FIELDS[2]] });
+    await buttonNamed('Save order').trigger('click');
     await flushPromises();
-    expect(fieldsService.update).toHaveBeenCalledWith('f2', { sort_order: 0 });
-    expect(fieldsService.update).toHaveBeenCalledWith('f1', { sort_order: 1 });
+    expect(categoriesService.reorderFields).toHaveBeenCalledWith('c1', ['f2', 'f1', 'f3']);
+    expect(fieldsService.update).not.toHaveBeenCalled();
+    expect(buttonNamed('Save order')).toBeUndefined();
+    expect(wrapper.findAll('.field-row strong').map((item) => item.text())).toEqual(['Expires', 'Size', 'Notes2']);
   });
 
-  it('renumbers from the stored positions, so gaps left by deleted fields do not break the order', async () => {
-    categoriesService.getFields.mockResolvedValue({ data: [
-      field('f3', 'Third', 'text', { sort_order: 5 }),
-      field('f4', 'Fourth', 'text', { sort_order: 6 }),
-      field('f5', 'Fifth', 'text', { sort_order: 7 })
-    ] });
+  it('cancels an arrangement and puts the saved order back', async () => {
     await open();
-    await byLabel('Move Fifth up').trigger('click');
+    await byLabel('Move Size down').trigger('click');
+    await buttonNamed('Cancel').trigger('click');
+    expect(wrapper.findAll('.field-row strong').map((item) => item.text())).toEqual(['Size', 'Expires', 'Notes2']);
+    expect(buttonNamed('Save order')).toBeUndefined();
+  });
+
+  it('moving a field back where it was is not a change', async () => {
+    await open();
+    await byLabel('Move Size down').trigger('click');
+    await byLabel('Move Size up').trigger('click');
+    expect(buttonNamed('Save order')).toBeUndefined();
+  });
+
+  it('reorders by dragging a field onto another one', async () => {
+    await open();
+    const rows = () => wrapper.findAll('.field-row');
+    await rows()[2].get('.drag-handle').trigger('mousedown');
+    expect(rows()[2].attributes('draggable')).toBe('true');
+    await rows()[2].trigger('dragstart', { dataTransfer: { setData: () => {}, effectAllowed: '' } });
+    await rows()[0].trigger('dragover');
+    expect(rows()[0].classes()).toContain('drop-target');
+    await rows()[0].trigger('drop');
+    expect(wrapper.findAll('.field-row strong').map((item) => item.text())).toEqual(['Notes2', 'Size', 'Expires']);
+    await buttonNamed('Save order').trigger('click');
     await flushPromises();
-    // Every field gets its place in the new order: Third 0, Fifth 1, Fourth 2
-    expect(fieldsService.update).toHaveBeenCalledWith('f3', { sort_order: 0 });
-    expect(fieldsService.update).toHaveBeenCalledWith('f5', { sort_order: 1 });
-    expect(fieldsService.update).toHaveBeenCalledWith('f4', { sort_order: 2 });
+    expect(categoriesService.reorderFields).toHaveBeenCalledWith('c1', ['f3', 'f1', 'f2']);
+    // Dropping a field on itself changes nothing
+    await rows()[0].trigger('dragstart');
+    await rows()[0].trigger('drop');
+    await rows()[0].trigger('dragend');
+  });
+
+  it('keeps the arrangement and tells you when the order could not be saved', async () => {
+    categoriesService.reorderFields.mockRejectedValue({ response: { status: 409, data: { error: 'The list of fields changed.' } } });
+    await open();
+    await byLabel('Move Size down').trigger('click');
+    await buttonNamed('Save order').trigger('click');
+    await flushPromises();
+    expect(toastTexts(wrapper)).toContain('The list of fields changed.');
   });
 
   it('deletes an unused field at once and asks what to do with the values of one that is used', async () => {

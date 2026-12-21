@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { once } from 'node:events';
 import os from 'node:os';
@@ -762,6 +763,28 @@ test('a restored backup without Name fields gets them, and required flags surviv
   const cores = await query(`SELECT category_id FROM category_fields WHERE is_core = ${isPostgresDB() ? 'TRUE' : '1'}`);
   assert.equal(cores.length, categories.length);
   assert.equal((await ok('GET', `/categories/${category.id}/fields`)).every((field) => field.is_required === false), true);
+});
+
+test('the fields of a category are put in a new order with one request', async () => {
+  const category = await ok('POST', '/categories', { name: 'Order tests' }, 201);
+  const make = (label) => ok('POST', `/categories/${category.id}/fields`, { label, type: 'text' }, 201);
+  const [name] = await ok('GET', `/categories/${category.id}/fields`);
+  const first = await make('First');
+  const second = await make('Second');
+  const ids = [second.id, name.id, first.id];
+  const reordered = await ok('PUT', `/categories/${category.id}/fields/order`, { field_ids: ids });
+  assert.deepEqual(reordered.map((field) => field.id), ids);
+  assert.deepEqual(reordered.map((field) => field.sort_order), [0, 1, 2]);
+  assert.deepEqual((await ok('GET', `/categories/${category.id}/fields`)).map((field) => field.id), ids);
+
+  // The list must hold every field exactly once, and nothing else
+  for (const bad of [[first.id, second.id], [...ids, ids[0]], [...ids.slice(1), randomUUID()], 'nope', [1, 2, 3]]) {
+    const result = await call('PUT', `/categories/${category.id}/fields/order`, { field_ids: bad });
+    assert.ok([400, 409].includes(result.status), `${JSON.stringify(bad)} -> ${result.status}`);
+  }
+  assert.deepEqual((await ok('GET', `/categories/${category.id}/fields`)).map((field) => field.id), ids);
+  assert.equal((await call('PUT', `/categories/${randomUUID()}/fields/order`, { field_ids: [] })).status, 404);
+  assert.equal((await call('PUT', '/categories/not-an-id/fields/order', { field_ids: [] })).status, 404);
 });
 
 test('a field is deleted after its values move to another field or into the notes', async () => {

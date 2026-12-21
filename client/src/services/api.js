@@ -67,6 +67,10 @@ export const categoriesService = {
   createField(id, body) {
     return api.post(`/categories/${id}/fields`, body);
   },
+  // Saves the order of all the fields of a category: fieldIds in display order
+  reorderFields(id, fieldIds) {
+    return api.put(`/categories/${id}/fields/order`, { field_ids: fieldIds });
+  },
   // force deletes the category's items too
   delete(id, force = false) {
     return api.delete(`/categories/${id}`, { params: force ? { force: true } : {} });
