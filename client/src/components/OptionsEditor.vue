@@ -112,14 +112,14 @@ const remove = async (option) => {
   min-width: 0;
   padding: 0.5rem 0.65rem;
   background: var(--surface);
-  border: 0;
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  border-radius: 4px;
   box-shadow: none;
 }
 
 .option-row input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 0;
+  outline: none;
+  border-color: var(--accent);
 }
 
 .option-save {
