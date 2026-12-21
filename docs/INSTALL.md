@@ -27,7 +27,7 @@ cd server && npm run dev     # API on http://localhost:3000, creates inventory.d
 cd client && npm run dev     # web app on http://localhost:5173 (proxies /api to port 3000)
 ```
 
-Open <http://localhost:5173>. The app starts empty; add shelves, boxes and items in the UI (see the [user guide](./USER-GUIDE.md)).
+Open <http://localhost:5173>. The app starts empty; add locations, containers and items in the UI (see the [user guide](./USER-GUIDE.md)).
 
 ## 2. Docker Compose
 
@@ -110,5 +110,5 @@ Out of the box **there is no login and everyone is an administrator**. After ins
 
 ## Backups and upgrades
 
-- In the app: **Settings (cog) → Backup & restore** downloads one JSON file with all data and photos; restoring replaces current data. Administrators only.
+- In the app: **cog menu → Admin → Backup & restore** downloads one JSON file with all data and photos; restoring replaces current data. Administrators only.
 - Take a backup before every upgrade. With PostgreSQL also use your normal `pg_dump` routine.

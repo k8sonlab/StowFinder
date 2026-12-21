@@ -48,7 +48,7 @@ export async function createCustomCategorySchema() {
     `CREATE TABLE IF NOT EXISTS entries (
       id ${id} PRIMARY KEY,
       category_id ${id} NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
-      container_id ${id} REFERENCES boxes(id),
+      container_id ${id} REFERENCES containers(id),
       quantity INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
       notes TEXT,
       created_at ${timestamp} DEFAULT CURRENT_TIMESTAMP,

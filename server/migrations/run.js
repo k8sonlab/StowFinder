@@ -2,6 +2,7 @@ import { initializeDatabase, isPostgresDB, closeDatabase, query, queryOne, exec,
 import { randomUUID } from 'crypto';
 import { createCustomCategorySchema } from './customCategories.js';
 import { addUserDisplayName } from './userDisplayName.js';
+import { renameLocationTables } from './renameLocationTables.js';
 import { migrateBuiltInCategories } from './builtinCategories.js';
 import dotenv from 'dotenv';
 
@@ -19,6 +20,10 @@ async function runMigrations() {
     }
     const isPG = isPostgresDB();
 
+    // Installs from before v2 call these tables shelves and boxes
+    // Under the lock shared by every server on this database, so two replicas starting together cannot both rename
+    await withDatabaseLock(() => renameLocationTables());
+
     if (isPG) {
       // PostgreSQL migrations
       const statements = [
@@ -29,7 +34,7 @@ async function runMigrations() {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )`,
         
-        `CREATE TABLE IF NOT EXISTS shelves (
+        `CREATE TABLE IF NOT EXISTS locations (
           id UUID PRIMARY KEY,
           shelf_code VARCHAR(50) NOT NULL UNIQUE,
           location VARCHAR(255) NOT NULL,
@@ -37,9 +42,9 @@ async function runMigrations() {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )`,
         
-        `CREATE TABLE IF NOT EXISTS boxes (
+        `CREATE TABLE IF NOT EXISTS containers (
           id UUID PRIMARY KEY,
-          shelf_id UUID REFERENCES shelves(id),
+          shelf_id UUID REFERENCES locations(id),
           storage_id VARCHAR(100) NOT NULL UNIQUE,
           box_name VARCHAR(255),
           box_type VARCHAR(100),
@@ -51,7 +56,7 @@ async function runMigrations() {
           name VARCHAR(255) NOT NULL,
           item_type VARCHAR(100),
           category_id UUID REFERENCES categories(id),
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           quantity INTEGER DEFAULT 0,
           notes TEXT,
           parameters JSONB,
@@ -75,7 +80,7 @@ async function runMigrations() {
           item_code VARCHAR(255) NOT NULL,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           category_id UUID REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -93,7 +98,7 @@ async function runMigrations() {
           material VARCHAR(255),
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           category_id UUID REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -108,7 +113,7 @@ async function runMigrations() {
           has_washer BOOLEAN DEFAULT false,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           category_id UUID REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -125,7 +130,7 @@ async function runMigrations() {
           flanged BOOLEAN DEFAULT false,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           category_id UUID REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -140,7 +145,7 @@ async function runMigrations() {
           flanged BOOLEAN DEFAULT false,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           category_id UUID REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -157,7 +162,7 @@ async function runMigrations() {
           material VARCHAR(255),
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           category_id UUID REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -171,7 +176,7 @@ async function runMigrations() {
           characteristic TEXT,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           category_id UUID REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -188,7 +193,7 @@ async function runMigrations() {
           rechargeable BOOLEAN DEFAULT FALSE,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           category_id UUID REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -202,7 +207,7 @@ async function runMigrations() {
           company VARCHAR(255),
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           category_id UUID REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -220,7 +225,7 @@ async function runMigrations() {
           company VARCHAR(255),
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id UUID REFERENCES boxes(id),
+          box_id UUID REFERENCES containers(id),
           category_id UUID REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -293,8 +298,8 @@ async function runMigrations() {
         `CREATE INDEX IF NOT EXISTS idx_items_category ON items(category_id)`,
         `CREATE INDEX IF NOT EXISTS idx_items_box ON items(box_id)`,
         `CREATE INDEX IF NOT EXISTS idx_items_name ON items(name)`,
-        `CREATE INDEX IF NOT EXISTS idx_boxes_shelf ON boxes(shelf_id)`,
-        `CREATE INDEX IF NOT EXISTS idx_boxes_storage_id ON boxes(storage_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_boxes_shelf ON containers(shelf_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_boxes_storage_id ON containers(storage_id)`,
         `CREATE INDEX IF NOT EXISTS idx_catalog_type ON catalog_enums(enum_type)`,
         `CREATE INDEX IF NOT EXISTS idx_rc_parts_box ON rc_parts(box_id)`,
         `CREATE INDEX IF NOT EXISTS idx_rc_parts_company ON rc_parts(company)`,
@@ -360,7 +365,7 @@ async function runMigrations() {
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`,
 
-        `CREATE TABLE IF NOT EXISTS shelves (
+        `CREATE TABLE IF NOT EXISTS locations (
           id TEXT PRIMARY KEY,
           shelf_code TEXT NOT NULL UNIQUE,
           location TEXT NOT NULL,
@@ -368,9 +373,9 @@ async function runMigrations() {
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`,
 
-        `CREATE TABLE IF NOT EXISTS boxes (
+        `CREATE TABLE IF NOT EXISTS containers (
           id TEXT PRIMARY KEY,
-          shelf_id TEXT REFERENCES shelves(id),
+          shelf_id TEXT REFERENCES locations(id),
           storage_id TEXT NOT NULL UNIQUE,
           box_name TEXT,
           box_type TEXT,
@@ -382,7 +387,7 @@ async function runMigrations() {
           name TEXT NOT NULL,
           item_type TEXT,
           category_id TEXT REFERENCES categories(id),
-          box_id TEXT REFERENCES boxes(id),
+          box_id TEXT REFERENCES containers(id),
           quantity INTEGER DEFAULT 0,
           notes TEXT,
           parameters TEXT,
@@ -406,7 +411,7 @@ async function runMigrations() {
           item_code TEXT NOT NULL,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id TEXT REFERENCES boxes(id),
+          box_id TEXT REFERENCES containers(id),
           category_id TEXT REFERENCES categories(id),
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -424,7 +429,7 @@ async function runMigrations() {
           material TEXT,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id TEXT REFERENCES boxes(id),
+          box_id TEXT REFERENCES containers(id),
           category_id TEXT REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -439,7 +444,7 @@ async function runMigrations() {
           has_washer BOOLEAN DEFAULT 0,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id TEXT REFERENCES boxes(id),
+          box_id TEXT REFERENCES containers(id),
           category_id TEXT REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -456,7 +461,7 @@ async function runMigrations() {
           flanged BOOLEAN DEFAULT 0,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id TEXT REFERENCES boxes(id),
+          box_id TEXT REFERENCES containers(id),
           category_id TEXT REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -473,7 +478,7 @@ async function runMigrations() {
           material TEXT,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id TEXT REFERENCES boxes(id),
+          box_id TEXT REFERENCES containers(id),
           category_id TEXT REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -487,7 +492,7 @@ async function runMigrations() {
           characteristic TEXT,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id TEXT REFERENCES boxes(id),
+          box_id TEXT REFERENCES containers(id),
           category_id TEXT REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -504,7 +509,7 @@ async function runMigrations() {
           rechargeable INTEGER DEFAULT 0,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id TEXT REFERENCES boxes(id),
+          box_id TEXT REFERENCES containers(id),
           category_id TEXT REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -518,7 +523,7 @@ async function runMigrations() {
           company TEXT,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id TEXT REFERENCES boxes(id),
+          box_id TEXT REFERENCES containers(id),
           category_id TEXT REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -536,7 +541,7 @@ async function runMigrations() {
           company TEXT,
           quantity INTEGER DEFAULT 0,
           notes TEXT,
-          box_id TEXT REFERENCES boxes(id),
+          box_id TEXT REFERENCES containers(id),
           category_id TEXT REFERENCES categories(id),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -609,8 +614,8 @@ async function runMigrations() {
         `CREATE INDEX IF NOT EXISTS idx_items_category ON items(category_id)`,
         `CREATE INDEX IF NOT EXISTS idx_items_box ON items(box_id)`,
         `CREATE INDEX IF NOT EXISTS idx_items_name ON items(name)`,
-        `CREATE INDEX IF NOT EXISTS idx_boxes_shelf ON boxes(shelf_id)`,
-        `CREATE INDEX IF NOT EXISTS idx_boxes_storage_id ON boxes(storage_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_boxes_shelf ON containers(shelf_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_boxes_storage_id ON containers(storage_id)`,
         `CREATE INDEX IF NOT EXISTS idx_catalog_type ON catalog_enums(enum_type)`,
         `CREATE INDEX IF NOT EXISTS idx_rc_parts_box ON rc_parts(box_id)`,
         `CREATE INDEX IF NOT EXISTS idx_rc_parts_company ON rc_parts(company)`,

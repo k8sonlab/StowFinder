@@ -239,9 +239,9 @@ export async function clearApplicationData({ preserveLocations = false } = {}) {
   const tables = [
     'entry_values', 'entries', 'category_field_options', 'category_fields',
     'items', 'rc_parts', 'screws', 'nuts', 'bearings', 'washers_bearings',
-    'oil_pastes', 'batteries', 'other_items', 'cables', 'boxes', 'shelves',
+    'oil_pastes', 'batteries', 'other_items', 'cables', 'containers', 'locations',
     'categories', 'catalog_enums'
-  ].filter(table => !preserveLocations || (table !== 'boxes' && table !== 'shelves'));
+  ].filter(table => !preserveLocations || (table !== 'containers' && table !== 'locations'));
   const database = getDatabase();
   if (isPostgres) {
     await database.query(`TRUNCATE TABLE ${tables.join(', ')}`);

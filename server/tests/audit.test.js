@@ -79,7 +79,7 @@ test('failed attempts are recorded with the reason, including refused content ty
   assert.equal(lastAudit().action, 'box.move');
   assert.equal(lastAudit().outcome, 'failure');
   assert.equal(lastAudit().status, 404);
-  assert.equal(lastAudit().reason, 'Box not found');
+  assert.equal(lastAudit().reason, 'Container not found');
   assert.equal(lastAudit().details.to_shelf_id, 's');
 
   const refused = await fetch(`${base}/api/backup/restore`, { method: 'POST', headers: { 'content-type': 'text/plain', origin: 'https://evil.example' }, body: 'x' });
@@ -89,31 +89,7 @@ test('failed attempts are recorded with the reason, including refused content ty
   assert.equal(lastAudit().status, 415);
 });
 
-test('items: create, quantity change (old and new), update fields and delete', async () => {
-  const created = await call('POST', '/api/items', { source_type: 'screw', name: 'M3 bolt', quantity: 5, notes: 'secret note' });
-  assert.equal(created.status, 201);
-  assert.deepEqual(lastAudit().details, { source_type: 'screw', name: 'M3 bolt', quantity: 5 });
-  const id = lastAudit().resource_id;
-  assert.equal(id, created.json.id);
-
-  await call('PATCH', `/api/items/${id}/quantity`, { source_type: 'screw', quantity: 9, expected_quantity: 5 });
-  assert.equal(lastAudit().action, 'item.quantity_change');
-  assert.deepEqual(lastAudit().details, { source_type: 'screw', from: 5, to: 9 });
-  await call('PATCH', `/api/items/${id}/quantity`, { source_type: 'screw', quantity: 1, expected_quantity: 5 });
-  assert.equal(lastAudit().outcome, 'failure');
-  assert.equal(lastAudit().status, 409);
-
-  await call('PUT', `/api/items/${id}`, { source_type: 'screw', name: 'M4 bolt', quantity: 9, notes: 'another secret' });
-  assert.equal(lastAudit().action, 'item.update');
-  assert.deepEqual(lastAudit().details.changed_fields, ['name', 'quantity', 'source_type']);
-
-  await call('DELETE', `/api/items/${id}?source_type=screw`);
-  assert.equal(lastAudit().action, 'item.delete');
-  assert.equal(lastAudit().details.source_type, 'screw');
-  assert.equal(JSON.stringify(lines).includes('secret'), false, 'notes are never logged');
-});
-
-test('shelves, boxes and field options', async () => {
+test('locations and containers', async () => {
   const shelf = (await call('POST', '/api/locations/shelves', { shelf_code: 'AU', location: 'Cellar' })).json;
   assert.equal(lastAudit().action, 'shelf.create');
   assert.deepEqual(lastAudit().details, { shelf_code: 'AU' });
@@ -136,13 +112,6 @@ test('shelves, boxes and field options', async () => {
   assert.equal(lastAudit().action, 'box.delete');
   await call('DELETE', `/api/locations/shelves/${shelf.id}`);
   assert.equal(lastAudit().action, 'shelf.delete');
-
-  await call('POST', '/api/enums/type/screw_material/value', { value: 'Brass & Co' });
-  assert.equal(lastAudit().action, 'enum.create');
-  assert.deepEqual(lastAudit().details, { enum_type: 'screw_material', value: 'Brass & Co' });
-  await call('DELETE', '/api/enums/type/screw_material/value/Brass%20%26%20Co');
-  assert.equal(lastAudit().action, 'enum.delete');
-  assert.deepEqual(lastAudit().details, { enum_type: 'screw_material', value: 'Brass & Co' });
 });
 
 test('photos: upload, rename, squares, replace and delete, without the picture itself', async () => {
@@ -264,11 +233,11 @@ test('an aborted request is audited once as aborted', async () => {
 });
 
 test('findAuditAction matches by method and path only', () => {
-  assert.equal(findAuditAction('GET', '/api/items'), null);
-  assert.equal(findAuditAction('DELETE', '/api/items/abc').action, 'item.delete');
+  assert.equal(findAuditAction('GET', '/api/entries'), null);
+  assert.equal(findAuditAction('DELETE', '/api/entries/abc').action, 'entry.delete');
   assert.equal(findAuditAction('PUT', '/api/photos/abc/hotspots').action, 'photo.save_squares');
   assert.equal(findAuditAction('GET', '/api/backup').action, 'backup.download');
-  assert.equal(findAuditAction('DELETE', '/api/items/a/quantity'), null);
+  assert.equal(findAuditAction('DELETE', '/api/entries/a/quantity'), null);
 });
 
 test('writeAudit adds the type and a timestamp', () => {

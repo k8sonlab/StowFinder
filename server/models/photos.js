@@ -95,7 +95,7 @@ export function validateHotspots(input) {
   });
 }
 
-const TARGET_TABLES = { shelf: 'shelves', box: 'boxes', photo: 'photos' };
+const TARGET_TABLES = { shelf: 'locations', box: 'containers', photo: 'photos' };
 
 export class Hotspot {
   // Each square with its link resolved to a name; `broken` means the shelf, box or photo no longer exists
@@ -104,8 +104,8 @@ export class Hotspot {
       SELECT h.id, h.photo_id, h.x, h.y, h.w, h.h, h.target_type, h.target_id, h.label,
         s.shelf_code, b.storage_id, b.box_name, p.caption AS photo_caption
       FROM photo_hotspots h
-      LEFT JOIN shelves s ON h.target_type = 'shelf' AND s.id = h.target_id
-      LEFT JOIN boxes b ON h.target_type = 'box' AND b.id = h.target_id
+      LEFT JOIN locations s ON h.target_type = 'shelf' AND s.id = h.target_id
+      LEFT JOIN containers b ON h.target_type = 'box' AND b.id = h.target_id
       LEFT JOIN photos p ON h.target_type = 'photo' AND p.id = h.target_id
       WHERE h.photo_id = ${ph(1)}
       ORDER BY h.sort_order, h.created_at, h.id`, [photoId]);
@@ -155,8 +155,8 @@ export class Hotspot {
     const rows = await query(`
       SELECT h.id AS hotspot_id, h.photo_id, h.w, h.h, s.shelf_code, b.storage_id
       FROM photo_hotspots h
-      LEFT JOIN shelves s ON h.target_type = 'shelf' AND s.id = h.target_id
-      LEFT JOIN boxes b ON h.target_type = 'box' AND b.id = h.target_id
+      LEFT JOIN locations s ON h.target_type = 'shelf' AND s.id = h.target_id
+      LEFT JOIN containers b ON h.target_type = 'box' AND b.id = h.target_id
       WHERE h.target_type IN ('shelf', 'box')
       ORDER BY h.created_at, h.id`);
     const best = new Map();

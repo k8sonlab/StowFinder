@@ -2,15 +2,15 @@ import { dumpTables, isPostgresDB, restoreTables } from '../db.js';
 import { ensureCopiedMarker, migrateBuiltInCategories } from '../migrations/builtinCategories.js';
 
 const BACKUP_FORMAT = 'inventory-backup';
-const BACKUP_VERSION = 3;
+const BACKUP_VERSION = 4;
 // Release of the app that wrote the backup (set at image build time), so a later release can tell which structure it holds
 const appVersion = () => process.env.APP_VERSION || 'dev';
 // Version 1 backups (made before location photos existed) can still be restored
-const SUPPORTED_BACKUP_VERSIONS = [1, 2, 3];
+const SUPPORTED_BACKUP_VERSIONS = [1, 2, 3, 4];
 
 // Parents first, so rows can be inserted in this order and deleted in reverse
 export const BACKUP_TABLES = [
-  'categories', 'shelves', 'boxes', 'category_fields', 'category_field_options', 'entries', 'entry_values',
+  'categories', 'locations', 'containers', 'category_fields', 'category_field_options', 'entries', 'entry_values',
   'catalog_enums', 'items', 'rc_parts', 'screws', 'nuts',
   'bearings', 'washers_bearings', 'oil_pastes',   'batteries', 'other_items', 'cables',
   'photos', 'photo_hotspots'
@@ -58,6 +58,10 @@ export function parseBackup(buffer) {
   // Every table must be present so that a partial file can never wipe data it does not replace.
   // Backups taken before the cables table existed legitimately have no cables.
   if (backup.tables.cables === undefined) backup.tables.cables = [];
+  // Backups made before 2.0 call locations "shelves" and containers "boxes"
+  for (const [old, current] of [['shelves', 'locations'], ['boxes', 'containers']]) {
+    if (backup.tables[current] === undefined && backup.tables[old] !== undefined) backup.tables[current] = backup.tables[old];
+  }
   // Backups taken before location photos existed have no photos
   for (const table of ['photos', 'photo_hotspots']) {
     if (backup.tables[table] === undefined) backup.tables[table] = [];

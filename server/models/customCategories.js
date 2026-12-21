@@ -431,14 +431,14 @@ function displayName(entry, fields, values) {
 async function containerExists(containerId) {
   if (!isValidId(containerId)) return null;
   const p = params();
-  return queryOne(`SELECT id FROM boxes WHERE id = ${p.add(containerId)}`, p.values);
+  return queryOne(`SELECT id FROM containers WHERE id = ${p.add(containerId)}`, p.values);
 }
 
 const ENTRY_SELECT = `
   SELECT e.*, c.name AS category_name, b.storage_id, b.box_name
   FROM entries e
   JOIN categories c ON c.id = e.category_id
-  LEFT JOIN boxes b ON b.id = e.container_id`;
+  LEFT JOIN containers b ON b.id = e.container_id`;
 
 export class Entry {
   // Adds each entry's values (keyed by field key) and its display name

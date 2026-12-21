@@ -6,15 +6,10 @@ const fieldNames = (body) => Object.keys(object(body)).filter((key) => !['notes'
 const forced = (req) => ['true', '1'].includes(String(req.query?.force));
 const decode = (value) => { try { return decodeURIComponent(value); } catch { return value; } };
 
-const sourceTypeOf = (req) => text(req.query?.source_type) ?? text(object(req.body).source_type) ?? text(object(req.body).item_type);
 
 // [method, path pattern, action, resource, details(req, responseBody, match)]
 // The first group of the pattern is the id of the thing acted on (when there is one).
 export const AUDIT_ACTIONS = [
-  ['POST', /^\/api\/items$/, 'item.create', 'item', (req) => ({ source_type: sourceTypeOf(req), name: text(object(req.body).name), quantity: object(req.body).quantity })],
-  ['PATCH', /^\/api\/items\/([^/]+)\/quantity$/, 'item.quantity_change', 'item', (req) => ({ source_type: text(object(req.body).source_type), from: object(req.body).expected_quantity, to: object(req.body).quantity })],
-  ['PUT', /^\/api\/items\/([^/]+)$/, 'item.update', 'item', (req) => ({ source_type: sourceTypeOf(req), changed_fields: fieldNames(req.body) })],
-  ['DELETE', /^\/api\/items\/([^/]+)$/, 'item.delete', 'item', (req) => ({ source_type: sourceTypeOf(req) })],
 
   ['POST', /^\/api\/categories$/, 'category.create', 'category', (req) => ({ name: text(object(req.body).name) })],
   ['PUT', /^\/api\/categories\/([^/]+)$/, 'category.update', 'category', (req) => ({ changed_fields: fieldNames(req.body) })],
@@ -43,8 +38,6 @@ export const AUDIT_ACTIONS = [
   ['PUT', /^\/api\/locations\/boxes\/([^/]+)$/, 'box.update', 'box', (req) => ({ changed_fields: fieldNames(req.body) })],
   ['DELETE', /^\/api\/locations\/boxes\/([^/]+)$/, 'box.delete', 'box', () => ({})],
 
-  ['POST', /^\/api\/enums\/type\/([^/]+)\/value$/, 'enum.create', 'enum', (req, body, match) => ({ enum_type: decode(match[1]), value: text(object(req.body).value) })],
-  ['DELETE', /^\/api\/enums\/type\/([^/]+)\/value\/(.+)$/, 'enum.delete', 'enum', (req, body, match) => ({ enum_type: decode(match[1]), value: text(decode(match[2])) })],
 
   ['POST', /^\/api\/photos$/, 'photo.upload', 'photo', (req, body) => ({ caption: text(req.query?.caption), size_bytes: object(body).size_bytes })],
   ['PUT', /^\/api\/photos\/([^/]+)\/image$/, 'photo.replace_image', 'photo', (req, body) => ({ size_bytes: object(body).size_bytes })],
