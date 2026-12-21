@@ -8,6 +8,21 @@
       <div class="header-row">
         <h1><BrandLogo />StowFinder</h1>
         <div class="header-menus">
+          <button
+            v-if="showSetupPrompt"
+            type="button"
+            class="status-badge no-admin"
+            title="No accounts exist yet, so anyone who can open this page can change everything. Click to create an administrator."
+            aria-label="No administrator yet. Create an administrator"
+            @click="setupOpen = true"
+          >NoAdmin</button>
+          <span
+            v-if="isReadOnly"
+            class="status-badge read-only"
+            role="status"
+            title="You have read-only access. Ask an administrator for write access to change anything."
+            aria-label="Read-only access"
+          >RO</span>
           <SettingsMenu :active="isManagePage" />
           <UserMenu v-if="!needsLogin" :active="isAccountPage" />
         </div>
@@ -15,14 +30,6 @@
     </header>
 
     <p v-if="!online" class="offline-banner" role="status">You are offline. Stock numbers cannot be loaded or saved until the connection is back.</p>
-
-    <p v-if="isReadOnly" class="offline-banner" role="status">You have read-only access. Ask an administrator for write access to change anything.</p>
-
-    <p v-if="showSetupPrompt" class="offline-banner setup-banner" role="status">
-      No accounts exist yet, so anyone who can open this page can change everything.
-      <button type="button" class="setup-link" @click="setupOpen = true">Create an administrator</button>
-      <button type="button" class="setup-link" @click="setupDismissed = true">Not now</button>
-    </p>
 
     <FirstAdminModal v-if="setupOpen" @close="setupOpen = false" @created="onAdminCreated" />
 
@@ -95,8 +102,7 @@ const { state: auth, needsLogin, isReadOnly } = useAuth();
 
 // First run: offer to create the first administrator until the person says "Not now" or an account exists
 const setupOpen = ref(false);
-const setupDismissed = ref(false);
-const showSetupPrompt = computed(() => auth.needs_setup && !setupDismissed.value && !setupOpen.value);
+const showSetupPrompt = computed(() => auth.needs_setup);
 const onAdminCreated = () => {
   setupOpen.value = false;
   router.push('/items');
@@ -178,15 +184,32 @@ watch(needsLogin, async (now, before) => {
 }
 
 
-.setup-link {
-  margin-left: 0.75rem;
-  padding: 0;
-  color: inherit;
-  background: none;
-  border: none;
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 999px;
   font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.status-badge.read-only {
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-color: var(--warning);
+}
+
+.status-badge.no-admin {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger);
   cursor: pointer;
 }
 
