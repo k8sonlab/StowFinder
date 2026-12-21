@@ -326,6 +326,19 @@ test('search covers notes, every kind of value, the category and the container',
   assert.deepEqual(await ids('%'), [a.id]);
   assert.deepEqual(await ids('_'), []);                  // _ is literal too
   assert.deepEqual(await ids('nothing like this'), []);
+
+  // Several words: every word must be found, each one in any field, the notes, the category or the container
+  assert.deepEqual(await ids('torch 2450'), [a.id]);               // notes + number value
+  assert.deepEqual(await ids('spares ultra 2031'), [a.id]);        // container + text + date
+  assert.deepEqual(await ids('energizer ultra'), []);              // found on different items, never on one
+  assert.deepEqual(await ids('torch   2450 '), [a.id]);            // extra spaces do not matter
+  // "Quoted text" has to match as it is written
+  assert.deepEqual(await ids('"torch spares"'), [a.id]);           // container name as one phrase
+  assert.deepEqual(await ids('"spares torch"'), []);               // the words are there, not in this order
+  assert.deepEqual(await ids('spares torch'), [a.id]);             // without quotes the order does not matter
+  assert.deepEqual(await ids('"for the" 2450'), [a.id]);           // a phrase together with a word
+  assert.deepEqual(await ids('"ultra 100'), [a.id]);               // a quote that is never closed takes the rest
+  assert.deepEqual(await ids('""'), (await ids('')));              // an empty phrase is ignored
   assert.equal((await ids('')).length, 2);
   assert.deepEqual(await ids('', `&container_id=${box.id}`), [a.id]);
   assert.equal((await ok('GET', `/entries?category_id=${category.id}&search=${encodeURIComponent('  ultra  ')}`)).length, 1);

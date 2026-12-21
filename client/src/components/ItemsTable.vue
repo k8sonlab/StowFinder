@@ -84,6 +84,7 @@
 
 <script setup>
 import AppIcon from './AppIcon.vue';
+import { searchTerms } from '../utils/searchTerms.js';
 import { computed, ref, watch } from 'vue';
 import QuantityEditor from './QuantityEditor.vue';
 import { useAuth } from '../composables/useAuth.js';
@@ -160,8 +161,12 @@ watch(totalPages, (total) => {
   if (total > 0 && page.value > total) goToPage(total);
 });
 
-const notesMatchSearch = (item) =>
-  Boolean(props.searchQuery && item.notes && item.notes.toLowerCase().includes(props.searchQuery.toLowerCase()));
+// Notes are shown next to the row when any search term (a word, or a "quoted phrase") is found in them
+const notesMatchSearch = (item) => {
+  if (!item.notes) return false;
+  const notes = item.notes.toLowerCase();
+  return searchTerms(props.searchQuery).some((term) => notes.includes(term.toLowerCase()));
+};
 
 const isBlank = (value) => value === '-' || value === '' || value === null || value === undefined;
 
