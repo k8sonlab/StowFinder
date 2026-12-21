@@ -22,7 +22,7 @@ if (process.env.TEST_DB_MODE === 'postgres') {
 
 const { initializeDatabase, closeDatabase, query, queryOne, exec, isPostgresDB } = await import('../db.js');
 const { runMigrations } = await import('../migrations/run.js');
-const { BUILT_IN_CATEGORIES, COPIED_MARKER, legacyRowIds, migrateBuiltInCategories } = await import('../migrations/builtinCategories.js');
+const { BUILT_IN_CATEGORIES, COPIED_MARKER, migrateBuiltInCategories } = await import('../migrations/builtinCategories.js');
 const { Entry, CategoryField } = await import('../models/customCategories.js');
 const { Category } = await import('../models/index.js');
 const { v4: uuid } = await import('uuid');
@@ -196,16 +196,6 @@ test('the old rows are copied once: later edits, deletes and old-table changes a
   assert.ok(await entryOf(ids.rc));
   assert.equal((await entryOf(ids.screw)).quantity, 41);
   assert.equal(Number((await queryOne('SELECT COUNT(*) AS count FROM screws')).count), 1);
-});
-
-test('a forced copy can skip the old rows that existed before (a spreadsheet import must not bring deleted entries back)', async () => {
-  const known = await legacyRowIds();
-  assert.ok(known.has(ids.rc) && known.has(ids.screw));
-  await Entry.delete(ids.rc);
-  await migrateBuiltInCategories({ force: true, skipIds: known });
-  assert.equal(await entryOf(ids.rc), undefined);
-  await migrateBuiltInCategories({ force: true, skipIds: new Set([ids.screw]) });
-  assert.ok(await entryOf(ids.rc));
 });
 
 test('fields and options edited after the migration are not changed by it', async () => {

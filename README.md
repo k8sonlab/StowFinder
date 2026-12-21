@@ -50,9 +50,7 @@ inventory/
 │   ├── docker-compose.yml
 │   └── kubernetes.yaml
 ├── scripts/            # Utility scripts
-│   ├── setup.js       # One-command setup
-│   └── analyze-excel.js
-└── Generic Items Storage.xlsx  # Your inventory data
+│   └── coverage-report.mjs
 ```
 
 ## Features
@@ -60,7 +58,6 @@ inventory/
 - ✅ **Dual Database Support**: Choose between SQLite (local) or PostgreSQL (production) via env variable
 - ✅ **Multiple Item Types**: Screws, Nuts, Bearings, RC Parts, Oils/Pastes, Batteries, and more
 - ✅ **Hierarchical Storage**: Shelves → Boxes → Items
-- ✅ **Excel Import**: Automatically imports all data from your Excel file
 - ✅ **Search & Filter**: Find items by name, location, or category
 - ✅ **Dynamic Parameters**: Different item types have different parameters (stored as JSON)
 - ✅ **Quantity Tracking**: Keep track of stock levels
@@ -89,9 +86,8 @@ cd server && npm install
 cd ../client && npm install
 cd ..
 
-# Create database and import Excel data
+# Create the database
 npm run migrate
-npm run import-excel
 
 # Start servers
 cd server && npm run dev    # Terminal 1
@@ -117,7 +113,6 @@ The header version is embedded at frontend build time using `VITE_APP_VERSION`. 
 2. Run setup:
    ```bash
    npm run migrate
-   npm run import-excel
    ```
 
 ### Docker Setup
@@ -216,27 +211,9 @@ If you ever lock yourself out, run `UPDATE app_settings SET value = 'false' WHER
 
 ## Data Structure
 
-### Clean re-import
+The spreadsheet import was removed in v2 (CSV import is planned). The tables below are the old built-in structure; v2 turns each into a category with its own fields.
 
-By default, imports can append duplicate items (for example, screws). To replace all application data with the workbook:
-
-```bash
-cd server
-npm run import-excel -- ../g.xlsx --clean
-
-# Keep existing shelves and boxes, but clear everything else before importing:
-npm run import-excel -- ../g.xlsx --empty
-```
-
-`--clean` deletes **all inventory items, shelves, boxes, categories, and dropdown values** from the configured database before importing. It preserves the tables and schema. Back up the database first and stop other application writers during the import. The clear operation is atomic, but the subsequent import is not: an import failure can leave partially imported data. Fix the error and retry with `--clean`.
-
-`--empty` preserves existing shelves and boxes (including their IDs), but clears all inventory items, categories, and dropdown values before importing. Shelves and boxes from the workbook are then reused or created as usual. Both reset modes remove data not present in the workbook, except the locations preserved by `--empty`. The flags cannot be combined.
-
-The workbook is read and required sheets are checked before clearing. Missing files, unreadable workbooks, or missing required sheets do not clear data. Use `npm run import-excel -- --help` for usage. Omitting both flags preserves the existing import behavior.
-
-Your Excel file has the following structure:
-
-| Sheet | Purpose | Key Fields |
+| Old table | Purpose | Key Fields |
 |-------|---------|-----------|
 | **Shelves** | Storage locations (e.g., Brown Kallax, White Shelf) | Shelf ID, Location, Notes |
 | **Boxes** | Physical containers within shelves | Shelf ID, Storage ID (S11-B01), Box Name, Box Type |
@@ -244,13 +221,13 @@ Your Excel file has the following structure:
 | **Nut** | Fasteners | Size, Type, Color, Washer, Storage ID, Amount |
 | **Bearings** | Rolling elements | Type, Model Type, ID, OD, Width, Storage ID, Amount |
 | **Other Items** | Miscellaneous parts | Item Type, Name, Storage ID, Amount |
-| **Cables** | Cables and adapters (created by the migration; no Excel sheet) | Type, End A, End B, Length, Gauge, Color, Name, Company, Storage ID, Amount |
+| **Cables** | Cables and adapters (created by the migration) | Type, End A, End B, Length, Gauge, Color, Name, Company, Storage ID, Amount |
 | **RC Parts** | RC model parts | Company, Model, Item Type, Part Number, Storage ID, Amount |
 | **OilsPAstes** | Lubricants | Company, Type, Weight/Type, ML, Storage ID, Amount |
 | **Batteries** | Power sources | Type, Amount, Model, Expiration |
 | **Types Catalog** | Reference data for enums | Head Types, Thread Types, Drive Types, Colors, etc. |
 
-All inventory items are linked to boxes via the **Storage ID** field, which is the unique identifier for each box.
+All inventory items are linked to boxes (containers).
 
 ## API Endpoints
 
@@ -269,7 +246,7 @@ Frontend structure: components use `<script setup>`; navigation uses `vue-router
 
 The Items page is split into small parts. `views/ItemsView.vue` only wires them together; `components/ItemsTable.vue` renders the table, sorting and pagination from the column lists in `config/tableColumns.js`; `components/ItemFormModal.vue` is the add/edit dialog, rendered from the per-category definitions in `config/itemForms.js` (fields, defaults, how to read an item and how to build the API payload); `composables/useItemsSearch.js` holds loading, search debounce and stale-response handling. To add or change a kind of item, edit the two files in `config/`.
 
-To also run the PostgreSQL Excel-import integration test and run the quantity API tests against PostgreSQL, set `TEST_POSTGRES_URL` to a PostgreSQL connection URL when running `npm test`. Tests create and remove their own isolated databases; the test user needs `CREATE DATABASE` permission. They cover floating-to-integer quantity migration, rounding down imported quantities, decimal dimensions, and quantity-only updates for every item source. Without this variable, the import integration test is skipped and quantity API tests use SQLite.
+To also run the PostgreSQL integration tests and the quantity API tests against PostgreSQL, set `TEST_POSTGRES_URL` to a PostgreSQL connection URL when running `npm test`. Tests create and remove their own isolated databases; the test user needs `CREATE DATABASE` permission. They cover floating-to-integer quantity migration, rounding down imported quantities, decimal dimensions, and quantity-only updates for every item source. Without this variable, the PostgreSQL tests are skipped and quantity API tests use SQLite.
 
 ### Items
 - `GET /api/items` - List all items (supports filters: search, category_id, box_id, item_type)
@@ -290,7 +267,6 @@ Search runs 350 ms after typing stops, rather than on every keystroke. Press Ent
 Use a separate database to avoid changing your usual inventory. From `server/`:
 
 ```bash
-DB_TYPE=sqlite DB_FILE=/tmp/inventory-demo.db npm run import-excel -- ../g.xlsx --clean
 DB_TYPE=sqlite DB_FILE=/tmp/inventory-demo.db npm start
 ```
 
@@ -381,28 +357,14 @@ shelves (1) ──→ (n) boxes ──→ (n) items ──→ categories
 - **SQLite**: Single `inventory.db` file in project root
 - **PostgreSQL**: Full relational database in your K8s cluster
 
-Quantities use `INTEGER` columns in PostgreSQL and new SQLite tables. Existing SQLite tables keep their column affinity but their stored quantities are rounded down and application writes enforce whole numbers. Excel imports round fractional quantities down (`1.5` becomes `1`); API and item-editor writes reject fractions. Dimensions such as ID, OD, and thickness retain decimal precision.
+Quantities use `INTEGER` columns in PostgreSQL and new SQLite tables. Existing SQLite tables keep their column affinity but their stored quantities are rounded down and application writes enforce whole numbers. API and item-editor writes reject fractions. Dimensions such as ID, OD, and thickness retain decimal precision.
 
 Existing PostgreSQL floating/numeric quantity columns are converted to `INTEGER` automatically on backend startup or with `cd server && npm run migrate`, explicitly rounding down with `floor(quantity)`. SQLite migrations also round existing fractional quantities down. Whole-number values and defaults are preserved. Back up first: discarded fractional parts cannot be recovered by reversing the migration. Values outside PostgreSQL's integer range cause migration failure instead of silently overflowing.
 
 ## Customization
 
-### Add New Item Type
-1. Create a new sheet in Excel with your data
-2. Add row parsing in `server/utils/importExcel.js`
-3. Create new category: `await Category.create('Your Type')`
-4. Store item-specific data in the `parameters` JSON field
-
-### Modify Parameters for an Item Type
-Edit the `parameters` object in `importExcel.js` for each item type:
-
-```javascript
-parameters: {
-  size: row['Size'],
-  custom_field: row['Custom Field'],
-  another_field: row['Another Field']
-}
-```
+### Add a new kind of item
+Create a category in the app and give it its own fields (category builder, coming in v2).
 
 ### Add Frontend Fields
 Update Vue components in `client/src/views/ItemsView.vue` to display custom parameters based on `item_type`.
@@ -418,18 +380,13 @@ docker ps
 psql -U inventory_user -d inventory_db
 ```
 
-### Excel Import Fails
-- Ensure `Generic Items Storage.xlsx` is in the project root
-- Check that PostgreSQL is running and migrations completed
-- Run: `node scripts/analyze-excel.js` to debug Excel structure
-
 ### Port Already in Use
 - Backend (3000): `npm run dev -- --port 3001`
 - Frontend (5173): `npm run dev -- --port 5174`
 
 ## Next Steps
 
-1. Import your inventory (`npm run import-excel`) or start adding items in the app.
+1. Start adding items in the app.
 2. Set up shelves and boxes under **Manage Locations**, and optionally photos of your storage.
 3. Turn on login under **Settings** once you have created an administrator account, and set up backups.
 4. Read the [user guide](docs/USER-GUIDE.md).

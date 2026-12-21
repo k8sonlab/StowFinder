@@ -656,7 +656,7 @@ async function runMigrations() {
 
     await createCustomCategorySchema();
 
-    // Cables has no Excel sheet, so its category is created here rather than by the importer
+    // Cables has no old table, so its category is created here
     if (!(await queryOne(`SELECT id FROM categories WHERE name = ${isPostgresDB() ? '$1' : '?'}`, ['Cables']))) {
       await exec(`INSERT INTO categories (id, name) VALUES (${isPostgresDB() ? '$1, $2' : '?, ?'})`, [randomUUID(), 'Cables']);
     }

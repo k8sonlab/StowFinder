@@ -243,17 +243,8 @@ async function alreadyCopied() {
 // The first run rebuilds the entries of the built-in categories from the old tables, so changes made in the old screens
 // since the last start (earlier betas copied them on every start) are not lost and deleted items do not come back.
 // force: only copy the old rows that have no entry yet, keeping every entry as it is (a restored 1.x backup)
-// rebuild: rebuild the entries of the built-in categories from the old tables again (after the spreadsheet import writes them)
-// skipIds: with force, old rows with these ids are not copied (rows that already existed before a spreadsheet import)
-export async function legacyRowIds() {
-  const ids = new Set();
-  for (const spec of BUILT_IN_CATEGORIES) {
-    for (const source of spec.sources) for (const row of await readSource(source)) ids.add(row.id);
-  }
-  return ids;
-}
-
-export async function migrateBuiltInCategories({ force = false, rebuild = false, skipIds = null } = {}) {
+// rebuild: rebuild the entries of the built-in categories from the old tables again
+export async function migrateBuiltInCategories({ force = false, rebuild = false } = {}) {
   const firstRun = rebuild || (!force && !(await alreadyCopied()));
   const copy = force || firstRun;
   const existingIds = copy && !firstRun ? new Set((await query('SELECT id FROM entries')).map((entry) => entry.id)) : new Set();
@@ -303,7 +294,7 @@ export async function migrateBuiltInCategories({ force = false, rebuild = false,
     if (!copy) continue;
 
     for (const row of rows) {
-      if (existingIds.has(row.id) || (skipIds && skipIds.has(row.id))) continue;
+      if (existingIds.has(row.id)) continue;
       const containerId = row.box_id && boxIds.has(row.box_id) ? row.box_id : null;
       const quantity = Math.max(0, Math.trunc(Number(row.quantity) || 0));
       const now = isPostgresDB() ? 'NOW()' : "datetime('now')";

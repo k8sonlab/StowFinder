@@ -27,7 +27,7 @@ cd server && npm run dev     # API on http://localhost:3000, creates inventory.d
 cd client && npm run dev     # web app on http://localhost:5173 (proxies /api to port 3000)
 ```
 
-Open <http://localhost:5173>. The app starts empty; add shelves, boxes and items in the UI (see the [user guide](./USER-GUIDE.md)), or [import an Excel workbook](#importing-an-excel-workbook).
+Open <http://localhost:5173>. The app starts empty; add shelves, boxes and items in the UI (see the [user guide](./USER-GUIDE.md)).
 
 ## 2. Docker Compose
 
@@ -107,15 +107,6 @@ All settings are environment variables of the API.
 ## Securing the install
 
 Out of the box **there is no login and everyone is an administrator**. After installing, open the app, go to **Settings**, create an administrator account and turn on **Require login** (or set the visitor level to Read). If the app is reachable from outside your network, also put it behind HTTPS (the Android install and secure cookies need it).
-
-## Importing an Excel workbook
-
-Optional, for migrating an existing spreadsheet (sheets such as Shelves, Boxes, Screws, Nut, Bearings; see the README's *Data Structure*). From `server/`, with the same `DB_*` variables as the API:
-
-```bash
-npm run import-excel -- ../my-inventory.xlsx            # add to existing data
-npm run import-excel -- ../my-inventory.xlsx --clean    # replace everything (back up first)
-```
 
 ## Backups and upgrades
 
