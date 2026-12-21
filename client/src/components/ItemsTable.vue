@@ -88,7 +88,7 @@ import { computed, ref, watch } from 'vue';
 import QuantityEditor from './QuantityEditor.vue';
 import { useAuth } from '../composables/useAuth.js';
 import { loadLocationPhotos, photoLinkFor } from '../composables/useLocationPhotos.js';
-import { columnsForFields, entryName, sortEntries } from '../config/entryFields.js';
+import { columnsForFields, entryName, fieldSortKey, sortEntries } from '../config/entryFields.js';
 
 const PAGE_SIZE = 20;
 const { canWrite } = useAuth();
@@ -117,7 +117,10 @@ const storageText = (item) => item.storage_id || item.box_name || '-';
 const chosenSort = ref(null);
 const sortOrder = ref('asc');
 // The first important field, else the first field
-const defaultSortKey = computed(() => (props.fields.find((field) => field.is_important) ?? props.fields[0])?.key ?? 'quantity');
+const defaultSortKey = computed(() => {
+  const field = props.fields.find((item) => item.is_important) ?? props.fields[0];
+  return field ? fieldSortKey(field.key) : 'quantity';
+});
 const sortBy = computed(() => chosenSort.value ?? defaultSortKey.value);
 
 watch(() => props.categoryId, () => {

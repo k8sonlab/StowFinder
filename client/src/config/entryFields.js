@@ -1,4 +1,3 @@
-import { formatExpirationDate } from '../utils/dates.js';
 
 // Everything the screens know about a category comes from its field definitions:
 // the table columns, the form inputs and the values sent to the server.
@@ -27,13 +26,24 @@ export function expiryStatus(field, value, now = new Date()) {
   return '';
 }
 
+// A YYYY-MM-DD date shown as that calendar day, whatever the time zone (a UTC midnight would show the day before in the west)
+function formatDay(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
+  if (!match) return String(value);
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+// Sort identifiers of the field columns, so a field called "quantity" or "storage" cannot take over the fixed columns
+export const fieldSortKey = (key) => `field:${key}`;
+
 const isEmpty = (value) => value === null || value === undefined || value === '';
 
 function cellText(field, value) {
   if (isEmpty(value)) return '-';
   switch (field.type) {
     case 'boolean': return value ? '🟢' : '⚪';
-    case 'expiry': return formatExpirationDate(value);
+    case 'expiry': return formatDay(value);
     default: return String(value);
   }
 }
@@ -52,7 +62,7 @@ function sortValue(field, value) {
 // and an important field gets the `important` class (the blue text)
 export function columnsForFields(fields) {
   return fields.map((field) => ({
-    key: field.key,
+    key: fieldSortKey(field.key),
     label: field.label,
     cellClass: ['field-cell', `type-${field.type}`, field.is_important ? 'important' : ''].filter(Boolean).join(' '),
     value: (entry) => cellText(field, entry.values?.[field.key]),

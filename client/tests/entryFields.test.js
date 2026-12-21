@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  blankValues, columnsForFields, daysUntil, entryName, expiryStatus, sortCompare, sortEntries, valuesFromEntry, valuesPayload
+  blankValues, columnsForFields, daysUntil, entryName, expiryStatus, fieldSortKey, sortCompare, sortEntries, valuesFromEntry, valuesPayload
 } from '../src/config/entryFields.js';
 
 const field = (key, type, extra = {}) => ({ id: `f-${key}`, key, label: key.toUpperCase(), type, is_important: false, ...extra });
@@ -41,7 +41,7 @@ describe('columns', () => {
   const entry = { values: { size: 'M3', on: true, mah: 0, when: '2999-02-03' } };
 
   it('has one column per field, in order, with its label', () => {
-    expect(columns.map((column) => [column.key, column.label])).toEqual([['size', 'SIZE'], ['on', 'ON'], ['mah', 'MAH'], ['when', 'WHEN']]);
+    expect(columns.map((column) => [column.key, column.label])).toEqual([['field:size', 'SIZE'], ['field:on', 'ON'], ['field:mah', 'MAH'], ['field:when', 'WHEN']]);
     expect(columns[0].cellClass).toContain('important');
     expect(columns[1].cellClass).not.toContain('important');
   });
@@ -78,10 +78,21 @@ describe('sorting entries', () => {
   const ids = (sorted) => sorted.map((entry) => entry.id);
 
   it('sorts by a field with numbers in mind, by quantity, and by container', () => {
-    expect(ids(sortEntries(entries, columns, 'size', 'asc'))).toEqual(['c', 'b', 'a']);
-    expect(ids(sortEntries(entries, columns, 'size', 'desc'))).toEqual(['a', 'b', 'c']);
+    expect(ids(sortEntries(entries, columns, fieldSortKey('size'), 'asc'))).toEqual(['c', 'b', 'a']);
+    expect(ids(sortEntries(entries, columns, fieldSortKey('size'), 'desc'))).toEqual(['a', 'b', 'c']);
     expect(ids(sortEntries(entries, columns, 'quantity', 'asc'))).toEqual(['c', 'a', 'b']);
     expect(ids(sortEntries(entries, columns, 'storage', 'asc'))).toEqual(['b', 'c', 'a']);
+  });
+
+  it('does not mix up fields called quantity or storage with the built-in columns', () => {
+    const custom = columnsForFields([field('quantity', 'integer'), field('storage', 'text')]);
+    expect(custom.map((column) => column.key)).toEqual(['field:quantity', 'field:storage']);
+    const rows = [
+      { id: 'x', quantity: 1, values: { quantity: 9, storage: 'a' } },
+      { id: 'y', quantity: 2, values: { quantity: 1, storage: 'b' } }
+    ];
+    expect(ids(sortEntries(rows, custom, 'quantity', 'desc'))).toEqual(['y', 'x']);
+    expect(ids(sortEntries(rows, custom, 'field:quantity', 'asc'))).toEqual(['y', 'x']);
   });
 
   it('keeps the given order for an unknown key and never changes the original list', () => {

@@ -631,8 +631,8 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
       console.log(`  ✓ Imported ${batteriesData.length} battery entries`);
     }
 
-    // The screens show entries, so the rows just imported (and the cleared ones after --clean/--empty) are carried over
-    await migrateBuiltInCategories({ rebuild: true });
+    // The screens show entries, so the rows just imported are added as entries; entries that already exist stay as they are
+    await migrateBuiltInCategories({ force: true });
 
     console.log('\n✅ All data imported successfully!\n');
     console.log('Summary:');
