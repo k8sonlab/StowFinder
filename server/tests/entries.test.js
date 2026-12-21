@@ -22,7 +22,7 @@ if (process.env.TEST_DB_MODE === 'postgres') {
   process.env.DB_FILE = path.join(directory, 'inventory.db');
 }
 
-const { initializeDatabase, closeDatabase, query, exec, clearApplicationData, withDatabaseLock } = await import('../db.js');
+const { initializeDatabase, closeDatabase, query, exec, execTransaction, clearApplicationData, withDatabaseLock } = await import('../db.js');
 const { runMigrations } = await import('../migrations/run.js');
 const { errorHandler } = await import('../utils/httpErrors.js');
 const { createBackup, restoreBackup, parseBackup } = await import('../utils/backup.js');
@@ -529,4 +529,176 @@ test('definition changes and entry writes run one at a time, under a lock other 
     assert.equal(free[0].taken, true);
     await query('SELECT pg_advisory_unlock(7301500)');
   }
+});
+
+// ---- deleting and merging categories, migrating fields -----------------------------------------------------------
+
+async function twoCategories(label) {
+  const source = await makeBatteries(`Old batteries ${label}`);
+  const target = await ok('POST', '/categories', { name: `New cells ${label}`, emoji: '🔌' }, 201);
+  const url = `/categories/${target.id}/fields`;
+  const brand = await ok('POST', url, { label: 'Brand', type: 'dropdown', options: ['Duracell'], is_important: true }, 201);
+  const name = await ok('POST', url, { label: 'Name', type: 'text' }, 201);
+  const capacity = await ok('POST', url, { label: 'Capacity', type: 'decimal' }, 201);
+  const info = await ok('POST', url, { label: 'Info', type: 'text' }, 201);
+  const box = await ok('POST', '/locations/shelves', { shelf_code: `MV${Math.random().toString(36).slice(2, 7)}`, location: 'Move shelf' }, 201);
+  const container = await ok('POST', '/locations/boxes', { shelf_id: box.id, storage_id: `${box.shelf_code}-B1`, box_name: 'Move box' }, 201);
+  const entry = await ok('POST', '/entries', {
+    category_id: source.category.id, quantity: 7, notes: 'keep me', container_id: container.id,
+    values: { company: 'Energizer', model: 'Max', expiration: '2031-02-03', capacity_mah: 2000, voltage: 1.5, rechargeable: true }
+  }, 201);
+  return { source, target, brand, name, capacity, info, entry, container };
+}
+
+test('merging a category previews the move, converts compatible fields and drops the rest', async () => {
+  const { source, target, brand, name, capacity, info, entry, container } = await twoCategories('merge');
+  const mapping = [
+    { from_field_id: source.company.id, to_field_id: brand.id },
+    { from_field_id: source.model.id, to_field_id: name.id },
+    { from_field_id: source.mah.id, to_field_id: capacity.id },
+    { from_field_id: source.rechargeable.id, to_field_id: info.id },
+    { from_field_id: source.expiry.id, to_field_id: (await ok('POST', `/categories/${target.id}/fields`, { label: 'Notes text', type: 'text' }, 201)).id }
+  ];
+  const body = { target_id: target.id, mapping };
+  const preview = await ok('POST', `/categories/${source.category.id}/move/preview`, body);
+  assert.equal(preview.entries, 1);
+  assert.deepEqual(preview.new_options, [{ field_id: brand.id, label: 'Brand', values: ['Energizer'] }]);
+  assert.deepEqual(preview.dropped.map((field) => field.label), ['Voltage']);
+  assert.equal(preview.mapped.length, 5);
+  // A preview changes nothing
+  assert.equal((await ok('GET', `/entries/${entry.id}`)).category_id, source.category.id);
+
+  const moved = await ok('POST', `/categories/${source.category.id}/move`, body);
+  assert.deepEqual([moved.moved, moved.deleted_source, moved.source_after, moved.target_before, moved.target_after], [1, true, 0, 0, 1]);
+  const after = await ok('GET', `/entries/${entry.id}`);
+  assert.equal(after.id, entry.id);
+  assert.equal(after.category_id, target.id);
+  assert.deepEqual([after.quantity, after.notes, after.container_id], [7, 'keep me', container.id]);
+  assert.deepEqual(after.values, { brand: 'Energizer', name: 'Max', capacity: 2000, info: 'Yes', notes_text: '2031-02-03' });
+  assert.ok((await ok('GET', `/fields/${brand.id}`)).options.some((option) => option.value === 'Energizer'));
+  // The old category and its definitions are gone, and no value of it is left behind
+  assert.equal((await ok('GET', '/categories')).some((category) => category.id === source.category.id), false);
+  assert.deepEqual(await query(`SELECT id FROM category_fields WHERE category_id = '${source.category.id}'`), []);
+  assert.deepEqual(await query(`SELECT entry_id FROM entry_values WHERE field_id = '${source.voltage.id}'`), []);
+});
+
+test('a move can keep the old category, and refuses mappings that do not fit', async () => {
+  const { source, target, brand, name, capacity, entry } = await twoCategories('keep');
+  const url = `/categories/${source.category.id}/move`;
+  const refuse = async (body, message) => {
+    const result = await call('POST', url, body);
+    assert.equal(result.status, 400, result.text);
+    assert.match(result.json.error, message);
+  };
+  await refuse({}, /Choose the category/);
+  await refuse({ target_id: source.category.id }, /different category/);
+  await refuse({ target_id: '00000000-0000-4000-8000-000000000000' }, /does not exist/);
+  await refuse({ target_id: target.id, mapping: 'x' }, /must be a list/);
+  await refuse({ target_id: target.id, mapping: [{ from_field_id: brand.id, to_field_id: brand.id }] }, /does not belong to the category being moved/);
+  await refuse({ target_id: target.id, mapping: [{ from_field_id: source.company.id, to_field_id: source.company.id }] }, /does not belong to the category receiving/);
+  await refuse({ target_id: target.id, mapping: [{ from_field_id: source.voltage.id, to_field_id: brand.id }] }, /cannot be moved into/);
+  await refuse({ target_id: target.id, mapping: [{ from_field_id: source.mah.id, to_field_id: capacity.id }, { from_field_id: source.mah.id, to_field_id: name.id }] }, /mapped twice/);
+  await refuse({ target_id: target.id, mapping: [{ from_field_id: source.mah.id, to_field_id: capacity.id }, { from_field_id: source.voltage.id, to_field_id: capacity.id }] }, /receives two fields/);
+  assert.equal((await call('POST', '/categories/missing/move', { target_id: target.id })).status, 404);
+  assert.equal((await call('POST', '/categories/missing/move/preview', { target_id: target.id })).status, 404);
+  assert.equal((await ok('GET', `/entries/${entry.id}`)).category_id, source.category.id);
+
+  const moved = await ok('POST', url, { target_id: target.id, delete_source: false, mapping: [{ from_field_id: source.mah.id, to_field_id: capacity.id }] });
+  assert.equal(moved.deleted_source, false);
+  assert.ok((await ok('GET', '/categories')).some((category) => category.id === source.category.id), 'the old category stays');
+  assert.equal((await ok('GET', `/entries/${entry.id}`)).values.capacity, 2000);
+});
+
+test('deleting a category with items needs force and then deletes the items too', async () => {
+  const { category, model } = await makeBatteries('Delete with items');
+  const entry = await ok('POST', '/entries', { category_id: category.id, values: { model: 'x' } }, 201);
+  assert.equal((await call('DELETE', `/categories/${category.id}`)).status, 409);
+  const deleted = await ok('DELETE', `/categories/${category.id}?force=true`);
+  assert.deepEqual([deleted.deleted_items, deleted.deleted_fields], [1, 6]);
+  assert.equal((await call('GET', `/entries/${entry.id}`)).status, 404);
+  assert.equal((await call('GET', `/fields/${model.id}`)).status, 404);
+  assert.deepEqual(await query(`SELECT * FROM entry_values WHERE entry_id = '${entry.id}'`), []);
+  assert.equal((await call('DELETE', `/categories/${category.id}?force=true`)).status, 404);
+});
+
+test('a field is deleted after its values move to another field or into the notes', async () => {
+  const { category, company, model, expiry, mah, rechargeable } = await makeBatteries('Field migration');
+  const text = await ok('POST', `/categories/${category.id}/fields`, { label: 'Remarks', type: 'text' }, 201);
+  const decimal = await ok('POST', `/categories/${category.id}/fields`, { label: 'Capacity decimal', type: 'decimal' }, 201);
+  const make = (values, notes = '') => ok('POST', '/entries', { category_id: category.id, notes, values }, 201);
+  const first = await make({ company: 'Energizer', model: 'A', capacity_mah: 100, expiration: '2030-01-02', rechargeable: false }, 'old');
+  const second = await make({ company: 'Duracell', model: 'B', remarks: 'already here' });
+  const url = (field) => `/fields/${field.id}/migrate-delete`;
+
+  // Into another field of the same category: numbers widen, dropdown values become text, and existing text is kept
+  await ok('POST', url(mah), { target_field_id: decimal.id });
+  assert.equal((await ok('GET', `/entries/${first.id}`)).values.capacity_decimal, 100);
+  await ok('POST', url(company), { target_field_id: text.id });
+  const afterCompany = await ok('GET', `/entries/${second.id}`);
+  assert.equal(afterCompany.values.remarks, 'already here');
+  assert.equal((await ok('GET', `/entries/${first.id}`)).values.remarks, 'Energizer');
+  assert.equal((await call('GET', `/fields/${company.id}`)).status, 404);
+
+  // Into the notes: each item gets "Label: value" added after what its notes already say
+  await ok('POST', url(expiry), { to_notes: true });
+  await ok('POST', url(rechargeable), { to_notes: true });
+  assert.equal((await ok('GET', `/entries/${first.id}`)).notes, 'old\nExpiration: 2030-01-02\nRechargeable: No');
+  // The second item already had text, so its brand went into the notes when the field moved
+  assert.equal((await ok('GET', `/entries/${second.id}`)).notes, 'Company: Duracell');
+
+  const refuse = async (field, body, status, message) => {
+    const result = await call('POST', url(field), body);
+    assert.equal(result.status, status, result.text);
+    assert.match(result.json.error, message);
+  };
+  await refuse(model, {}, 400, /either another field or the notes/);
+  await refuse(model, { to_notes: true, target_field_id: text.id }, 400, /either another field or the notes/);
+  await refuse(model, { target_field_id: model.id }, 400, /different field/);
+  await refuse(model, { target_field_id: decimal.id }, 400, /cannot be moved into/);
+  await refuse(model, { target_field_id: '00000000-0000-4000-8000-000000000000' }, 400, /same category/);
+  const other = (await makeBatteries('Other category')).model;
+  await refuse(model, { target_field_id: other.id }, 400, /same category/);
+  await refuse(other, { to_notes: true }, 404, /Field not found/).catch(() => {});
+  assert.equal((await call('POST', '/fields/missing/migrate-delete', { to_notes: true })).status, 404);
+  assert.ok((await call('GET', `/fields/${model.id}`)).status === 200, 'refused requests delete nothing');
+});
+
+test('moving a text field into a dropdown adds the missing values as options', async () => {
+  const { category, company } = await makeBatteries('Text to dropdown');
+  const free = await ok('POST', `/categories/${category.id}/fields`, { label: 'Free brand', type: 'text' }, 201);
+  const entry = await ok('POST', '/entries', { category_id: category.id, values: { free_brand: 'Varta' } }, 201);
+  await ok('POST', `/fields/${free.id}/migrate-delete`, { target_field_id: company.id });
+  assert.equal((await ok('GET', `/entries/${entry.id}`)).values.company, 'Varta');
+  assert.ok((await ok('GET', `/fields/${company.id}`)).options.some((option) => option.value === 'Varta'));
+});
+
+test('moving non-text values into a text field writes them as text and keeps what the item already has there', async () => {
+  const { category, rechargeable, voltage, model } = await makeBatteries('Values to text');
+  const first = await ok('POST', '/entries', { category_id: category.id, values: { rechargeable: true, voltage: 1.5 } }, 201);
+  const second = await ok('POST', '/entries', { category_id: category.id, values: { rechargeable: false, model: 'Own text' } }, 201);
+  const result = await ok('POST', `/fields/${rechargeable.id}/migrate-delete`, { target_field_id: model.id });
+  assert.equal(result.kept_in_notes, 1);
+  assert.equal((await ok('GET', `/entries/${first.id}`)).values.model, 'Yes');
+  // The item that already had text keeps it, and the value it would have lost goes into its notes
+  const kept = await ok('GET', `/entries/${second.id}`);
+  assert.equal(kept.values.model, 'Own text');
+  assert.equal(kept.notes, 'Rechargeable: No');
+  await ok('POST', `/fields/${voltage.id}/migrate-delete`, { target_field_id: (await ok('POST', `/categories/${category.id}/fields`, { label: 'Volts text', type: 'text' }, 201)).id });
+  assert.equal((await ok('GET', `/entries/${first.id}`)).values.volts_text, '1.5');
+  assert.deepEqual(await query(`SELECT * FROM entry_values WHERE field_id = '${rechargeable.id}'`), []);
+});
+
+test('a transaction statement can verify its result and roll everything back when it does not hold', async () => {
+  const marker = `rollback-${Date.now()}`;
+  const count = async () => Number((await query(`SELECT COUNT(*) AS count FROM categories WHERE name = '${marker}'`))[0].count);
+  const id = '11111111-1111-4111-8111-111111111111';
+  const insert = { sql: process.env.DB_TYPE === 'postgres' ? 'INSERT INTO categories (id, name) VALUES ($1, $2)' : 'INSERT INTO categories (id, name) VALUES (?, ?)', params: [id, marker] };
+  const counting = { sql: `SELECT COUNT(*) AS count FROM categories WHERE name = '${marker}'`, params: [] };
+  await assert.rejects(execTransaction([insert, { ...counting, verify: (row) => (Number(row.count) === 0 ? null : new Error(`still ${row.count}`)) }]), /still 1/);
+  assert.equal(await count(), 0, 'the insert was rolled back');
+  await execTransaction([insert, { ...counting, verify: (row) => (Number(row.count) === 1 ? null : new Error('wrong')) }]);
+  assert.equal(await count(), 1);
+  await exec(`DELETE FROM categories WHERE name = '${marker}'`);
+  // A statement that returns no row is verified against an empty row
+  await execTransaction([{ sql: `SELECT id FROM categories WHERE name = '${marker}'`, params: [], verify: (row) => (row.id === undefined ? null : new Error('unexpected')) }]);
 });

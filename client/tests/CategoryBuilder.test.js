@@ -8,8 +8,8 @@ import { resetNotifications } from '../src/composables/useNotifications.js';
 import { confirmButton, mountWithHost, toastTexts } from './helpers.js';
 
 vi.mock('../src/services/api.js', () => ({
-  categoriesService: { getAll: vi.fn(), getFields: vi.fn(), create: vi.fn(), update: vi.fn(), createField: vi.fn() },
-  fieldsService: { addOption: vi.fn(), update: vi.fn(), remove: vi.fn(), renameOption: vi.fn(), removeOption: vi.fn() }
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn(), create: vi.fn(), update: vi.fn(), createField: vi.fn(), delete: vi.fn(), move: vi.fn(), movePreview: vi.fn() },
+  fieldsService: { addOption: vi.fn(), update: vi.fn(), remove: vi.fn(), renameOption: vi.fn(), removeOption: vi.fn(), migrateDelete: vi.fn() }
 }));
 
 const field = (id, label, type, extra = {}) => ({ id, key: label.toLowerCase(), label, type, is_important: false, yellow_days: null, red_days: null, options: [], ...extra });
@@ -132,7 +132,7 @@ describe('CategoryBuilder', () => {
     expect(fieldsService.update).toHaveBeenCalledWith('f4', { sort_order: 2 });
   });
 
-  it('deletes an unused field at once and asks before deleting one that has values', async () => {
+  it('deletes an unused field at once and asks what to do with the values of one that is used', async () => {
     await open();
     await byLabel('Delete field Notes2').trigger('click');
     await flushPromises();
@@ -141,21 +141,39 @@ describe('CategoryBuilder', () => {
     fieldsService.remove.mockRejectedValueOnce(conflict(4));
     await byLabel('Delete field Expires').trigger('click');
     await flushPromises();
-    expect(wrapper.get('.confirm-box').text()).toContain('4 items have a value for it');
-    await confirmButton(wrapper).trigger('click');
+    expect(wrapper.get('[role="dialog"]').text()).toContain('4 items have a value');
+    // The values go into the notes by default
+    await buttonNamed('Move values and delete field').trigger('click');
     await flushPromises();
-    expect(fieldsService.remove).toHaveBeenLastCalledWith('f2', true);
+    expect(fieldsService.migrateDelete).toHaveBeenCalledWith('f2', { to_notes: true });
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
 
-  it('keeps a field with values when the deletion is not confirmed', async () => {
+  it('keeps a field with values when the dialog is cancelled', async () => {
     await open();
     fieldsService.remove.mockRejectedValueOnce(conflict(1));
     await byLabel('Delete field Expires').trigger('click');
     await flushPromises();
-    expect(wrapper.get('.confirm-box').text()).toContain('1 item has a value');
-    await wrapper.get('.confirm-box .confirm-cancel').trigger('click');
+    expect(wrapper.get('[role="dialog"]').text()).toContain('1 item has a value');
+    await buttonNamed('Cancel').trigger('click');
     await flushPromises();
     expect(fieldsService.remove).toHaveBeenCalledTimes(1);
+    expect(fieldsService.migrateDelete).not.toHaveBeenCalled();
+  });
+
+  it('deletes an empty category at once and opens the choices for one that has items', async () => {
+    await open();
+    categoriesService.delete.mockResolvedValueOnce({ data: { deleted_items: 0, deleted_fields: 3 } });
+    await buttonNamed('Delete category').trigger('click');
+    await flushPromises();
+    expect(categoriesService.delete).toHaveBeenCalledWith('c1');
+    expect(toastTexts(wrapper)).toContain('Deleted Screws: 0 items and 3 fields.');
+
+    categoriesService.delete.mockRejectedValueOnce(conflict(12));
+    categoriesService.getFields.mockResolvedValue({ data: [] });
+    await buttonNamed('Delete category').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[role="dialog"]').text()).toContain('12 items are in this category');
   });
 
   it('adds, renames and deletes dropdown values', async () => {

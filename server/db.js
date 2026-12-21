@@ -189,12 +189,18 @@ export async function execMultiple(statements) {
 /**
  * Run several statements ({ sql, params }) as one transaction: all of them apply or none do.
  */
+// A statement may carry `verify(row)`: it then reads the first row of its result (a SELECT) and, when verify returns
+// an Error, the whole transaction is rolled back and that error is thrown. Used for "this must now be zero" checks.
 export async function execTransaction(statements) {
   if (isPostgres) {
     const client = await getDatabase().connect();
     try {
       await client.query('BEGIN');
-      for (const { sql, params = [] } of statements) await client.query(sql, params);
+      for (const { sql, params = [], verify } of statements) {
+        const result = await client.query(sql, params);
+        const failure = verify ? verify(result.rows[0] ?? {}) : null;
+        if (failure) throw failure;
+      }
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -207,11 +213,13 @@ export async function execTransaction(statements) {
   const database = getDatabase();
   database.exec('BEGIN');
   try {
-    for (const { sql, params = [] } of statements) {
+    for (const { sql, params = [], verify } of statements) {
       const statement = database.prepare(sql);
       try {
         statement.bind(params.map((value) => (value === undefined ? null : value)));
-        statement.step();
+        const hasRow = statement.step();
+        const failure = verify ? verify(hasRow ? statement.getAsObject() : {}) : null;
+        if (failure) throw failure;
       } finally {
         statement.free();
       }
