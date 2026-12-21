@@ -49,7 +49,7 @@ Click the **quantity**, type the new number and press Enter (or **Save**). Escap
 
 1. Open the category the item belongs to (or **All**).
 2. Click **+ Add Item**.
-3. Fill in what you know. Only the **Container** is required.
+3. Fill in what you know. The **Container** is required, and so is any field marked with a star (see *Required* below).
 4. Click **Save**.
 
 ![The Add New Item form for batteries](assets/getting-started/add-item.png)
@@ -58,7 +58,8 @@ Several things to know:
 
 - **A dropdown does not have the value you need?** Choose **-- New entry --** at the top of the list, type the new value and press Add. Everyone can use it from now on and nothing you already typed is lost.
 - **Adding many things at once?** Use **+ Add Multiple**. It gives you a table with one row per item.
-- Everything is optional apart from the container, so add what you know now and come back later.
+- Apart from the container and the starred fields, everything is optional, so add what you know now and come back later.
+- Dropdown values are always listed alphabetically.
 
 ### Moving an item
 
@@ -112,7 +113,10 @@ Things to know about each kind:
 - **Dropdown menu:** add the values under the field (type a value and click **Add**). You can also add new values while you are adding an item, as described above. Click the bin next to a value to remove it.
 - **Expiration date:** choose after how many days **before** the date it turns **yellow**, and when it turns **red** (`0` means on the date itself). In the screenshot, *Best before* turns yellow 60 days ahead and red on the day.
 - **Important:** tick it on the fields that identify the item, such as the spice name. Important details are shown in blue and make up the item's name in lists. Pick one to three.
-- Use the **up and down arrows** to put the fields in the order you want.
+- **Required:** tick it on a field that must always be filled in. It gets a star in the forms and an item cannot be saved without it. Old items that never had a value can still be saved, but a value cannot be cleared once it is set.
+- **Name:** every category has a **Name** field. You can rename it, move it among the other columns and make it required, but not remove it. If a category does not need a name (batteries, for example), tick **Hidden** and it disappears from the list and the forms. A required Name cannot be hidden.
+- The fields start **collapsed** so the list stays short: click a field to open it, or use **Expand all** / **Collapse all**.
+- To change the **order**, drag a field by its handle (⠿) or use the up and down arrows, then click **Save order**. **Cancel** puts the saved order back.
 - You can rename a field at any time; the values stay. You can only change its *kind* while no item uses it.
 
 ### 3. Add items to it
@@ -121,7 +125,7 @@ Back on the home page your new category is in the list. Open it and click **+ Ad
 
 ### Changing or removing a field
 
-- **Rename or reorder:** use the field's **Edit** button and the arrows.
+- **Rename or reorder:** open the field to rename it; drag it (or use the arrows) and **Save order** to move it.
 - **Delete a field that already holds values:** StowFinder asks where the values should go. You can move them into another field of the same kind, or into the item's notes so nothing is lost.
 
 ### Deleting or merging a category
@@ -185,5 +189,5 @@ Click the round button at the top right (it shows your initial) and choose **My 
 | Add 20 things quickly | **+ Add Multiple** |
 | Track a new kind of thing | Cog menu → **Categories** → name + emoji → **Add category** → **Add field** |
 | Merge two categories | Select one → **Delete category** → move the items to the other |
-| Move a box to another shelf | Cog menu → **Manage Locations** |
+| Move a container to another location | Cog menu → **Manage Locations** |
 | Understand a badge at the top | See [The small badges](#the-small-badges-at-the-top) |

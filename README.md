@@ -10,7 +10,7 @@
 
 > **Note:** This project is vibe coded: it was built largely with AI coding assistants (Claude Code) under human direction. It is covered by automated tests and CI, but review it before relying on it for anything important.
  
-A full-stack inventory management application with Node.js backend, PostgreSQL database, and Vue.js frontend. Built to manage your hobby parts collection with multiple item types (screws, nuts, bearings, RC parts, etc.) organized across shelves and boxes.
+A full-stack inventory management application with Node.js backend, PostgreSQL database, and Vue.js frontend. Built to manage your hobby parts collection with multiple item types (screws, nuts, bearings, RC parts, etc.) organized across locations and containers, in categories you define yourself.
 
 **🎯 Dual Database Support:** Use **SQLite** (local, zero setup) or **PostgreSQL** (production/K8s). Choose via `DB_TYPE` environment variable!
 
@@ -60,16 +60,17 @@ inventory/
 - ✅ **Dual Database Support**: Choose between SQLite (local) or PostgreSQL (production) via env variable
 - ✅ **Your own categories**: give each category an emoji and its own fields (text, dropdown, yes/no, expiry date, whole number, decimal); the built-in ones are just a starting point
 - ✅ **Hierarchical Storage**: Locations → Containers → Items
-- ✅ **Search & Filter**: Find items by name, location, or category
+- ✅ **Search**: every word you type must match somewhere on the item (any field, notes, category, container); "quoted words" match as one phrase
 - ✅ **Typed values**: every field value is stored in a typed column (no JSON blobs), so search and sorting work on real numbers and dates
 - ✅ **Quantity Tracking**: Keep track of stock levels
-- ✅ **Dropdown values you control**: add values on the spot or edit them in the category builder
+- ✅ **Required, hidden and ordered fields**: mark fields required, hide the Name field where it is not needed, and drag fields into the order you want
+- ✅ **Dropdown values you control**: add values on the spot or edit them in the category builder; they are always listed alphabetically
 - ✅ **Responsive Vue.js UI**: Modern, mobile-friendly interface with light and dark themes
 - ✅ **Add values as you go**: every dropdown has a `-- New entry --` choice, so you never leave a half-filled form
 - ✅ **Location photos**: mark locations and containers on a photo of your storage; photos live in the database
 - ✅ **Accounts and login**: Read / Write / Admin levels, optional login, Google sign-in by linking
 - ✅ **Installable on Android** (PWA) and **JSON access and audit logs**
-- ✅ **Backup and restore** of everything, optionally including accounts
+- ✅ **Backup and restore** of everything, optionally including accounts, plus a **command line tool** to check, back up, restore, merge or wipe a database
 - ✅ **REST API**: Fully documented REST endpoints
 - ✅ **Docker & Kubernetes Ready**: Deploy anywhere
 

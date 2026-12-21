@@ -35,6 +35,7 @@ Turning the autoscaler off in the first step matters: with it on, the replica co
 | Eight fixed categories | Any number of categories with your own fields (cog menu → **Categories**) |
 | Field options screen | Dropdown values are edited in the category builder |
 | Spreadsheet import | Removed. CSV import is planned after 2.0 |
+| Item names | Every category has a **Name** field (can be required, reordered or hidden). Old items keep their values; an old item with no name can still be saved |
 | Settings and My account on one page | **Settings** (administrators) and **My account** (everyone) under the round button; **Backup & restore** is in the cog menu's **Admin** group |
 
 ## What changes for scripts and integrations
@@ -45,6 +46,10 @@ Turning the autoscaler off in the first step matters: with it on, the replica co
 - Audit log actions `item.*` and `enum.*` no longer exist; items are `entry.*`.
 - Backups are now version 4. 2.0 restores backups from 1.x and from the 2.0 betas. A 1.x backup rebuilds the built-in categories and their items on restore. A backup made by 2.0 cannot be restored into 1.x.
 
-## Pre-releases
+## Command line tool
 
-Test builds are published as `2.0.0-beta.N` and `2.0.0-rc.N` (images and chart). A beta or release candidate shows a **BETA** bar in the app. Use a copy of your database to try them.
+The server image includes a small CLI for checking and repairing a database (`status`, `migrate`, `backup`, `restore`, `merge`, `cleanup`). See [Command line tool](INSTALL.md#command-line-tool).
+
+## Trying it first
+
+Before 2.0.0 was released, test builds were published as `2.0.0-beta.N` and `2.0.0-rc.N`. They show a **BETA** bar in the app. Pre-releases of later versions will do the same, so use a copy of your database to try them.

@@ -40,7 +40,7 @@ Fields such as Size, Company, Model or Type are dropdowns of known values. If yo
 
 The same works in every dropdown of the **Add Multiple** form, and a value you add in one row is available in the other rows straight away. Fixed choices, such as *Washer* / *Bearing*, cannot be extended.
 
-The values of a dropdown can also be changed under cog menu → **Categories** (see below).
+The values of a dropdown can also be changed under cog menu → **Categories** (see below). Dropdown values are always listed alphabetically, ignoring capital letters.
 
 ### Adding many at once
 
@@ -64,10 +64,9 @@ Cog menu → **Categories** is where you shape your inventory.
 
 - **Add a category** with a name and an emoji, then add its fields. A field has a label, a type and, for dropdowns, a list of values (the tick button saves a value you changed). Expiry fields have the number of days when they turn yellow and red.
 - **Important** fields give a row its blue line and form the item's name.
-- In Manage → Categories the fields start collapsed; open one (or **Expand all**) to change Important, Required, its label or its dropdown values. To change the order, drag a field by its handle or use the arrows, then press **Save order** (Cancel puts the saved order back).
+- On the Categories page the fields start collapsed; open one (or **Expand all**) to change Important, Required, its label or its dropdown values. To change the order, drag a field by its handle or use the arrows, then press **Save order** (Cancel puts the saved order back).
 - **Required** fields must be filled in before an item can be saved; they are marked with a star in the forms. An existing item that never had a value can still be saved without it, but a value can't be cleared once it is set.
-- The **Name** field can be **Hidden** (unless it is Required) for categories where items have no useful name, such as batteries. A hidden Name is left out of the list and the forms; the value is kept.
-- Every category has a **Name** field that you can rename, move among the other columns and mark required. It is always important and cannot be removed. Container, Quantity, Notes and Actions are always there.
+- Every category has a **Name** field that you can rename, move among the other columns and mark required. It is always important and cannot be removed. It can be **Hidden** (unless it is Required) for categories where items have no useful name, such as batteries: a hidden Name is left out of the list and the forms, and the stored values are kept. Container, Quantity, Notes and Actions are always there.
 - Renaming a field keeps its values. Changing a field's type is only possible while no item uses it.
 - **Delete a field** that holds values: choose to move the values to another field of a matching type or into the item's notes.
 - **Delete or merge a category**: you see a preview with the field mapping and the number of items. Move the items into another category (matching fields are mapped, the rest go to notes), or delete them with the category. Nothing is deleted if the counts do not add up.
@@ -78,7 +77,7 @@ Cog menu → **Admin** → **Backup & restore** (administrators only; the Admin 
 
 ## Accounts and access
 
-## My account
+### My account
 
 Click the round button at the top (your initial) → **My account**: set the **name** that is shown for you, change your password (this signs out your other devices), link or unlink a Google account for one-click sign-in, or sign out.
 

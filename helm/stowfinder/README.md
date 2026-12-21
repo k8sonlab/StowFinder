@@ -36,7 +36,7 @@ A fresh install starts with these built-in categories, which you can rename, cha
 | Cables | name, cable type, connector on each end, length, gauge, colour, company |
 | Other Items | free-form: a type, name, size and company for anything that does not fit above |
 
-Add your own under cog menu → **Categories**: pick an emoji, add fields, and mark the ones that name an item as important. Dropdowns can be extended on the spot with a `-- New entry --` choice, so you never leave a half-filled form. Upgrading from 1.x? See [Upgrading to 2.0](https://github.com/k8sonlab/StowFinder/blob/main/docs/UPGRADE-2.0.md).
+Add your own under cog menu → **Categories**: pick an emoji, add fields, and mark the ones that name an item as important or required, and drag them into the order you want. Dropdowns can be extended on the spot with a `-- New entry --` choice, so you never leave a half-filled form. Upgrading from 1.x? See [Upgrading to 2.0](https://github.com/k8sonlab/StowFinder/blob/main/docs/UPGRADE-2.0.md).
 
 ### What you can do with it
 
@@ -46,7 +46,7 @@ Add your own under cog menu → **Categories**: pick an emoji, add fields, and m
 - **Organise locations:** manage locations and containers, move containers between locations and print fresh labels.
 - **Location photos:** upload a photo of a wall or shelf unit, draw a square over each location or container, and tap it later to see what is stored there. Photos live in the database, so several replicas work.
 - **Share safely:** optional login with Read, Write and Admin levels, plus optional Google / OpenID Connect sign-in.
-- **Back up everything:** one JSON file with all data and photos, restorable in a single step.
+- **Back up everything:** one JSON file with all data and photos, restorable in a single step. The server image also has a command line tool (`status`, `backup`, `restore`, `merge`, `cleanup`) for checking and repairing a database.
 - **Use it like an app:** light and dark themes, a mobile-friendly UI and installable on Android (PWA).
 - **Operate it:** a REST API, health endpoints, and JSON access and audit logs for every change.
 
