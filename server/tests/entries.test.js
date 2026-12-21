@@ -425,6 +425,13 @@ test('a 1.x backup restores its old items as entries, and a v2 backup never brin
   assert.ok((await query("SELECT value FROM app_settings WHERE key = 'builtin_entries_copied'")).length > 0);
   await runMigrations();
   assert.equal((await call('GET', `/entries/${batteryId}`)).status, 404);
+
+  // A newer backup whose categories, fields and items were all deleted has empty lists, which is not a 1.x backup
+  const empty = JSON.parse(JSON.stringify(backup));
+  for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) empty.tables[table] = [];
+  await restoreBackup(parseBackup(Buffer.from(JSON.stringify(empty))));
+  assert.deepEqual(await query('SELECT id FROM entries'), []);
+  assert.deepEqual(await query('SELECT id FROM category_fields'), []);
 });
 
 test('the legacy Bearings cleanup never removes the built-in Bearings category', async () => {
