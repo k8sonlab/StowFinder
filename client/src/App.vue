@@ -12,16 +12,6 @@
           <UserMenu v-if="!needsLogin" :active="isAccountPage" />
         </div>
       </div>
-      <nav v-if="!needsLogin" aria-label="Main">
-        <router-link to="/items" exact-active-class="active">Items</router-link>
-        <router-link
-          v-for="cat in categories"
-          :key="cat.id"
-          :to="categoryRoute(cat)"
-          class="category-link"
-          exact-active-class="active"
-        >{{ cat.name }}</router-link>
-      </nav>
     </header>
 
     <p v-if="!online" class="offline-banner" role="status">You are offline. Stock numbers cannot be loaded or saved until the connection is back.</p>
@@ -36,17 +26,44 @@
 
     <FirstAdminModal v-if="setupOpen" @close="setupOpen = false" @created="onAdminCreated" />
 
-    <main v-if="ready && needsLogin">
-      <LoginView />
-    </main>
-    <main v-else-if="ready">
-      <router-view v-slot="{ Component, route: current }">
-        <component
-          :is="Component"
-          v-bind="current.name === 'items' ? { selectedCategory, onSelectCategory: openCategory } : {}"
-        />
-      </router-view>
-    </main>
+    <div class="app-body" :class="{ 'with-sidebar': !needsLogin }">
+      <div v-if="!needsLogin" class="sidebar">
+        <button
+          type="button"
+          class="sidebar-toggle"
+          :aria-expanded="menuOpen"
+          aria-controls="category-menu"
+          @click="menuOpen = !menuOpen"
+        >☰ Categories</button>
+        <nav id="category-menu" aria-label="Main" :class="{ open: menuOpen }">
+          <router-link to="/items" exact-active-class="active" @click="menuOpen = false">
+            <span class="emoji" aria-hidden="true">🗂️</span>All
+          </router-link>
+          <router-link
+            v-for="cat in categories"
+            :key="cat.id"
+            :to="categoryRoute(cat)"
+            class="category-link"
+            exact-active-class="active"
+            @click="menuOpen = false"
+          >
+            <span class="emoji" aria-hidden="true">{{ cat.emoji || '📁' }}</span>{{ cat.name }}
+          </router-link>
+        </nav>
+      </div>
+
+      <main v-if="ready && needsLogin">
+        <LoginView />
+      </main>
+      <main v-else-if="ready">
+        <router-view v-slot="{ Component, route: current }">
+          <component
+            :is="Component"
+            v-bind="current.name === 'items' ? { selectedCategory, onSelectCategory: openCategory } : {}"
+          />
+        </router-view>
+      </main>
+    </div>
 
     <footer class="app-footer">
       StowFinder · {{ appVersion }} · © V. Aretakis ·
@@ -87,6 +104,7 @@ const appVersion = /^\d+\.\d+\.\d+/.test(buildVersion) ? `v${buildVersion}` : bu
 const channel = prereleaseChannel(buildVersion);
 
 const route = useRoute();
+const menuOpen = ref(false);
 const router = useRouter();
 const categories = ref([]);
 // The first view waits for the categories so a #/items/<slug> link loads its items once
@@ -204,24 +222,57 @@ header h1 {
   letter-spacing: -0.01em;
 }
 
-/* Tabs: the current page is marked by an accent underline instead of a filled button */
+/* Categories sit in a left sidebar, so any number of them fits; on a phone it folds into a menu */
+.app-body.with-sidebar {
+  display: flex;
+  align-items: flex-start;
+}
+
+.app-body main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar {
+  flex: 0 0 13rem;
+  position: sticky;
+  top: 0;
+  align-self: stretch;
+  max-height: 100vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.sidebar-toggle {
+  display: none;
+}
+
 nav {
   display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 0.15rem;
+  flex-direction: column;
+  padding: 0.75rem 0.5rem;
+  gap: 0.1rem;
 }
 
 nav a {
-  display: inline-block;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
   color: var(--text-muted);
   text-decoration: none;
-  padding: 0.6rem 0.85rem;
-  border-bottom: 3px solid transparent;
+  padding: 0.55rem 0.75rem;
+  border-left: 3px solid transparent;
+  border-radius: 0 6px 6px 0;
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s, background 0.15s;
   font-size: 0.92rem;
   font-weight: 500;
+}
+
+nav a .emoji {
+  width: 1.4rem;
+  text-align: center;
 }
 
 nav a:hover {
@@ -231,7 +282,8 @@ nav a:hover {
 
 nav a.active {
   color: var(--accent);
-  border-bottom-color: var(--accent);
+  border-left-color: var(--accent);
+  background: var(--surface-2);
 }
 
 .app-footer {
@@ -261,19 +313,37 @@ main {
     font-size: 1.25rem;
   }
 
-  /* One row that scrolls sideways instead of three wrapped rows */
-  nav {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 0.4rem;
-    -webkit-overflow-scrolling: touch;
+  .app-body.with-sidebar {
+    display: block;
   }
 
-  nav a,
-  nav a.category-link {
-    flex: 0 0 auto;
-    white-space: nowrap;
-    padding: 0.7rem 0.9rem;
+  .sidebar {
+    position: static;
+    max-height: none;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-toggle {
+    display: block;
+    width: 100%;
+    padding: 0.7rem 1rem;
+    text-align: left;
+    font: inherit;
+    font-weight: 600;
+    color: var(--text);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  nav {
+    display: none;
+    padding-top: 0;
+  }
+
+  nav.open {
+    display: flex;
   }
 
   main {

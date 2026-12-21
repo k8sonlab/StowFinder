@@ -44,7 +44,9 @@ async function mountAt(path) {
   return { wrapper, router };
 }
 
-const activeLinks = (wrapper) => wrapper.findAll('nav a.active').map((link) => link.text());
+// The link text without its leading emoji
+const linkName = (link) => link.text().replace(link.get('.emoji').text(), '');
+const activeLinks = (wrapper) => wrapper.findAll('nav a.active').map(linkName);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -100,8 +102,8 @@ describe('settings menu', () => {
 describe('app routing', () => {
   it('shows every category plus the fixed links in the navigation', async () => {
     const { wrapper } = await mountAt('/items');
-    expect(wrapper.findAll('nav a').map((link) => link.text())).toEqual([
-      'Items', 'Screws', 'Nuts', 'Washers & Bearings'
+    expect(wrapper.findAll('nav a').map(linkName)).toEqual([
+      'All', 'Screws', 'Nuts', 'Washers & Bearings'
     ]);
     expect(wrapper.findAll('nav a').map((link) => link.attributes('href'))).toEqual([
       '/items', '/items/screws', '/items/nuts', '/items/washers--bearings'
@@ -109,7 +111,7 @@ describe('app routing', () => {
   });
 
   it.each([
-    ['/items', 'items-stub', ['Items'], 'null'],
+    ['/items', 'items-stub', ['All'], 'null'],
     ['/items/nuts', 'items-stub', ['Nuts'], 'c-nut'],
     ['/items/washers--bearings', 'items-stub', ['Washers & Bearings'], 'c-washer'],
     ['/locations', 'locations-stub', [], undefined],
@@ -157,7 +159,7 @@ describe('app routing', () => {
     const { wrapper } = await mountAt('/items/screws');
     expect(wrapper.find('.items-stub').exists()).toBe(true);
     expect(wrapper.get('.selected').text()).toBe('null');
-    expect(wrapper.findAll('nav a').map((link) => link.text())).toEqual(['Items']);
+    expect(wrapper.findAll('nav a').map(linkName)).toEqual(['All']);
   });
 
   it('renders the first view only once the categories are known', async () => {
@@ -172,5 +174,26 @@ describe('app routing', () => {
     release({ data: CATEGORIES });
     await flushPromises();
     expect(wrapper.get('.selected').text()).toBe('c-nut');
+  });
+});
+
+describe('category sidebar', () => {
+  it('shows each category with its emoji and folds into a menu button', async () => {
+    categoriesService.getAll.mockResolvedValue({ data: [{ id: 'c-a', name: 'Servos', emoji: '🤖' }, { id: 'c-b', name: 'Plain' }] });
+    const router = createAppRouter(createMemoryHistory());
+    router.push('/items');
+    await router.isReady();
+    const wrapper = mount(App, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.findAll('nav a .emoji').map((emoji) => emoji.text())).toEqual(['🗂️', '🤖', '📁']);
+    const toggle = wrapper.get('.sidebar-toggle');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    await toggle.trigger('click');
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    expect(wrapper.get('nav').classes()).toContain('open');
+    await wrapper.findAll('nav a')[1].trigger('click');
+    await flushPromises();
+    expect(wrapper.get('nav').classes()).not.toContain('open');
+    wrapper.unmount();
   });
 });
