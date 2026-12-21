@@ -5,8 +5,16 @@
         :value="option.value"
         :aria-label="`Value ${option.value}`"
         :disabled="!canWrite"
+        @input="drafts[option.id] = $event.target.value"
         @change="rename(option, $event.target.value)"
       />
+      <button
+        v-if="canWrite && isEdited(option)"
+        type="button"
+        class="btn-primary"
+        :aria-label="`Save value ${option.value}`"
+        @click="rename(option, drafts[option.id])"
+      >Save</button>
       <button v-if="canWrite" type="button" class="btn-icon" :aria-label="`Delete value ${option.value}`" @click="remove(option)"><AppIcon name="trash" /></button>
     </div>
     <p v-if="options.length === 0" class="empty-state">No values yet</p>
@@ -18,7 +26,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { reactive, ref } from 'vue';
 import AppIcon from './AppIcon.vue';
 import { fieldsService } from '../services/api.js';
 import { useAuth } from '../composables/useAuth.js';
@@ -31,6 +39,9 @@ const props = defineProps({
 const emit = defineEmits(['changed']);
 const { canWrite } = useAuth();
 const newValue = ref('');
+// What is typed in a value but not saved yet; saving happens on Enter, when leaving the box, or with the Save button
+const drafts = reactive({});
+const isEdited = (option) => drafts[option.id] !== undefined && drafts[option.id].trim() !== option.value;
 
 const add = async () => {
   const value = newValue.value.trim();
@@ -46,6 +57,7 @@ const add = async () => {
 
 const rename = async (option, value) => {
   const clean = value.trim();
+  delete drafts[option.id];
   if (!clean || clean === option.value) return emit('changed');
   try {
     await fieldsService.renameOption(option.id, clean);
