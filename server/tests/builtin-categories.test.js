@@ -22,7 +22,7 @@ if (process.env.TEST_DB_MODE === 'postgres') {
 
 const { initializeDatabase, closeDatabase, query, queryOne, exec, isPostgresDB } = await import('../db.js');
 const { runMigrations } = await import('../migrations/run.js');
-const { BUILT_IN_CATEGORIES } = await import('../migrations/builtinCategories.js');
+const { BUILT_IN_CATEGORIES, migrateBuiltInCategories } = await import('../migrations/builtinCategories.js');
 const { Entry, CategoryField } = await import('../models/customCategories.js');
 const { Category } = await import('../models/index.js');
 const { v4: uuid } = await import('uuid');
@@ -242,4 +242,28 @@ test('a field whose type was changed does not break the migration', async () => 
   await insert('nuts', { id: uuid(), size: 'M3', type: 'Nyloc', quantity: 1 });
   await runMigrations();
   assert.equal(Number((await queryOne(`SELECT COUNT(*) AS count FROM entry_values WHERE field_id = ${mark(1)}`, [sizeField.id])).count), 0);
+});
+
+test('long migrated text can be saved again with the rest of the entry', async () => {
+  const id = uuid();
+  await insert('oil_pastes', { id, company: 'Tamiya', type: 'Grease', characteristic: 'y'.repeat(3000), quantity: 1 });
+  await runMigrations();
+  const entry = await entryOf(id);
+  const updated = await Entry.update(id, { quantity: 4, values: entry.values });
+  assert.equal(updated.quantity, 4);
+  assert.equal(updated.values.characteristic.length, 3000);
+  // A changed value is still held to the limit
+  await assert.rejects(Entry.update(id, { values: { characteristic: 'z'.repeat(3001) } }), /at most 2000/);
+});
+
+test('a failed read of an old table leaves the existing entries intact', async () => {
+  const before = Number((await queryOne('SELECT COUNT(*) AS count FROM entries')).count);
+  assert.ok(before > 0);
+  await exec('ALTER TABLE cables RENAME TO cables_gone');
+  try {
+    await assert.rejects(migrateBuiltInCategories());
+  } finally {
+    await exec('ALTER TABLE cables_gone RENAME TO cables');
+  }
+  assert.equal(Number((await queryOne('SELECT COUNT(*) AS count FROM entries')).count), before);
 });
