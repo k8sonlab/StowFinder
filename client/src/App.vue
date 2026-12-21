@@ -296,12 +296,11 @@ header h1 {
 }
 
 .sidebar-about {
-  margin-top: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.25rem;
-  margin: 0.5rem 1rem 0;
+  margin: auto 1rem 0; /* pushed to the bottom of a tall sidebar */
   padding: 0.8rem 0 1rem;
   border-top: 1px solid var(--border);
   text-align: center;
