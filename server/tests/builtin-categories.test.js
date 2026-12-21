@@ -283,3 +283,20 @@ test('a failed read of an old table leaves the existing entries intact', async (
   }
   assert.equal(Number((await queryOne('SELECT COUNT(*) AS count FROM entries')).count), before);
 });
+
+test('the first run rebuilds the entries from the old tables: changes and deletes made there since the last start are kept', async () => {
+  const keep = uuid();
+  const gone = uuid();
+  await insert('screws', { id: keep, size: 'M5', quantity: 1 });
+  await insert('screws', { id: gone, size: 'M6', quantity: 1 });
+  await rerun();
+  assert.equal((await entryOf(keep)).quantity, 1);
+
+  // Edited and deleted in the old screens, while an older beta copied only at start
+  await exec(`UPDATE screws SET quantity = 9, size = 'M7' WHERE id = ${mark(1)}`, [keep]);
+  await exec(`DELETE FROM screws WHERE id = ${mark(1)}`, [gone]);
+  await rerun();
+  const kept = await entryOf(keep);
+  assert.deepEqual([kept.quantity, kept.values.size], [9, 'M7']);
+  assert.equal(await entryOf(gone), undefined);
+});

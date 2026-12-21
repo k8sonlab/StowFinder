@@ -37,7 +37,7 @@
       </div>
 
       <div class="modal-actions">
-        <button type="submit" class="btn-primary" :disabled="saving || !categoryChosen">Save</button>
+        <button type="submit" class="btn-primary" :disabled="saving || !fieldsReady">Save</button>
         <button type="button" class="btn-secondary" @click="emit('close')">Cancel</button>
       </div>
     </form>
@@ -62,13 +62,15 @@ const props = defineProps({
   // The category's fields when the list already has them
   categoryFields: { type: Array, default: null }
 });
-const emit = defineEmits(['saved', 'close']);
+const emit = defineEmits(['saved', 'close', 'option-added']);
 
 const editing = computed(() => Boolean(props.item));
 const chosenCategory = ref(props.item?.category_id || props.categoryId || '');
 const categoryChosen = computed(() => Boolean(chosenCategory.value));
 const fields = ref(props.categoryFields && chosenCategory.value === props.categoryId ? props.categoryFields.map((field) => ({ ...field })) : []);
 const values = ref(blankValues(fields.value));
+// Saving waits until the fields of the chosen category are known, so no value is left out or saved under the wrong fields
+const fieldsReady = ref(fields.value.length > 0 || (Boolean(props.categoryFields) && chosenCategory.value === props.categoryId));
 const containerId = ref(props.item?.container_id || '');
 const quantity = ref(props.item ? props.item.quantity : 0);
 const notes = ref(props.item?.notes || '');
@@ -76,19 +78,23 @@ const saving = ref(false);
 
 const categoryLabel = (category) => `${category.emoji ? `${category.emoji} ` : ''}${category.name}`;
 
+let latestLoad = 0;
 const loadFields = async (categoryId) => {
-  if (!categoryId) {
-    fields.value = [];
-    values.value = {};
-    return;
-  }
+  const request = ++latestLoad;
+  fieldsReady.value = false;
+  fields.value = [];
+  values.value = {};
+  if (!categoryId) return;
   try {
     const response = await categoriesService.getFields(categoryId);
+    if (request !== latestLoad) return;
     fields.value = response.data || [];
+    fieldsReady.value = true;
   } catch (error) {
+    if (request !== latestLoad) return;
     console.error('Error loading fields:', error);
     notifyError(errorMessage(error, 'Could not load the fields of this category.'));
-    fields.value = [];
+    return;
   }
   values.value = props.item ? valuesFromEntry(fields.value, props.item) : blankValues(fields.value);
 };
@@ -107,10 +113,11 @@ const onOptionAdded = (field, value) => {
   if (target && !(target.options || []).some((option) => option.value === value)) {
     target.options = [...(target.options || []), { value }];
   }
+  emit('option-added', field, value);
 };
 
 const save = async () => {
-  if (saving.value || !categoryChosen.value) return;
+  if (saving.value || !categoryChosen.value || !fieldsReady.value) return;
   saving.value = true;
   try {
     const body = {

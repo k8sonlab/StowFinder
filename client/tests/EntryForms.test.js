@@ -290,3 +290,69 @@ describe('BulkEntryFormModal', () => {
     expect(modal.emitted('close')).toHaveLength(1);
   });
 });
+
+describe('EntryFormModal while fields load', () => {
+  const mountForm = async (props = {}) => {
+    const wrapper = mountWithHost(EntryFormModal, { categories: CATEGORIES, boxes: BOXES, categoryId: '', ...props });
+    await flushPromises();
+    return wrapper;
+  };
+  const deferred = () => {
+    let resolve;
+    let reject;
+    const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
+    return { promise, resolve, reject };
+  };
+
+  it('cannot be saved until the chosen category’s fields have loaded', async () => {
+    const slow = deferred();
+    categoriesService.getFields.mockReturnValueOnce(slow.promise);
+    const wrapper = await mountForm();
+    await wrapper.get('select[aria-label="Category"]').setValue('c1');
+    await flushPromises();
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('[aria-label="Container"]').setValue('b1');
+    await wrapper.get('form').trigger('submit');
+    expect(entriesService.create).not.toHaveBeenCalled();
+    slow.resolve({ data: FIELDS });
+    await flushPromises();
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('cannot be saved when the fields failed to load', async () => {
+    categoriesService.getFields.mockRejectedValue({ response: { data: { error: 'Boom' } } });
+    const wrapper = await mountForm({ categoryId: 'c1' });
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('[aria-label="Container"]').setValue('b1');
+    await wrapper.get('form').trigger('submit');
+    expect(entriesService.create).not.toHaveBeenCalled();
+  });
+
+  it('ignores the fields of a category that was replaced while it loaded', async () => {
+    const first = deferred();
+    categoriesService.getFields.mockReturnValueOnce(first.promise);
+    const wrapper = await mountForm();
+    await wrapper.get('select[aria-label="Category"]').setValue('c1');
+    await wrapper.get('select[aria-label="Category"]').setValue('c2');
+    await flushPromises();
+    first.resolve({ data: FIELDS });
+    await flushPromises();
+    expect(wrapper.find('[aria-label="Model"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Length"]').exists()).toBe(true);
+    const failing = deferred();
+    categoriesService.getFields.mockReturnValueOnce(failing.promise);
+    await wrapper.get('select[aria-label="Category"]').setValue('c1');
+    await wrapper.get('select[aria-label="Category"]').setValue('c2');
+    await flushPromises();
+    failing.reject(new Error('late'));
+    await flushPromises();
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
+    expect(toastTexts(wrapper)).toEqual([]);
+  });
+
+  it('tells its parent about a dropdown value added in the form', async () => {
+    const wrapper = await mountForm({ categoryId: 'c1', categoryFields: FIELDS.map((item) => ({ ...item })) });
+    wrapper.findComponent(FieldInput).vm.$emit('option-added', FIELDS[0], 'Energizer');
+    expect(wrapper.findComponent(EntryFormModal).emitted('option-added')).toEqual([[FIELDS[0], 'Energizer']]);
+  });
+});

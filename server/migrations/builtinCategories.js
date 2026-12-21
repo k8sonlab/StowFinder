@@ -240,10 +240,14 @@ async function alreadyCopied() {
   return Boolean(await queryOne(`SELECT value FROM app_settings WHERE key = ${mark(1)}`, [COPIED_MARKER]));
 }
 
-// force: copy the old rows that have no entry yet even if that was done before (a restored 1.x backup)
+// The first run rebuilds the entries of the built-in categories from the old tables, so changes made in the old screens
+// since the last start (earlier betas copied them on every start) are not lost and deleted items do not come back.
+// force: only copy the old rows that have no entry yet, keeping every entry as it is (a restored 1.x backup)
 export async function migrateBuiltInCategories({ force = false } = {}) {
-  const copy = force || !(await alreadyCopied());
-  const existingIds = copy ? new Set((await query('SELECT id FROM entries')).map((entry) => entry.id)) : new Set();
+  const firstRun = !force && !(await alreadyCopied());
+  const copy = force || firstRun;
+  const existingIds = copy && !firstRun ? new Set((await query('SELECT id FROM entries')).map((entry) => entry.id)) : new Set();
+  const categoryIds = [];
   const boxIds = new Set((await query('SELECT id FROM boxes')).map((box) => box.id));
   const seen = new Set();
   const statements = [];
@@ -274,6 +278,7 @@ export async function migrateBuiltInCategories({ force = false } = {}) {
     }
 
     const categoryId = await ensureCategory(spec);
+    categoryIds.push(categoryId);
     const fields = await ensureFields(categoryId, spec, rowsByField);
 
     for (const field of spec.fields) {
@@ -313,7 +318,13 @@ export async function migrateBuiltInCategories({ force = false } = {}) {
   }
 
   if (copy) {
+    const marks = categoryIds.map((_, index) => mark(index + 1)).join(', ');
+    const rebuild = firstRun ? [
+      { sql: `DELETE FROM entry_values WHERE entry_id IN (SELECT id FROM entries WHERE category_id IN (${marks}))`, params: categoryIds },
+      { sql: `DELETE FROM entries WHERE category_id IN (${marks})`, params: categoryIds }
+    ] : [];
     await execTransaction([
+      ...rebuild,
       ...statements,
       { sql: `DELETE FROM app_settings WHERE key = ${mark(1)}`, params: [COPIED_MARKER] },
       { sql: `INSERT INTO app_settings (key, value) VALUES (${mark(1)}, ${mark(2)})`, params: [COPIED_MARKER, new Date().toISOString()] }

@@ -109,3 +109,25 @@ describe('adding items', () => {
     expect(wrapper.get('[aria-label="Filter by container"]').attributes('placeholder')).toBe('Container (e.g. B03)');
   });
 });
+
+describe('dropdown values added in a form', () => {
+  it('are offered by the next form of the same category', async () => {
+    const dropdown = { id: 'f-size', category_id: 'c1', key: 'size', label: 'Size', type: 'dropdown', is_important: true, options: [{ value: 'M3' }] };
+    categoriesService.getFields.mockResolvedValue({ data: [dropdown] });
+    const wrapper = await mountView('c1');
+    await wrapper.get('.search-bar .btn-primary').trigger('click');
+    await flushPromises();
+    wrapper.findComponent({ name: 'EntryFormModal' }).vm.$emit('option-added', dropdown, 'M4');
+    wrapper.findComponent({ name: 'EntryFormModal' }).vm.$emit('option-added', dropdown, 'M4');
+    await wrapper.get('button.btn-secondary').trigger('click');
+    await wrapper.get('.search-bar .btn-primary').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('form.modal-form option').map((option) => option.text())).toEqual(['-- Select Size --', '-- New entry --', 'M3', 'M4', '-- Select Container --', 'S1-B1 - Drawer (S1)']);
+    expect(categoriesService.getFields).toHaveBeenCalledTimes(1);
+    await wrapper.get('button.btn-secondary').trigger('click');
+    await wrapper.findAll('.search-bar .btn-primary')[1].trigger('click');
+    await flushPromises();
+    wrapper.findComponent({ name: 'BulkEntryFormModal' }).vm.$emit('option-added', dropdown, 'M5');
+    expect(wrapper.findComponent({ name: 'BulkEntryFormModal' }).exists()).toBe(true);
+  });
+});

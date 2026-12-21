@@ -77,6 +77,7 @@
       :categories="categories"
       :boxes="boxes"
       :category-id="filterCategory"
+      @option-added="onOptionAdded"
       @saved="load()"
       @close="showBulkForm = false"
     />
@@ -87,7 +88,8 @@
       :categories="categories"
       :boxes="boxes"
       :category-id="filterCategory"
-      :category-fields="currentFields"
+      :category-fields="fieldsLoaded ? currentFields : null"
+      @option-added="onOptionAdded"
       @saved="onSaved"
       @close="closeForm"
     />
@@ -130,15 +132,20 @@ const categoryLabel = (category) => `${category.emoji ? `${category.emoji} ` : '
 
 // The fields of the shown category decide the table columns and the form
 const currentFields = ref([]);
+const fieldsLoaded = ref(false);
 const loadFields = async () => {
   const categoryId = filterCategory.value;
+  fieldsLoaded.value = false;
   if (!categoryId) {
     currentFields.value = [];
     return;
   }
   try {
     const response = await categoriesService.getFields(categoryId);
-    if (categoryId === filterCategory.value) currentFields.value = response.data || [];
+    if (categoryId === filterCategory.value) {
+      currentFields.value = response.data || [];
+      fieldsLoaded.value = true;
+    }
   } catch (failure) {
     console.error('Error loading fields:', failure);
     if (categoryId === filterCategory.value) currentFields.value = [];
@@ -205,6 +212,12 @@ const openCategory = (categoryId) => {
   emit('select-category', categoryId);
   loadFields();
   load();
+};
+
+// A dropdown value added in a form joins the open category's list, so the next form offers it
+const onOptionAdded = (field, value) => {
+  const target = currentFields.value.find((candidate) => candidate.id === field.id);
+  if (target && !(target.options || []).some((option) => option.value === value)) target.options = [...(target.options || []), { value }];
 };
 
 const onCategoryChange = () => {

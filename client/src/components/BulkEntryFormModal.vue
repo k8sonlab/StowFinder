@@ -85,7 +85,7 @@ const props = defineProps({
   // The category the list is showing; rows start in it
   categoryId: { type: String, default: '' }
 });
-const emit = defineEmits(['saved', 'close']);
+const emit = defineEmits(['saved', 'close', 'option-added']);
 const form = ref(null);
 const chosenCategory = ref(props.categoryId || '');
 const fieldsByCategory = ref({});
@@ -108,6 +108,7 @@ const close = () => { if (!saving.value) emit('close'); };
 const onOptionAdded = (field, value) => {
   const target = fields.value.find((candidate) => candidate.id === field.id);
   if (target && !(target.options || []).some((option) => option.value === value)) target.options = [...(target.options || []), { value }];
+  emit('option-added', field, value);
 };
 
 watch(chosenCategory, async (categoryId) => {
