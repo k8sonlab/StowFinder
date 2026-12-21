@@ -1,5 +1,9 @@
 <template>
   <div class="inventory-app">
+    <p v-if="channel" class="prerelease-banner" role="status">
+      {{ channel.toUpperCase() }} · {{ appVersion }} · Not a stable release: expect changes and bugs, and keep a backup.
+    </p>
+
     <header>
       <div class="header-row">
         <h1><BrandLogo />StowFinder</h1>
@@ -65,6 +69,7 @@ import FirstAdminModal from './components/FirstAdminModal.vue';
 import { categoriesService } from './services/api.js';
 import { useOnline } from './composables/useOnline.js';
 import { loadSession, useAuth } from './composables/useAuth.js';
+import { prereleaseChannel } from './utils/version.js';
 
 const online = useOnline();
 const { state: auth, needsLogin, isReadOnly } = useAuth();
@@ -79,6 +84,7 @@ const onAdminCreated = () => {
 };
 const buildVersion = import.meta.env.VITE_APP_VERSION || 'dev';
 const appVersion = /^\d+\.\d+\.\d+/.test(buildVersion) ? `v${buildVersion}` : buildVersion;
+const channel = prereleaseChannel(buildVersion);
 
 const route = useRoute();
 const router = useRouter();
@@ -128,6 +134,17 @@ watch(needsLogin, async (now, before) => {
 </script>
 
 <style scoped>
+.prerelease-banner {
+  margin: 0;
+  padding: 0.35rem 1rem;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-bottom: 1px solid var(--border);
+}
+
 .offline-banner {
   margin: 0;
   padding: 0.6rem 1rem;
