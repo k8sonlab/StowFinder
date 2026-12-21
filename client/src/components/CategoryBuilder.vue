@@ -66,7 +66,7 @@
             <div v-if="isOpen(field)" class="field-details">
               <div class="field-summary">
                 <span v-if="field.type === 'expiry'" class="type">{{ thresholdText(field) }}</span>
-                <span v-if="field.is_core" class="type">The Name field is always shown and cannot be removed.</span>
+                <span v-if="field.is_core" class="type">The Name field cannot be removed.</span>
                 <label v-if="canWrite" class="check">
                   <input type="checkbox" :checked="field.is_important" :disabled="field.is_core" :aria-label="`${field.label} is important`" @change="setImportant(field, $event.target.checked)" />
                   Important
