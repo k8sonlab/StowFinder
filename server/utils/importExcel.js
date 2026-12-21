@@ -1,7 +1,7 @@
 import { readWorkbook } from './readWorkbook.js';
 import { initializeDatabase, closeDatabase, clearApplicationData, isPostgresDB, query, queryOne, exec } from '../db.js';
 import { runMigrations } from '../migrations/run.js';
-import { migrateBuiltInCategories } from '../migrations/builtinCategories.js';
+import { migrateBuiltInCategories, legacyRowIds } from '../migrations/builtinCategories.js';
 import { Shelf, Box, Category, Item, RCPart, Screw, Nut, Bearing, OilPaste, Battery, CatalogEnum, OtherItem, WasherBearing } from '../models/index.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -48,6 +48,9 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
       console.log(empty ? 'Cleared application data; shelves and boxes preserved.' : 'Cleared all application data.');
     }
     
+    // Old rows that exist now were not imported by this run, so they must not come back as entries
+    const rowsBefore = await legacyRowIds();
+
     // Debug: Print all sheet names
     console.log('📋 Available sheets:', Object.keys(workbook.Sheets));
     
@@ -631,8 +634,8 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
       console.log(`  ✓ Imported ${batteriesData.length} battery entries`);
     }
 
-    // The screens show entries, so the rows just imported are added as entries; entries that already exist stay as they are
-    await migrateBuiltInCategories({ force: true });
+    // The screens show entries, so only the rows this run imported are added as entries; existing entries and deleted ones stay as they are
+    await migrateBuiltInCategories({ force: true, skipIds: rowsBefore });
 
     console.log('\n✅ All data imported successfully!\n');
     console.log('Summary:');
