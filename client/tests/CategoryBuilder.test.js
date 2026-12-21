@@ -176,6 +176,18 @@ describe('CategoryBuilder', () => {
     expect(wrapper.get('[role="dialog"]').text()).toContain('12 items are in this category');
   });
 
+  it('shows a Save button while a dropdown value is edited', async () => {
+    await open();
+    const m3 = byLabel('Value M3');
+    expect(wrapper.find('[aria-label="Save value M3"]').exists()).toBe(false);
+    m3.element.value = 'M3.2';
+    await m3.trigger('input');
+    expect(byLabel('Value M3').element.value).toBe('M3.2'); // typing is not reset by the re-render
+    await wrapper.get('[aria-label="Save value M3"]').trigger('click');
+    await flushPromises();
+    expect(fieldsService.renameOption).toHaveBeenCalledWith('o1', 'M3.2');
+  });
+
   it('adds, renames and deletes dropdown values', async () => {
     await open();
     await byLabel('New value').setValue('M5');
