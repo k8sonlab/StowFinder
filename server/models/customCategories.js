@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { query, queryOne, execReturning, execTransaction, isPostgresDB, withDatabaseLock } from '../db.js';
+import { searchTerms } from '../utils/searchTerms.js';
 
 // User-defined categories: field definitions, dropdown options and entries (the items) with their typed values.
 // SQLite does not enforce foreign keys in this app, so every delete here removes the child rows itself.
@@ -491,9 +492,9 @@ export class Entry {
     const where = [];
     if (filters.category_id) where.push(`e.category_id = ${p.add(filters.category_id)}`);
     if (filters.container_id) where.push(`e.container_id = ${p.add(filters.container_id)}`);
-    const search = typeof filters.search === 'string' ? filters.search.trim() : '';
-    if (search) {
-      const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
+    // Every term must be found, but each one may be found in any field, the notes, the category or the container
+    for (const term of searchTerms(filters.search)) {
+      const pattern = `%${term.replace(/[\\%_]/g, '\\$&')}%`;
       const op = like();
       const match = (column) => `${column} ${op} ${p.add(pattern)} ESCAPE '\\'`;
       where.push(`(${[

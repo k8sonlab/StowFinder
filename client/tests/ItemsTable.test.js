@@ -222,4 +222,15 @@ describe('search hints', () => {
     await wrapper.setProps({ searchQuery: 'fair' });
     expect(wrapper.findAll('tbody tr').map((row) => row.find('.badge-match').exists())).toEqual([true, false, false]);
   });
+
+  it('flags notes matching any word, or a quoted phrase as a whole', async () => {
+    const wrapper = mountTable({ items: [screw(1, { notes: 'Bought at the Fair' }), screw(2, { notes: 'other' })] });
+    const flags = () => wrapper.findAll('tbody tr').map((row) => row.find('.badge-match').exists());
+    await wrapper.setProps({ searchQuery: 'zzz fair' });
+    expect(flags()).toEqual([true, false]);
+    await wrapper.setProps({ searchQuery: '"at the" zzz' });
+    expect(flags()).toEqual([true, false]);
+    await wrapper.setProps({ searchQuery: '"the at"' });
+    expect(flags()).toEqual([false, false]);
+  });
 });
