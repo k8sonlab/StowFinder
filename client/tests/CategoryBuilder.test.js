@@ -83,7 +83,7 @@ describe('CategoryBuilder', () => {
     await byLabel('Dropdown values').setValue('Zinc\n Black \nZinc\n');
     await buttonNamed('Add field').trigger('click');
     await flushPromises();
-    expect(categoriesService.createField).toHaveBeenLastCalledWith('c1', { label: 'Finish', type: 'dropdown', is_important: false, options: ['Zinc', 'Black'] });
+    expect(categoriesService.createField).toHaveBeenLastCalledWith('c1', { label: 'Finish', type: 'dropdown', is_important: false, is_required: false, options: ['Zinc', 'Black'] });
 
     await buttonNamed('Add field').trigger('click');
     await byLabel('Field label').setValue('Best before');
@@ -92,7 +92,7 @@ describe('CategoryBuilder', () => {
     await byLabel('Red days').setValue('');
     await buttonNamed('Add field').trigger('click');
     await flushPromises();
-    expect(categoriesService.createField).toHaveBeenLastCalledWith('c1', { label: 'Best before', type: 'expiry', is_important: false, yellow_days: 30, red_days: null });
+    expect(categoriesService.createField).toHaveBeenLastCalledWith('c1', { label: 'Best before', type: 'expiry', is_important: false, is_required: false, yellow_days: 30, red_days: null });
   });
 
   it('edits a field and flips the important flag', async () => {
@@ -101,10 +101,36 @@ describe('CategoryBuilder', () => {
     await byLabel('Field label').setValue('Remarks');
     await buttonNamed('Save field').trigger('click');
     await flushPromises();
-    expect(fieldsService.update).toHaveBeenCalledWith('f3', { label: 'Remarks', type: 'text', is_important: false });
+    expect(fieldsService.update).toHaveBeenCalledWith('f3', { label: 'Remarks', type: 'text', is_important: false, is_required: false });
     await byLabel('Notes2 is important').setValue(true);
     await flushPromises();
     expect(fieldsService.update).toHaveBeenLastCalledWith('f3', { is_important: true });
+  });
+
+  it('marks a field required or optional from its row', async () => {
+    await open();
+    await byLabel('Notes2 is required').setValue(true);
+    await flushPromises();
+    expect(fieldsService.update).toHaveBeenLastCalledWith('f3', { is_required: true });
+  });
+
+  it('keeps the core Name field: always important, cannot be deleted, can be required and moved', async () => {
+    categoriesService.getFields.mockResolvedValue({ data: [
+      field('n1', 'Name', 'text', { key: 'name', sort_order: 0, is_important: true, is_core: true }),
+      ...FIELDS.map((item, index) => ({ ...item, sort_order: index + 1 }))
+    ] });
+    await open();
+    expect(byLabel('Name is important').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('[aria-label="Delete field Name"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Delete field Size"]').exists()).toBe(true);
+    await byLabel('Name is required').setValue(true);
+    await flushPromises();
+    expect(fieldsService.update).toHaveBeenLastCalledWith('n1', { is_required: true });
+    await byLabel('Move Name down').trigger('click');
+    await flushPromises();
+    expect(fieldsService.update).toHaveBeenCalledWith('n1', { sort_order: 1 });
+    await byLabel('Edit Name').trigger('click');
+    expect(byLabel('Field type').attributes('disabled')).toBeDefined();
   });
 
   it('moves a field by swapping the positions of the two neighbours', async () => {

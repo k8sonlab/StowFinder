@@ -64,6 +64,8 @@ Cog menu → **Categories** is where you shape your inventory.
 
 - **Add a category** with a name and an emoji, then add its fields. A field has a label, a type and, for dropdowns, a list of values (the tick button saves a value you changed). Expiry fields have the number of days when they turn yellow and red.
 - **Important** fields give a row its blue line and form the item's name.
+- **Required** fields must be filled in before an item can be saved; they are marked with a star in the forms. An existing item that never had a value can still be saved without it, but a value can't be cleared once it is set.
+- Every category has a **Name** field that you can rename, move among the other columns and mark required. It is always important and cannot be removed. Container, Quantity, Notes and Actions are always there.
 - Renaming a field keeps its values. Changing a field's type is only possible while no item uses it.
 - **Delete a field** that holds values: choose to move the values to another field of a matching type or into the item's notes.
 - **Delete or merge a category**: you see a preview with the field mapping and the number of items. Move the items into another category (matching fields are mapped, the rest go to notes), or delete them with the category. Nothing is deleted if the counts do not add up.

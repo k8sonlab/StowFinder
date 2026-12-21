@@ -180,6 +180,7 @@ export const moveCategory = (sourceId, body) => withDefinitionLock(() => applyMo
 async function applyFieldMigration(fieldId, body) {
   const field = isValidId(fieldId) ? await CategoryField.getById(fieldId) : null;
   if (!field) throw notFound('Field not found');
+  if (field.is_core) throw bad('The Name field cannot be removed');
   const statements = [];
   let keptInNotes = 0;
   const toNotes = body?.to_notes === true;

@@ -1,5 +1,6 @@
 import { query, queryOne, exec, execTransaction, isPostgresDB } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
+import { ensureNameFields } from '../migrations/nameFields.js';
 import { ApiError, CategoryField, Entry, isValidId, withDefinitionLock } from './customCategories.js';
 
 const NOW = () => isPostgresDB() ? 'NOW()' : "datetime('now')";
@@ -23,6 +24,7 @@ export class Category {
     const symbol = Category.cleanEmoji(emoji);
     const sql = `INSERT INTO categories (id, name, emoji, created_at) VALUES (${isPostgresDB() ? '$1, $2, $3' : '?, ?, ?'}, ${now})`;
     await exec(sql, [id, name, symbol]);
+    await withDefinitionLock(() => ensureNameFields({ categoryId: id }));
     return { id, name, emoji: symbol };
   }
 

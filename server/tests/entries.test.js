@@ -22,7 +22,7 @@ if (process.env.TEST_DB_MODE === 'postgres') {
   process.env.DB_FILE = path.join(directory, 'inventory.db');
 }
 
-const { initializeDatabase, closeDatabase, query, exec, execTransaction, clearApplicationData, withDatabaseLock } = await import('../db.js');
+const { initializeDatabase, closeDatabase, query, exec, execTransaction, clearApplicationData, withDatabaseLock, isPostgresDB } = await import('../db.js');
 const { runMigrations } = await import('../migrations/run.js');
 const { errorHandler } = await import('../utils/httpErrors.js');
 const { createBackup, restoreBackup, parseBackup } = await import('../utils/backup.js');
@@ -133,8 +133,8 @@ test('fields are created with stable keys, thresholds and an important flag', as
   assert.deepEqual([renamed.key, renamed.label, renamed.is_important, renamed.sort_order], ['company', 'Brand', false, 9]);
   assert.equal((await ok('GET', `/fields/${company.id}`)).label, 'Brand');
   const listed = await ok('GET', `/categories/${category.id}/fields`);
-  assert.equal(listed.length, 7);
-  assert.deepEqual(listed.slice(0, 3).map((field) => field.key), ['model', 'expiration', 'capacity_mah']);
+  assert.equal(listed.length, 8);
+  assert.deepEqual(listed.slice(0, 4).map((field) => field.key), ['name', 'model', 'expiration', 'capacity_mah']);
 
   // An explicit key is checked and must be unique
   assert.equal((await ok('POST', `/categories/${category.id}/fields`, { key: 'sku', label: 'SKU', type: 'text' }, 201)).key, 'sku');
@@ -238,7 +238,7 @@ test('entries store every field type and give the important fields as the displa
   }, 201);
   assert.equal(created.quantity, 4);
   assert.equal(created.notes, 'Kitchen drawer');
-  assert.deepEqual(created.values, { company: 'Duracell', model: 'Ultra', expiration: '2030-05-17', capacity_mah: 2000, voltage: 1.5, rechargeable: false });
+  assert.deepEqual(created.values, { name: null, company: 'Duracell', model: 'Ultra', expiration: '2030-05-17', capacity_mah: 2000, voltage: 1.5, rechargeable: false });
   assert.equal(created.display_name, 'Duracell Ultra');
   assert.equal(created.category_name, 'Entry types');
 
@@ -402,7 +402,7 @@ test('backups carry categories, fields, options and items, and old backups still
   await restoreBackup(parseBackup(Buffer.from(JSON.stringify(backup))));
   const after = await ok('GET', `/entries/${entry.id}`);
   assert.deepEqual({ ...after, created_at: null, updated_at: null }, { ...before, created_at: null, updated_at: null });
-  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).length, 6);
+  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).length, 7);
 
   // A backup made before custom categories existed has none of these tables; restoring it empties them
   const old = JSON.parse(JSON.stringify(backup));
@@ -444,7 +444,8 @@ test('a 1.x backup restores its old items as entries, and a v2 backup never brin
   for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) empty.tables[table] = [];
   await restoreBackup(parseBackup(Buffer.from(JSON.stringify(empty))));
   assert.deepEqual(await query('SELECT id FROM entries'), []);
-  assert.deepEqual(await query('SELECT id FROM category_fields'), []);
+  // only each category's own Name field is left
+  assert.equal((await query('SELECT id FROM category_fields')).length, (await query('SELECT id FROM categories')).length);
 });
 
 test('the legacy Bearings cleanup never removes the built-in Bearings category', async () => {
@@ -620,7 +621,7 @@ test('merging a category previews the move, converts compatible fields and drops
   assert.equal(after.id, entry.id);
   assert.equal(after.category_id, target.id);
   assert.deepEqual([after.quantity, after.notes, after.container_id], [7, 'keep me', container.id]);
-  assert.deepEqual(after.values, { brand: 'Energizer', name: 'Max', capacity: 2000, info: 'Yes', notes_text: '2031-02-03' });
+  assert.deepEqual(after.values, { brand: 'Energizer', name: null, name_2: 'Max', capacity: 2000, info: 'Yes', notes_text: '2031-02-03' });
   assert.ok((await ok('GET', `/fields/${brand.id}`)).options.some((option) => option.value === 'Energizer'));
   // The old category and its definitions are gone, and no value of it is left behind
   assert.equal((await ok('GET', '/categories')).some((category) => category.id === source.category.id), false);
@@ -660,7 +661,7 @@ test('deleting a category with items needs force and then deletes the items too'
   const entry = await ok('POST', '/entries', { category_id: category.id, values: { model: 'x' } }, 201);
   assert.equal((await call('DELETE', `/categories/${category.id}`)).status, 409);
   const deleted = await ok('DELETE', `/categories/${category.id}?force=true`);
-  assert.deepEqual([deleted.deleted_items, deleted.deleted_fields], [1, 6]);
+  assert.deepEqual([deleted.deleted_items, deleted.deleted_fields], [1, 7]);
   assert.equal((await call('GET', `/entries/${entry.id}`)).status, 404);
   assert.equal((await call('GET', `/fields/${model.id}`)).status, 404);
   assert.deepEqual(await query(`SELECT * FROM entry_values WHERE entry_id = '${entry.id}'`), []);
@@ -676,6 +677,91 @@ test('a category that old 1.x item rows still point at can be deleted', async ()
   // the old row stays, no longer attached to a category
   const old = await query(`SELECT category_id FROM items WHERE id = ${marks[0]}`, ['22222222-2222-4222-8222-222222222222']);
   assert.equal(old[0].category_id, null);
+});
+
+test('every category has a core Name field that is always important, cannot be removed and can be required', async () => {
+  const category = await ok('POST', '/categories', { name: 'Name field tests' }, 201);
+  const fields = await ok('GET', `/categories/${category.id}/fields`);
+  assert.deepEqual(fields.map((field) => [field.key, field.label, field.type, field.is_important, field.is_core, field.is_required]), [['name', 'Name', 'text', true, true, false]]);
+  const name = fields[0];
+
+  // It can be renamed, moved and made required, but not changed in the ways that would remove it
+  const renamed = await ok('PUT', `/fields/${name.id}`, { label: 'Title', is_required: true, sort_order: 3 });
+  assert.deepEqual([renamed.key, renamed.label, renamed.is_required, renamed.is_important, renamed.sort_order], ['name', 'Title', true, true, 3]);
+  assert.equal((await call('PUT', `/fields/${name.id}`, { is_important: false })).status, 400);
+  assert.equal((await call('PUT', `/fields/${name.id}`, { type: 'integer' })).status, 400);
+  assert.equal((await call('DELETE', `/fields/${name.id}?force=true`)).status, 400);
+  assert.equal((await call('POST', `/fields/${name.id}/migrate-delete`, { to_notes: true })).status, 400);
+  assert.equal((await ok('GET', `/fields/${name.id}`)).is_core, true);
+
+  // Running the migration again adds nothing
+  await runMigrations();
+  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).length, 1);
+});
+
+test('a category that already has a text field called name adopts it as its Name field', async () => {
+  const category = await ok('POST', '/categories', { name: 'Adopt name' }, 201);
+  const [core] = await ok('GET', `/categories/${category.id}/fields`);
+  await exec(`UPDATE category_fields SET is_core = ${isPostgresDB() ? 'FALSE' : '0'}, is_important = ${isPostgresDB() ? 'FALSE' : '0'} WHERE id = ${isPostgresDB() ? '$1' : '?'}`, [core.id]);
+  await runMigrations();
+  const [again] = await ok('GET', `/categories/${category.id}/fields`);
+  assert.deepEqual([again.id, again.is_core, again.is_important], [core.id, true, true]);
+
+  // A different kind of field with that key stays as it is and the Name field gets another key
+  const other = await ok('POST', '/categories', { name: 'Name is a number' }, 201);
+  const [existing] = await ok('GET', `/categories/${other.id}/fields`);
+  await exec(`DELETE FROM category_fields WHERE id = ${isPostgresDB() ? '$1' : '?'}`, [existing.id]);
+  await ok('POST', `/categories/${other.id}/fields`, { key: 'name', label: 'Number', type: 'integer' }, 201);
+  await runMigrations();
+  const keys = (await ok('GET', `/categories/${other.id}/fields`)).map((field) => [field.key, field.type, field.is_core]);
+  assert.deepEqual(keys.sort(), [['item_name_2', 'text', true], ['name', 'integer', false]]);
+});
+
+test('required fields must be filled in when an item is added and cannot be emptied later', async () => {
+  const category = await ok('POST', '/categories', { name: 'Required tests' }, 201);
+  const sku = await ok('POST', `/categories/${category.id}/fields`, { label: 'SKU', type: 'text', is_required: true }, 201);
+  const note = await ok('POST', `/categories/${category.id}/fields`, { label: 'Note', type: 'text' }, 201);
+  assert.equal(sku.is_required, true);
+  assert.equal(note.is_required, false);
+
+  const missing = await call('POST', '/entries', { category_id: category.id, values: { note: 'x' } });
+  assert.equal(missing.status, 400);
+  assert.match(missing.json.error, /SKU is required/);
+  assert.equal((await call('POST', '/entries', { category_id: category.id, values: { sku: '   ' } })).status, 400);
+  const created = await ok('POST', '/entries', { category_id: category.id, values: { sku: 'A-1' } }, 201);
+
+  // Changing is fine, clearing is not, and leaving it out keeps it
+  assert.equal((await ok('PUT', `/entries/${created.id}`, { values: { sku: 'A-2' } })).values.sku, 'A-2');
+  assert.equal((await call('PUT', `/entries/${created.id}`, { values: { sku: '' } })).status, 400);
+  assert.equal((await ok('PUT', `/entries/${created.id}`, { notes: 'later' })).values.sku, 'A-2');
+
+  // An item from before the field was required can still be saved, and a value can be added to it
+  const old = await ok('POST', '/entries', { category_id: category.id, values: { sku: 'OLD' } }, 201);
+  await exec(`DELETE FROM entry_values WHERE entry_id = ${isPostgresDB() ? '$1' : '?'}`, [old.id]);
+  assert.equal((await ok('PUT', `/entries/${old.id}`, { notes: 'still saves', values: { sku: '' } })).notes, 'still saves');
+  assert.equal((await ok('PUT', `/entries/${old.id}`, { values: { sku: 'NEW' } })).values.sku, 'NEW');
+
+  // A required field can be switched off again
+  assert.equal((await ok('PUT', `/fields/${sku.id}`, { is_required: false })).is_required, false);
+  await ok('POST', '/entries', { category_id: category.id, values: { note: 'ok now' } }, 201);
+});
+
+test('a restored backup without Name fields gets them, and required flags survive a backup', async () => {
+  const category = await ok('POST', '/categories', { name: 'Backup name tests' }, 201);
+  const [core] = await ok('GET', `/categories/${category.id}/fields`);
+  await ok('PUT', `/fields/${core.id}`, { is_required: true });
+  const backup = JSON.parse(JSON.stringify(await createBackup()));
+  const row = backup.tables.category_fields.find((item) => item.id === core.id);
+  assert.equal(Boolean(row.is_required), true);
+  // An older backup has neither column, and no Name fields
+  backup.tables.category_fields = backup.tables.category_fields
+    .filter((item) => !item.is_core || item.is_core === false || item.is_core === 0)
+    .map(({ is_core, is_required, ...rest }) => rest);
+  await restoreBackup(parseBackup(Buffer.from(JSON.stringify(backup))));
+  const categories = await query('SELECT id FROM categories');
+  const cores = await query(`SELECT category_id FROM category_fields WHERE is_core = ${isPostgresDB() ? 'TRUE' : '1'}`);
+  assert.equal(cores.length, categories.length);
+  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).every((field) => field.is_required === false), true);
 });
 
 test('a field is deleted after its values move to another field or into the notes', async () => {

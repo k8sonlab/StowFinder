@@ -6,13 +6,17 @@
     </label>
     <label>
       Type
-      <select v-model="type" aria-label="Field type">
+      <select v-model="type" aria-label="Field type" :disabled="Boolean(field?.is_core)">
         <option v-for="option in TYPES" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
     </label>
     <label class="check">
-      <input v-model="important" type="checkbox" />
+      <input v-model="important" type="checkbox" :disabled="Boolean(field?.is_core)" />
       Important (shown in blue)
+    </label>
+    <label class="check">
+      <input v-model="required" type="checkbox" />
+      Required (an item cannot be saved without it)
     </label>
     <div v-if="type === 'expiry'" class="thresholds">
       <label>
@@ -56,6 +60,7 @@ const TYPES = [
 const label = ref(props.field?.label ?? '');
 const type = ref(props.field?.type ?? 'text');
 const important = ref(Boolean(props.field?.is_important));
+const required = ref(Boolean(props.field?.is_required));
 const yellow = ref(props.field?.yellow_days ?? '');
 const red = ref(props.field?.red_days ?? '');
 const optionsText = ref('');
@@ -63,7 +68,7 @@ const optionsText = ref('');
 const days = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
 
 const submit = () => {
-  const payload = { label: label.value.trim(), type: type.value, is_important: important.value };
+  const payload = { label: label.value.trim(), type: type.value, is_important: important.value, is_required: required.value };
   if (type.value === 'expiry') {
     payload.yellow_days = days(yellow.value);
     payload.red_days = days(red.value);

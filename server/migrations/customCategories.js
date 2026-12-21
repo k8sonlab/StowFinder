@@ -31,6 +31,8 @@ export async function createCustomCategorySchema() {
       label ${text(255)} NOT NULL,
       type ${text(20)} NOT NULL CHECK (type IN ('text', 'dropdown', 'boolean', 'expiry', 'integer', 'decimal')),
       is_important ${bool} NOT NULL DEFAULT ${falseValue},
+      is_required ${bool} NOT NULL DEFAULT ${falseValue},
+      is_core ${bool} NOT NULL DEFAULT ${falseValue},
       yellow_days INTEGER,
       red_days INTEGER,
       sort_order INTEGER NOT NULL DEFAULT 0,
@@ -77,4 +79,14 @@ export async function createCustomCategorySchema() {
     'DROP INDEX IF EXISTS idx_entry_values_text',
     'CREATE INDEX IF NOT EXISTS idx_entry_values_field ON entry_values(field_id)'
   ]);
+
+  // category_fields from before required and core (Name) fields existed
+  if (pg) {
+    await exec(`ALTER TABLE category_fields ADD COLUMN IF NOT EXISTS is_required ${bool} NOT NULL DEFAULT ${falseValue}`);
+    await exec(`ALTER TABLE category_fields ADD COLUMN IF NOT EXISTS is_core ${bool} NOT NULL DEFAULT ${falseValue}`);
+  } else {
+    const fieldColumns = new Set((await query('PRAGMA table_info(category_fields)')).map((column) => column.name));
+    if (!fieldColumns.has('is_required')) await exec(`ALTER TABLE category_fields ADD COLUMN is_required ${bool} NOT NULL DEFAULT ${falseValue}`);
+    if (!fieldColumns.has('is_core')) await exec(`ALTER TABLE category_fields ADD COLUMN is_core ${bool} NOT NULL DEFAULT ${falseValue}`);
+  }
 }

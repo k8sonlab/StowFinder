@@ -171,8 +171,8 @@ async function ensureCategory(spec) {
   if (existing) {
     // A category of that name the user built with their own fields is left alone; the built-in one gets another name
     const own = await queryOne(
-      `SELECT (SELECT COUNT(*) FROM category_fields WHERE category_id = ${mark(1)}) + (SELECT COUNT(*) FROM entries WHERE category_id = ${mark(2)}) AS count`,
-      [existing.id, existing.id]
+      `SELECT (SELECT COUNT(*) FROM category_fields WHERE category_id = ${mark(1)} AND is_core = ${mark(2)}) + (SELECT COUNT(*) FROM entries WHERE category_id = ${mark(3)}) AS count`,
+      [existing.id, isPostgresDB() ? false : 0, existing.id]
     );
     if (Number(own.count) === 0) {
       await exec(`UPDATE categories SET legacy_key = ${mark(1)}, emoji = COALESCE(emoji, ${mark(2)}) WHERE id = ${mark(3)}`, [spec.legacy_key, spec.emoji, existing.id]);

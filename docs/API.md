@@ -36,12 +36,12 @@ Who counts as which level depends on the login settings, see [Accounts](../READM
 
 A category defines its own fields. Every item also has a quantity, notes and an optional container. Items are called `entries` in the API. The 1.x item routes (`/api/items`) and the field option lists (`/api/enums`) are gone: dropdown values are the options of a dropdown field.
 
-A field has a `type` of `text`, `dropdown`, `boolean`, `expiry`, `integer` or `decimal`; a stable `key` (made from the label, never changes when you rename it); `is_important` (shown highlighted in lists); and, for `expiry` fields, `yellow_days` and `red_days`. Dropdown fields have `options`.
+A field has a `type` of `text`, `dropdown`, `boolean`, `expiry`, `integer` or `decimal`; a stable `key` (made from the label, never changes when you rename it); `is_important` (shown highlighted in lists); `is_required` (an item cannot be created without a value, or have it cleared); `is_core` (the category's Name field: always important, always text, cannot be deleted); and, for `expiry` fields, `yellow_days` and `red_days`. Dropdown fields have `options`.
 
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/fields/:id` | one field with its options |
-| `PUT /api/fields/:id` | change `label`, `is_important`, `sort_order`, thresholds; the type only while the field has no values (`409` with `in_use` otherwise) |
+| `PUT /api/fields/:id` | change `label`, `is_important`, `is_required`, `sort_order`, thresholds; the type only while the field has no values (`409` with `in_use` otherwise) |
 | `DELETE /api/fields/:id` | delete; with values it answers `409` and `in_use` unless `?force=true`, which deletes the values too |
 | `POST /api/fields/:id/options` | add a dropdown value (`value`) |
 | `PUT /api/fields/options/:optionId` | rename a value (items using it follow) or change `sort_order` |

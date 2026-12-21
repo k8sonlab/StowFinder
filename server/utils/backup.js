@@ -1,5 +1,6 @@
 import { dumpTables, isPostgresDB, restoreTables } from '../db.js';
 import { ensureCopiedMarker, migrateBuiltInCategories } from '../migrations/builtinCategories.js';
+import { ensureNameFields } from '../migrations/nameFields.js';
 
 const BACKUP_FORMAT = 'inventory-backup';
 const BACKUP_VERSION = 4;
@@ -105,5 +106,7 @@ export async function restoreBackup(backup, { includeAccounts = false } = {}) {
   // Any other backup already holds its entries; mark them as copied so the old tables are never copied over them again.
   if (backup.legacy) await migrateBuiltInCategories({ force: true });
   else await ensureCopiedMarker();
+  // Backups from before the Name field existed get one for each category
+  await ensureNameFields();
   return Object.fromEntries(BACKUP_TABLES.map(table => [table, backup.tables[table].length]));
 }

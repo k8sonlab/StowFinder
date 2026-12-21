@@ -32,6 +32,26 @@ beforeEach(() => {
   entriesService.update.mockResolvedValue({ data: {} });
 });
 
+describe('required fields', () => {
+  it('FieldInput asks for a value on every kind of input except true/false', () => {
+    const required = (item) => mount(FieldInput, { props: { field: { ...item, is_required: true }, modelValue: '' } });
+    expect(required(FIELDS[1]).get('input').attributes('required')).toBeDefined();
+    expect(required(FIELDS[2]).get('input').attributes('required')).toBeDefined();
+    expect(required(FIELDS[5]).get('input').attributes('required')).toBeDefined();
+    expect(required(FIELDS[0]).get('select').attributes('required')).toBeDefined();
+    expect(required(FIELDS[4]).get('input').attributes('required')).toBeUndefined();
+    expect(mount(FieldInput, { props: { field: FIELDS[1], modelValue: '' } }).get('input').attributes('required')).toBeUndefined();
+  });
+
+  it('the item form marks a required field with a star', async () => {
+    categoriesService.getFields.mockResolvedValue({ data: FIELDS.map((item) => (item.key === 'model' ? { ...item, is_required: true } : { ...item })) });
+    mountWithHost(EntryFormModal, { categories: CATEGORIES, boxes: BOXES, categoryId: 'c1' });
+    await flushPromises();
+    expect(document.body.textContent).toContain('Model *');
+    expect(document.body.textContent).not.toContain('Mah *');
+  });
+});
+
 describe('FieldInput', () => {
   const mountField = (item, modelValue = '', props = {}) => mount(FieldInput, { props: { field: item, modelValue, ...props } });
 
@@ -140,6 +160,19 @@ describe('EntryFormModal', () => {
     await flushPromises();
     expect(wrapper.find('[aria-label="Model"]').exists()).toBe(false);
     expect(input(wrapper, 'Length').element.value).toBe('');
+  });
+
+  it('a required field that an old item never had stays optional while editing, but is required for a new item and once filled', async () => {
+    const required = FIELDS.map((item) => (item.key === 'model' ? { ...item, is_required: true } : item));
+    const old = { id: 'e2', category_id: 'c1', quantity: 1, notes: '', container_id: 'b1', values: { company: 'Duracell', model: null } };
+    const editing = await mountForm({ item: old, categoryFields: required });
+    expect(input(editing, 'Model').element.validity.valueMissing).toBe(false);
+    const filled = await mountForm({ item: { ...old, values: { company: 'Duracell', model: 'X' } }, categoryFields: required });
+    expect(input(filled, 'Model').element.validity.valueMissing).toBe(false);
+    await input(filled, 'Model').setValue('');
+    expect(input(filled, 'Model').element.validity.valueMissing).toBe(true);
+    const adding = await mountForm({ categoryFields: required });
+    expect(input(adding, 'Model').element.validity.valueMissing).toBe(true);
   });
 
   it('edits an item: starts from its values, sends them to update, and cannot change category', async () => {

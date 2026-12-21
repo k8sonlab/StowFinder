@@ -74,14 +74,14 @@ test('a fresh database gets the built-in categories with their fields and option
     BUILT_IN_CATEGORIES.map((spec) => [spec.legacy_key, spec.name, spec.emoji]).sort()
   );
   const batteries = await CategoryField.listForCategory(await categoryId('Batteries'));
-  assert.deepEqual(batteries.map((field) => field.key), ['size', 'company', 'model', 'type', 'expiration_date', 'mah', 'rechargeable']);
+  assert.deepEqual(batteries.map((field) => field.key), ['name', 'size', 'company', 'model', 'type', 'expiration_date', 'mah', 'rechargeable']);
   const expiry = batteries.find((field) => field.key === 'expiration_date');
   assert.deepEqual([expiry.type, expiry.yellow_days, expiry.red_days], ['expiry', 90, 0]);
-  assert.deepEqual(batteries.filter((field) => field.is_important).map((field) => field.key), ['company', 'model']);
+  assert.deepEqual(batteries.filter((field) => field.is_important).map((field) => field.key), ['name', 'company', 'model']);
   assert.equal(await queryOne('SELECT COUNT(*) AS count FROM entries').then((row) => Number(row.count)), 0);
   // Optional fields are only added once a row has data
   const rc = await CategoryField.listForCategory(await categoryId('RC Parts'));
-  assert.deepEqual(rc.map((field) => field.key), ['company', 'model', 'item_code']);
+  assert.deepEqual(rc.map((field) => field.key), ['name', 'company', 'model', 'item_code']);
 });
 
 test('old rows become entries that keep their id, container, quantity and notes', async () => {
