@@ -752,6 +752,13 @@ test('an install from before v2 gets its shelves and boxes renamed to locations 
   // Running the migrations again changes nothing
   await runMigrations();
   assert.equal((await query('SELECT id FROM containers')).length, 1);
+  if (process.env.TEST_DB_MODE === 'postgres') {
+    // Two servers starting together: both ask for the rename, only one does it and the other finds it done
+    await exec('ALTER TABLE containers RENAME TO boxes');
+    await exec('ALTER TABLE locations RENAME TO shelves');
+    await Promise.all([runMigrations(), runMigrations()]);
+    assert.equal((await query('SELECT id FROM containers')).length, 1);
+  }
   assert.equal((await ok('GET', '/locations/boxes')).length, 1);
 });
 

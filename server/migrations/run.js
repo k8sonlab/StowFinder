@@ -21,7 +21,8 @@ async function runMigrations() {
     const isPG = isPostgresDB();
 
     // Installs from before v2 call these tables shelves and boxes
-    await renameLocationTables();
+    // Under the lock shared by every server on this database, so two replicas starting together cannot both rename
+    await withDatabaseLock(() => renameLocationTables());
 
     if (isPG) {
       // PostgreSQL migrations

@@ -14,6 +14,17 @@ StowFinder 2.0 replaces the fixed item types with **categories you define yourse
 - Every built-in item type becomes a **category** with its own fields: Screws, Nuts, Bearings, Washers (split from the old Washers & Bearings), RC Parts, Oils/Pastes, Batteries, Cables and Other Items. Every old item becomes an item (an "entry") of its category, with the same id, quantity, notes and container. Parameters that had no matching field (the old `Other Items` parameters) are kept in an **Old Parameters** text field.
 - The old item tables stay in the database for this release, but nothing reads them any more. They are still part of backups.
 
+### Upgrading a running PostgreSQL deployment
+
+The new version renames two tables, and a 1.x pod does not know the new names. With PostgreSQL the chart uses a rolling update, so for the moments before the old pods are replaced they answer requests with errors. For a clean switch, upgrade to zero backend pods first and then to your normal values:
+
+```bash
+helm upgrade <release> oci://ghcr.io/k8sonlab/stowfinder --version <2.0 version> -f values.yaml --set backend.replicaCount=0
+helm upgrade <release> oci://ghcr.io/k8sonlab/stowfinder --version <2.0 version> -f values.yaml
+```
+
+(If you use the autoscaler, pause it for the first step.) If you skip this, the errors stop as soon as the new pods are ready. With several replicas starting together, only one runs the migration and the others wait for it.
+
 ## What changes in the app
 
 | 1.x | 2.0 |
