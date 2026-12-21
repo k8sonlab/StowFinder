@@ -8,6 +8,8 @@ test('words are separated by spaces and "quoted text" stays together', () => {
   assert.deepEqual(searchTerms('"flat head" m3'), ['flat head', 'm3']);
   assert.deepEqual(searchTerms('m3 "flat head"'), ['m3', 'flat head']);
   assert.deepEqual(searchTerms('"  padded  "'), ['padded']);
+  assert.deepEqual(searchTerms('m3"flat head"'), ['m3', 'flat head']);
+  assert.deepEqual(searchTerms('m3"flat head'), ['m3', 'flat head']);
 });
 
 test('an unclosed quote takes the rest, empty and missing text give nothing', () => {

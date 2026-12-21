@@ -5,7 +5,7 @@ export const MAX_SEARCH_TERMS = 10;
 export function searchTerms(text) {
   if (typeof text !== 'string') return [];
   const terms = [];
-  const pattern = /"([^"]*)(?:"|$)|(\S+)/g;
+  const pattern = /"([^"]*)(?:"|$)|([^\s"]+)/g;
   for (const match of text.matchAll(pattern)) {
     const term = (match[1] ?? match[2] ?? '').trim();
     if (term) terms.push(term);

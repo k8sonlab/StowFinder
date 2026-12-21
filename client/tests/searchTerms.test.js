@@ -10,6 +10,10 @@ describe('searchTerms', () => {
     expect(searchTerms('a "b c')).toEqual(['a', 'b c']);
     expect(searchTerms('""')).toEqual([]);
   });
+  it('starts a phrase at a quote in the middle of a word', () => {
+    expect(searchTerms('m3"flat head"')).toEqual(['m3', 'flat head']);
+    expect(searchTerms('m3"flat head')).toEqual(['m3', 'flat head']);
+  });
   it('handles non-strings', () => {
     expect(searchTerms(undefined)).toEqual([]);
     expect(searchTerms(5)).toEqual([]);
