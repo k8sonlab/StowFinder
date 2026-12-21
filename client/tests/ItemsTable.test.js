@@ -70,6 +70,7 @@ describe('layout', () => {
       items: [-5, 30, 400].map((offset, index) => screw(index + 1, { values: { expires: day(offset) } })).concat(screw(4))
     });
     const cells = wrapper.findAll('td[data-label="Expires"]');
+    expect(cells[0].classes()).toContain('expiration-date');
     expect(cells[0].classes()).toContain('expired');
     expect(cells[1].classes()).toContain('expiring-soon');
     expect(cells[2].classes()).not.toContain('expired');

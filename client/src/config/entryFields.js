@@ -64,7 +64,7 @@ export function columnsForFields(fields) {
   return fields.map((field) => ({
     key: fieldSortKey(field.key),
     label: field.label,
-    cellClass: ['field-cell', `type-${field.type}`, field.is_important ? 'important' : ''].filter(Boolean).join(' '),
+    cellClass: ['field-cell', `type-${field.type}`, field.type === 'expiry' ? 'expiration-date' : '', field.is_important ? 'important' : ''].filter(Boolean).join(' '),
     value: (entry) => cellText(field, entry.values?.[field.key]),
     sort: (entry) => sortValue(field, entry.values?.[field.key]),
     statusClass: field.type === 'expiry' ? (entry) => expiryStatus(field, entry.values?.[field.key]) : undefined
