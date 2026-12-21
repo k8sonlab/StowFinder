@@ -16,7 +16,7 @@ const mark = (index) => (isPostgresDB() ? `$${index}` : '?');
 const toText = (value) => {
   if (value === null || value === undefined) return null;
   const text = String(value).trim();
-  return text === '' ? null : text.slice(0, 2000);
+  return text === '' ? null : text;
 };
 const toNumber = (value) => {
   if (value === null || value === undefined || value === '') return null;
@@ -154,14 +154,9 @@ function parametersText(parameters) {
 }
 
 async function readSource(source) {
-  // A table can be missing in an unusual setup; nothing to migrate then
-  let rows;
-  try {
-    const extra = source.table === 'batteries' ? ', CAST(expiration_date AS TEXT) AS expiration_text' : '';
-    rows = await query(`SELECT *${extra} FROM ${source.table}`);
-  } catch {
-    return [];
-  }
+  // A failed read must stop the migration: carrying on would rebuild the entries from nothing
+  const extra = source.table === 'batteries' ? ', CAST(expiration_date AS TEXT) AS expiration_text' : '';
+  const rows = await query(`SELECT *${extra} FROM ${source.table}`);
   const accept = source.accept || (() => true);
   const map = source.map || ((row) => row);
   return rows.filter(accept).map(map);
@@ -251,10 +246,18 @@ export async function migrateBuiltInCategories() {
 
   for (const spec of BUILT_IN_CATEGORIES) {
     const rows = [];
+    const byId = new Map();
     for (const source of spec.sources) {
       for (const row of await readSource(source)) {
+        const first = byId.get(row.id);
+        if (first) {
+          // An earlier migration copied generic items into other_items under the same id: keep their parameters
+          if (row.old_parameters && !first.old_parameters) first.old_parameters = row.old_parameters;
+          continue;
+        }
         if (seen.has(row.id)) continue;
         seen.add(row.id);
+        byId.set(row.id, row);
         rows.push(row);
       }
     }
@@ -271,7 +274,7 @@ export async function migrateBuiltInCategories() {
 
     for (const field of spec.fields) {
       const stored = fields.get(field.key);
-      if (field.type !== 'dropdown' || !stored) continue;
+      if (field.type !== 'dropdown' || stored?.type !== 'dropdown') continue;
       // Until the screens write entries directly, values added to the old catalog lists must show up here too
       const catalog = SYNC_FROM_OLD_TABLES ? await enumValues(field.enumType) : [];
       await ensureOptions(stored.id, [...catalog, ...rows.map((row) => field.get(row)).filter((value) => value !== null)]);
@@ -291,7 +294,8 @@ export async function migrateBuiltInCategories() {
       });
       for (const field of spec.fields) {
         const stored = fields.get(field.key);
-        if (!stored) continue;
+        // A field whose type was changed since (possible while it was empty) no longer fits the old value
+        if (!stored || stored.type !== field.type) continue;
         const value = field.get(row);
         if (value === null) continue;
         const column = VALUE_COLUMN[stored.type];

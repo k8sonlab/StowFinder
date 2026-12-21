@@ -212,3 +212,34 @@ test('an empty category of the same name is adopted instead of duplicated', asyn
   assert.equal(await categoryId('Nuts'), before);
   assert.equal((await queryOne(`SELECT emoji FROM categories WHERE id = ${mark(1)}`, [before])).emoji, '⚙️');
 });
+
+test('parameters of a generic item survive when an earlier migration copied it to other_items under the same id', async () => {
+  const id = uuid();
+  await insert('other_items', { id, item_type: 'Gadget', name: 'Copied thing', quantity: 1 });
+  await insert('items', { id, name: 'Copied thing', item_type: 'Other Items', quantity: 1, parameters: JSON.stringify({ voltage: '5V' }) });
+  await runMigrations();
+  const entry = await entryOf(id);
+  assert.equal(entry.values.old_parameters, '{"voltage":"5V"}');
+  assert.equal(await queryOne(`SELECT COUNT(*) AS count FROM entries WHERE id = ${mark(1)}`, [id]).then((row) => Number(row.count)), 1);
+});
+
+test('long old text is kept in full', async () => {
+  const id = uuid();
+  const long = 'x'.repeat(3000);
+  await insert('oil_pastes', { id, company: 'Tamiya', type: 'Grease', characteristic: long, quantity: 1 });
+  await runMigrations();
+  const value = await queryOne(
+    `SELECT v.text_value FROM entry_values v JOIN category_fields f ON f.id = v.field_id WHERE v.entry_id = ${mark(1)} AND f.key = 'characteristic'`,
+    [id]
+  );
+  assert.equal(value.text_value.length, 3000);
+});
+
+test('a field whose type was changed does not break the migration', async () => {
+  const sizeField = (await CategoryField.listForCategory(await categoryId('Nuts'))).find((field) => field.key === 'size');
+  await exec(`DELETE FROM entry_values WHERE field_id = ${mark(1)}`, [sizeField.id]);
+  await exec(`UPDATE category_fields SET type = 'integer' WHERE id = ${mark(1)}`, [sizeField.id]);
+  await insert('nuts', { id: uuid(), size: 'M3', type: 'Nyloc', quantity: 1 });
+  await runMigrations();
+  assert.equal(Number((await queryOne(`SELECT COUNT(*) AS count FROM entry_values WHERE field_id = ${mark(1)}`, [sizeField.id])).count), 0);
+});

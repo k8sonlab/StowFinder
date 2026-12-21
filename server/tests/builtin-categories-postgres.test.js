@@ -28,9 +28,10 @@ test('built-in categories migrate on PostgreSQL', {
 
   const url = new URL(process.env.TEST_POSTGRES_URL);
   url.pathname = `/${databaseName}`;
+  // The file runs directly (no nested runner), which avoids a flaky result stream between two runners
   // Inside a test run, NODE_TEST_CONTEXT makes a nested `node --test` report to its parent instead of printing
   const { NODE_TEST_CONTEXT, ...env } = process.env;
-  const { stdout } = await run(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=1', 'tests/builtin-categories.test.js'], {
+  const { stdout } = await run(process.execPath, ['--test-reporter=tap', 'tests/builtin-categories.test.js'], {
     cwd: serverDirectory,
     env: { ...env, TEST_DB_MODE: 'postgres', TEST_POSTGRES_DB_URL: url.toString() }
   });
