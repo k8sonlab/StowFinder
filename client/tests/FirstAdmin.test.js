@@ -10,7 +10,7 @@ import { authService, categoriesService } from '../src/services/api.js';
 import { resetAuth } from '../src/composables/useAuth.js';
 
 vi.mock('../src/services/api.js', () => ({
-  categoriesService: { getAll: vi.fn() },
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn().mockResolvedValue({ data: [] }) },
   authService: { getSession: vi.fn(), setup: vi.fn(), login: vi.fn(), logout: vi.fn(), oidcStartUrl: () => '/start' },
   setUnauthorizedHandler: vi.fn()
 }));
@@ -43,33 +43,36 @@ async function fill(wrapper, { username = 'owner', password = 'correct horse', c
 }
 
 describe('first-run administrator prompt', () => {
-  it('shows the banner on first run and hides it with "Not now"', async () => {
+  it('shows a small red NoAdmin badge on first run instead of a banner', async () => {
     authService.getSession.mockResolvedValue(FIRST_RUN);
     const wrapper = await mountApp();
-    expect(wrapper.find('.setup-banner').text()).toContain('No accounts exist yet');
-    const buttons = wrapper.findAll('.setup-banner .setup-link');
-    await buttons[1].trigger('click');
+    const badge = wrapper.get('.status-badge.no-admin');
+    expect(badge.text()).toBe('NoAdmin');
+    expect(badge.attributes('title')).toContain('No accounts exist yet');
     expect(wrapper.find('.setup-banner').exists()).toBe(false);
+    expect(wrapper.find('form').exists()).toBe(false);
+    await badge.trigger('click');
+    expect(wrapper.find('#first-admin-username').exists()).toBe(true);
   });
 
   it('does not show the banner once accounts exist', async () => {
     authService.getSession.mockResolvedValue(SIGNED_IN);
     const wrapper = await mountApp();
-    expect(wrapper.find('.setup-banner').exists()).toBe(false);
+    expect(wrapper.find('.status-badge.no-admin').exists()).toBe(false);
   });
 
   it('creates the administrator from the dialog and reloads the session', async () => {
     authService.getSession.mockResolvedValueOnce(FIRST_RUN).mockResolvedValue(SIGNED_IN);
     authService.setup.mockResolvedValue({ data: {} });
     const wrapper = await mountApp();
-    await wrapper.get('.setup-banner .setup-link').trigger('click');
+    await wrapper.get('.status-badge.no-admin').trigger('click');
     expect(wrapper.findComponent(FirstAdminModal).exists()).toBe(true);
     await fill(wrapper, { username: ' owner ' });
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(authService.setup).toHaveBeenCalledWith('owner', 'correct horse');
     expect(wrapper.findComponent(FirstAdminModal).exists()).toBe(false);
-    expect(wrapper.find('.setup-banner').exists()).toBe(false);
+    expect(wrapper.find('.status-badge.no-admin').exists()).toBe(false);
   });
 });
 

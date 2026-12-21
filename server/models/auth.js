@@ -5,7 +5,7 @@ const ph = (n) => (isPostgresDB() ? `$${n}` : '?');
 const NOW = () => (isPostgresDB() ? 'NOW()' : "datetime('now')");
 
 export const ROLES = ['read', 'write', 'admin'];
-const USER_COLUMNS = 'id, username, role, disabled, created_at, last_login_at';
+const USER_COLUMNS = 'id, username, display_name, role, disabled, created_at, last_login_at';
 
 const NO_USER = '00000000-0000-0000-0000-000000000000';
 const publicUser = (row) => row && { ...row, disabled: Boolean(Number(row.disabled)) };
@@ -33,13 +33,14 @@ export class User {
     return await User.getById(id);
   }
 
-  static async update(id, { role, disabled, password_hash }) {
+  static async update(id, { role, disabled, password_hash, display_name }) {
     const sets = [];
     const params = [];
     const add = (column, value) => { params.push(value); sets.push(`${column} = ${ph(params.length)}`); };
     if (role !== undefined) add('role', role);
     if (disabled !== undefined) add('disabled', disabled ? 1 : 0);
     if (password_hash !== undefined) add('password_hash', password_hash);
+    if (display_name !== undefined) add('display_name', display_name);
     if (sets.length) {
       params.push(id);
       await exec(`UPDATE users SET ${sets.join(', ')}, updated_at = ${NOW()} WHERE id = ${ph(params.length)}`, params);
@@ -82,7 +83,7 @@ export class Session {
   // The session together with its user, in one round trip
   static async find(idHash) {
     const row = await queryOne(
-      `SELECT s.id AS session_id, s.expires_at, u.id, u.username, u.role, u.disabled
+      `SELECT s.id AS session_id, s.expires_at, u.id, u.username, u.display_name, u.role, u.disabled
        FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ${ph(1)}`,
       [idHash]
     );

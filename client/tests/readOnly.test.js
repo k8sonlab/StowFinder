@@ -7,14 +7,13 @@ import ItemsView from '../src/views/ItemsView.vue';
 import ItemsTable from '../src/components/ItemsTable.vue';
 import QuantityEditor from '../src/components/QuantityEditor.vue';
 import ManageView from '../src/views/ManageView.vue';
-import { categoriesService, enumsService, itemsService, locationsService, photosService } from '../src/services/api.js';
+import { categoriesService, entriesService, locationsService, photosService } from '../src/services/api.js';
 import { resetAuth, useAuth } from '../src/composables/useAuth.js';
 import { resetNotifications } from '../src/composables/useNotifications.js';
 
 vi.mock('../src/services/api.js', () => ({
-  itemsService: { getAll: vi.fn(), updateQuantity: vi.fn() },
-  categoriesService: { getAll: vi.fn() },
-  enumsService: { getValues: vi.fn() },
+  entriesService: { getAll: vi.fn(), updateQuantity: vi.fn() },
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn().mockResolvedValue({ data: [] }) },
   locationsService: { getBoxes: vi.fn(), getShelves: vi.fn() },
   photosService: { getAll: vi.fn(), getById: vi.fn(), getLocator: vi.fn(), imageUrl: (id) => `/img/${id}` }
 }));
@@ -40,9 +39,8 @@ beforeEach(() => {
   resetAuth();
   resetNotifications();
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  itemsService.getAll.mockResolvedValue({ data: [screw] });
+  entriesService.getAll.mockResolvedValue({ data: [screw] });
   categoriesService.getAll.mockResolvedValue({ data: [{ id: 'c-screw', name: 'Screws' }] });
-  enumsService.getValues.mockResolvedValue({ data: ['M3'] });
   locationsService.getBoxes.mockResolvedValue({ data: [] });
   locationsService.getShelves.mockResolvedValue({ data: [] });
   photosService.getAll.mockResolvedValue({ data: [{ id: 'p1', caption: 'Wall', version: 1, hotspot_count: 1 }] });
@@ -90,25 +88,19 @@ describe('with read-only access', () => {
     expect(button.attributes('title')).toBe('Read-only access');
     await button.trigger('click');
     expect(wrapper.find('input').exists()).toBe(false);
-    expect(itemsService.updateQuantity).not.toHaveBeenCalled();
+    expect(entriesService.updateQuantity).not.toHaveBeenCalled();
   });
 
-  it('hides the add and delete controls on the Manage page', async () => {
+  it('hides the editing controls of the category builder', async () => {
+    categoriesService.getFields.mockResolvedValue({ data: [{ id: 'f1', key: 'size', label: 'Size', type: 'text', is_important: false }] });
     const wrapper = mount(ManageView);
     await flushPromises();
-    const tab = (label) => wrapper.findAll('.family-bar button').find((b) => b.text().includes(label));
-    await tab('Screw').trigger('click');
-    await wrapper.findAll('.choice').find((b) => b.text() === 'Size').trigger('click');
-    await flushPromises();
-    expect(wrapper.find('.manage-item').exists()).toBe(true);
-    expect(wrapper.find('.manage-form').exists()).toBe(false);
-    expect(wrapper.find('.manage-item button').exists()).toBe(false);
-
-    await tab('Categories').trigger('click');
-    await flushPromises();
+    // The category builder shows the categories and fields but none of the editing controls
     expect(wrapper.text()).toContain('Screws');
-    expect(wrapper.find('.manage-form').exists()).toBe(false);
-    expect(wrapper.find('.manage-item button').exists()).toBe(false);
+    expect(wrapper.find('.new-category').exists()).toBe(false);
+    expect(wrapper.find('.category-panel .manage-form').exists()).toBe(false);
+    expect(wrapper.find('.field-actions').exists()).toBe(false);
+    expect(wrapper.findAll('button').find((button) => button.text() === 'Add field')).toBeUndefined();
   });
 
   it('hides uploading and deleting on the photo list', async () => {

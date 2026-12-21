@@ -3,37 +3,37 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory } from 'vue-router';
 import { createAppRouter } from '../src/router.js';
 import App from '../src/App.vue';
-import { itemsService, categoriesService, locationsService, enumsService } from '../src/services/api.js';
+import { entriesService, categoriesService, locationsService } from '../src/services/api.js';
 import { resetNotifications } from '../src/composables/useNotifications.js';
 
 vi.mock('../src/services/api.js', () => ({
-  itemsService: { getAll: vi.fn(), update: vi.fn(), create: vi.fn(), delete: vi.fn(), updateQuantity: vi.fn() },
-  categoriesService: { getAll: vi.fn() },
+  entriesService: { getAll: vi.fn(), update: vi.fn(), create: vi.fn(), delete: vi.fn(), updateQuantity: vi.fn() },
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn().mockResolvedValue({ data: [] }) },
   authService: { getSession: () => Promise.resolve({ data: { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null } }) },
   setUnauthorizedHandler: () => {},
-  locationsService: { getBoxes: vi.fn() },
-  enumsService: { getValues: vi.fn() }
+  locationsService: { getBoxes: vi.fn() }
 }));
 
 enableAutoUnmount(afterEach);
 
-// The whole app (router, navigation, items view, table) with only the API faked, in the order the server might send rows
+// The whole app (router, navigation, items view, table) with only the API faked
 const CATEGORIES = [
-  { id: 'c-battery', name: 'Batteries' }, { id: 'c-nut', name: 'Nuts' }, { id: 'c-oil', name: 'Oils/Pastes' },
-  { id: 'c-other', name: 'Other Items' }, { id: 'c-rc', name: 'RC Parts' }, { id: 'c-screw', name: 'Screws' },
-  { id: 'c-washer', name: 'Washers & Bearings' }
+  { id: 'c-screw', name: 'Screws', emoji: '🔩' }, { id: 'c-battery', name: 'Batteries', emoji: '🔋' }, { id: 'c-empty', name: 'Cables' }
 ];
-const row = (source, category, fields, quantity = 1) => ({
-  id: `${source}-${Math.random()}`, source_type: source, category_id: category, quantity, storage_id: 'S1', ...fields
+const text = (key, label, extra = {}) => ({ id: `f-${key}`, key, label, type: 'text', is_important: false, options: [], ...extra });
+const FIELDS = {
+  'c-screw': [text('size', 'Size', { is_important: true }), text('length', 'Length')],
+  'c-battery': [text('company', 'Company', { is_important: true }), { ...text('mah', 'Capacity'), type: 'integer' }],
+  'c-empty': []
+};
+const entry = (category, values, quantity = 1) => ({
+  id: `${category}-${Math.random()}`, category_id: category, category_name: category, quantity, storage_id: 'S1',
+  notes: '', display_name: Object.values(values)[0], values
 });
 const ROWS = {
-  'c-screw': [row('screw', 'c-screw', { size: 'M10' }, 5), row('screw', 'c-screw', { size: 'M3' }, 1), row('screw', 'c-screw', { size: 'M4' }, 3)],
-  'c-nut': [row('nut', 'c-nut', { size: 'M5' }), row('nut', 'c-nut', { size: 'M2' }), row('nut', 'c-nut', { size: 'M3' })],
-  'c-battery': [row('battery', 'c-battery', { size: 'CR2032' }), row('battery', 'c-battery', { size: 'AG10' }), row('battery', 'c-battery', { size: 'AG3' })],
-  'c-oil': [row('oil_paste', 'c-oil', { company: 'Traxxas' }), row('oil_paste', 'c-oil', { company: 'Acme' }), row('oil_paste', 'c-oil', { company: 'Kafuter' })],
-  'c-other': [row('other_item', 'c-other', { item_type: 'Switch' }), row('other_item', 'c-other', { item_type: 'Cable' }), row('other_item', 'c-other', { item_type: 'Glue' })],
-  'c-washer': [row('washer_bearing', 'c-washer', { category: 'Washer' }), row('washer_bearing', 'c-washer', { category: 'Bearing' })],
-  'c-rc': [row('rc_part', 'c-rc', { display_company: 'Traxxas' }), row('rc_part', 'c-rc', { display_company: 'AXSPEED' })]
+  'c-screw': [entry('c-screw', { size: 'M10', length: '5' }, 5), entry('c-screw', { size: 'M3', length: '8' }, 1), entry('c-screw', { size: 'M4', length: '9' }, 3)],
+  'c-battery': [entry('c-battery', { company: 'Varta', mah: 1 }), entry('c-battery', { company: 'Duracell', mah: 2 })],
+  'c-empty': []
 };
 
 async function mountApp(path = '/items') {
@@ -46,67 +46,47 @@ async function mountApp(path = '/items') {
 }
 
 const goTo = async (wrapper, label) => {
-  await wrapper.findAll('nav a').find((link) => link.text() === label).trigger('click');
+  await wrapper.findAll('nav a').find((link) => link.text().includes(label)).trigger('click');
   await flushPromises();
 };
 const active = (wrapper) => wrapper.get('th.active').text().replace(/\s+/g, ' ').trim();
-const column = (wrapper, selector) => wrapper.findAll(`tbody ${selector}`).map((cell) => cell.text());
-
-const EXPECTED = [
-  ['Screws', 'Size ↑', 'td.size', ['M3', 'M4', 'M10']],
-  ['Nuts', 'Size ↑', 'td.size', ['M2', 'M3', 'M5']],
-  ['Batteries', 'Size ↑', 'td.size', ['AG3', 'AG10', 'CR2032']],
-  ['Oils/Pastes', 'Company ↑', 'td.company', ['Acme', 'Kafuter', 'Traxxas']],
-  ['Other Items', 'Item Type ↑', 'td.item-type', ['Cable', 'Glue', 'Switch']],
-  ['Washers & Bearings', 'Type ↑', 'td.category', ['Bearing', 'Washer']],
-  ['RC Parts', 'Company ↑', 'td.company', ['AXSPEED', 'Traxxas']]
-];
+const headers = (wrapper) => wrapper.findAll('thead th').map((th) => th.text().replace(/[↑↓]/g, '').replace(/\s+/g, ' ').trim());
+const column = (wrapper, label) => wrapper.findAll(`tbody td[data-label="${label}"]`).map((cell) => cell.text());
 
 beforeEach(() => {
   vi.clearAllMocks();
   resetNotifications();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   categoriesService.getAll.mockResolvedValue({ data: CATEGORIES });
+  categoriesService.getFields.mockImplementation(async (id) => ({ data: FIELDS[id] }));
   locationsService.getBoxes.mockResolvedValue({ data: [] });
-  enumsService.getValues.mockResolvedValue({ data: [] });
-  itemsService.getAll.mockImplementation(async ({ category_id: categoryId }) => ({
+  entriesService.getAll.mockImplementation(async ({ category_id: categoryId }) => ({
     data: categoryId ? ROWS[categoryId] : Object.values(ROWS).flat()
   }));
 });
 
 describe('switching categories in the app', () => {
-  it.each(EXPECTED)('%s opens sorted by its default column (%s)', async (label, header, selector, order) => {
+  it('shows each category with the columns of its own fields, sorted by its important field', async () => {
     const { wrapper } = await mountApp('/items');
-    await goTo(wrapper, label);
-    expect(active(wrapper)).toBe(header);
-    expect(column(wrapper, selector)).toEqual(order);
+    await goTo(wrapper, 'Screws');
+    expect(headers(wrapper)).toEqual(['Size', 'Length', 'Container', 'Qty', 'Notes', 'Actions']);
+    expect(active(wrapper)).toBe('Size ↑');
+    expect(column(wrapper, 'Size')).toEqual(['M3', 'M4', 'M10']);
+    await goTo(wrapper, 'Batteries');
+    expect(headers(wrapper)).toEqual(['Company', 'Capacity', 'Container', 'Qty', 'Notes', 'Actions']);
+    expect(active(wrapper)).toBe('Company ↑');
+    expect(column(wrapper, 'Company')).toEqual(['Duracell', 'Varta']);
   });
 
-  it('applies the default when arriving from another category, not just from the summary', async () => {
-    const { wrapper } = await mountApp('/items');
-    for (const [label, header, selector, order] of [...EXPECTED, ...EXPECTED.slice().reverse()]) {
-      await goTo(wrapper, label);
-      expect(active(wrapper)).toBe(header);
-      expect(column(wrapper, selector)).toEqual(order);
-    }
-  });
-
-  it('applies the default when the page is opened straight on a category', async () => {
-    for (const [label, header, selector, order] of EXPECTED) {
-      const slug = label.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
-      const { wrapper } = await mountApp(`/items/${slug}`);
-      expect(active(wrapper)).toBe(header);
-      expect(column(wrapper, selector)).toEqual(order);
-      wrapper.unmount();
-    }
-  });
-
-  it('applies the default when a category is opened from the summary tiles', async () => {
-    const { wrapper } = await mountApp('/items');
-    await wrapper.findAll('.summary-card').find((card) => card.text().startsWith('Other Items')).trigger('click');
+  it('opens straight on a category and from the summary tiles', async () => {
+    const { wrapper } = await mountApp('/items/batteries');
+    expect(column(wrapper, 'Company')).toEqual(['Duracell', 'Varta']);
+    const summary = await mountApp('/items');
+    expect(summary.wrapper.findAll('.summary-card').map((card) => card.text())).toEqual(expect.arrayContaining([expect.stringContaining('🔋 Batteries')]));
+    await summary.wrapper.findAll('.summary-card').find((card) => card.text().includes('Screws')).trigger('click');
     await flushPromises();
-    expect(active(wrapper)).toBe('Item Type ↑');
-    expect(column(wrapper, 'td.item-type')).toEqual(['Cable', 'Glue', 'Switch']);
+    expect(headers(summary.wrapper)).toContain('Length');
+    expect(categoriesService.getFields).toHaveBeenCalledWith('c-screw');
   });
 
   it('forgets a column chosen in one category when moving to another, and when coming back', async () => {
@@ -114,23 +94,21 @@ describe('switching categories in the app', () => {
     await goTo(wrapper, 'Screws');
     await wrapper.findAll('th.sortable').find((th) => th.text().startsWith('Qty')).trigger('click');
     expect(active(wrapper)).toBe('Qty ↑');
-    await goTo(wrapper, 'Nuts');
-    expect(active(wrapper)).toBe('Size ↑');
+    await goTo(wrapper, 'Batteries');
+    expect(active(wrapper)).toBe('Company ↑');
     await goTo(wrapper, 'Screws');
     expect(active(wrapper)).toBe('Size ↑');
-    expect(column(wrapper, 'td.size')).toEqual(['M3', 'M4', 'M10']);
   });
 
   it('keeps the default while the list is still loading after a switch', async () => {
     const { wrapper } = await mountApp('/items');
     await goTo(wrapper, 'Screws');
     let release;
-    itemsService.getAll.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
-    await wrapper.findAll('nav a').find((link) => link.text() === 'Nuts').trigger('click');
+    entriesService.getAll.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    await goTo(wrapper, 'Batteries');
+    release({ data: ROWS['c-battery'] });
     await flushPromises();
-    release({ data: ROWS['c-nut'] });
-    await flushPromises();
-    expect(active(wrapper)).toBe('Size ↑');
-    expect(column(wrapper, 'td.size')).toEqual(['M2', 'M3', 'M5']);
+    expect(active(wrapper)).toBe('Company ↑');
+    expect(column(wrapper, 'Company')).toEqual(['Duracell', 'Varta']);
   });
 });

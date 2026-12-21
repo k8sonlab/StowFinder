@@ -42,8 +42,8 @@ const upload = (body) => fetch(`${base}/restore`, {
 const names = async () => (await query('SELECT name FROM screws ORDER BY name')).map((row) => row.name);
 
 test('a downloaded backup restores the data it was taken from, and invalid files change nothing', async () => {
-  await exec("INSERT INTO shelves (id, shelf_code, location) VALUES ('s1', 'S1', 'Shelf')");
-  await exec("INSERT INTO boxes (id, shelf_id, storage_id) VALUES ('b1', 's1', 'S1-B01')");
+  await exec("INSERT INTO locations (id, shelf_code, location) VALUES ('s1', 'S1', 'Shelf')");
+  await exec("INSERT INTO containers (id, shelf_id, storage_id) VALUES ('b1', 's1', 'S1-B01')");
   await exec("INSERT INTO screws (id, name, size, box_id, quantity) VALUES ('a', 'Keep me', 'M3', 'b1', 4)");
 
   const download = await fetch(base);
@@ -51,7 +51,7 @@ test('a downloaded backup restores the data it was taken from, and invalid files
   assert.match(download.headers.get('content-disposition'), /^attachment; filename="inventory-backup-.*\.json"$/);
   const backup = await download.text();
   assert.equal(JSON.parse(backup).appVersion, 'dev');
-  assert.equal(JSON.parse(backup).version, 2);
+  assert.equal(JSON.parse(backup).version, 4);
 
   await exec("INSERT INTO screws (id, name, size, box_id, quantity) VALUES ('b', 'Added later', 'M4', 'b1', 1)");
   await exec("DELETE FROM screws WHERE id = 'a'");
@@ -61,7 +61,7 @@ test('a downloaded backup restores the data it was taken from, and invalid files
   assert.equal(restored.status, 200);
   assert.deepEqual(await names(), ['Keep me']);
   assert.equal((await query("SELECT quantity FROM screws WHERE id = 'a'"))[0].quantity, 4);
-  assert.equal((await query('SELECT storage_id FROM boxes'))[0].storage_id, 'S1-B01');
+  assert.equal((await query('SELECT storage_id FROM containers'))[0].storage_id, 'S1-B01');
 
   const partial = JSON.parse(backup);
   delete partial.tables.nuts;

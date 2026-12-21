@@ -10,7 +10,7 @@
 
 > **Note:** This project is vibe coded: it was built largely with AI coding assistants (Claude Code) under human direction. It is covered by automated tests and CI, but review it before relying on it for anything important.
  
-A full-stack inventory management application with Node.js backend, PostgreSQL database, and Vue.js frontend. Built to manage your hobby parts collection with multiple item types (screws, nuts, bearings, RC parts, etc.) organized across shelves and boxes.
+A full-stack inventory management application with Node.js backend, PostgreSQL database, and Vue.js frontend. Built to manage your hobby parts collection with multiple item types (screws, nuts, bearings, RC parts, etc.) organized across locations and containers, in categories you define yourself.
 
 **🎯 Dual Database Support:** Use **SQLite** (local, zero setup) or **PostgreSQL** (production/K8s). Choose via `DB_TYPE` environment variable!
 
@@ -19,7 +19,9 @@ A full-stack inventory management application with Node.js backend, PostgreSQL d
 | Document | For |
 | --- | --- |
 | [Installation guide](docs/INSTALL.md) | local, Docker Compose and Helm, configuration reference |
-| [User guide](docs/USER-GUIDE.md) | using the app every day: adding items, shelves and boxes, photos, accounts, backups |
+| [Getting started](docs/GETTING-STARTED.md) | for everyone at home, no technical knowledge needed: finding and adding items, creating your own categories and fields |
+| [User guide](docs/USER-GUIDE.md) | using the app every day: adding items, categories and fields, locations and containers, photos, accounts, backups |
+| [Upgrading to 2.0](docs/UPGRADE-2.0.md) | what changes from 1.x, and what to do before you upgrade |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | running it on Kubernetes with Helm, Envoy Gateway, PostgreSQL |
 | [API reference](docs/API.md) | every endpoint and the access level it needs |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | tests, pull requests and how releases are versioned |
@@ -50,27 +52,25 @@ inventory/
 │   ├── docker-compose.yml
 │   └── kubernetes.yaml
 ├── scripts/            # Utility scripts
-│   ├── setup.js       # One-command setup
-│   └── analyze-excel.js
-└── Generic Items Storage.xlsx  # Your inventory data
+│   └── coverage-report.mjs
 ```
 
 ## Features
 
 - ✅ **Dual Database Support**: Choose between SQLite (local) or PostgreSQL (production) via env variable
-- ✅ **Multiple Item Types**: Screws, Nuts, Bearings, RC Parts, Oils/Pastes, Batteries, and more
-- ✅ **Hierarchical Storage**: Shelves → Boxes → Items
-- ✅ **Excel Import**: Automatically imports all data from your Excel file
-- ✅ **Search & Filter**: Find items by name, location, or category
-- ✅ **Dynamic Parameters**: Different item types have different parameters (stored as JSON)
+- ✅ **Your own categories**: give each category an emoji and its own fields (text, dropdown, yes/no, expiry date, whole number, decimal); the built-in ones are just a starting point
+- ✅ **Hierarchical Storage**: Locations → Containers → Items
+- ✅ **Search**: every word you type must match somewhere on the item (any field, notes, category, container); "quoted words" match as one phrase
+- ✅ **Typed values**: every field value is stored in a typed column (no JSON blobs), so search and sorting work on real numbers and dates
 - ✅ **Quantity Tracking**: Keep track of stock levels
-- ✅ **Catalog Reference**: Centralized catalog of options (sizes, colors, companies, etc.)
+- ✅ **Required, hidden and ordered fields**: mark fields required, hide the Name field where it is not needed, and drag fields into the order you want
+- ✅ **Dropdown values you control**: add values on the spot or edit them in the category builder; they are always listed alphabetically
 - ✅ **Responsive Vue.js UI**: Modern, mobile-friendly interface with light and dark themes
 - ✅ **Add values as you go**: every dropdown has a `-- New entry --` choice, so you never leave a half-filled form
-- ✅ **Location photos**: mark shelves on a photo of your storage; photos live in the database
+- ✅ **Location photos**: mark locations and containers on a photo of your storage; photos live in the database
 - ✅ **Accounts and login**: Read / Write / Admin levels, optional login, Google sign-in by linking
 - ✅ **Installable on Android** (PWA) and **JSON access and audit logs**
-- ✅ **Backup and restore** of everything, optionally including accounts
+- ✅ **Backup and restore** of everything, optionally including accounts, plus a **command line tool** to check, back up, restore, merge or wipe a database
 - ✅ **REST API**: Fully documented REST endpoints
 - ✅ **Docker & Kubernetes Ready**: Deploy anywhere
 
@@ -89,9 +89,8 @@ cd server && npm install
 cd ../client && npm install
 cd ..
 
-# Create database and import Excel data
+# Create the database
 npm run migrate
-npm run import-excel
 
 # Start servers
 cd server && npm run dev    # Terminal 1
@@ -117,7 +116,6 @@ The header version is embedded at frontend build time using `VITE_APP_VERSION`. 
 2. Run setup:
    ```bash
    npm run migrate
-   npm run import-excel
    ```
 
 ### Docker Setup
@@ -174,10 +172,10 @@ Everything is written to stdout as **one JSON object per line**, so any log coll
 nginx creates a `request_id` (or keeps a sane one sent by the gateway), forwards it as `X-Request-Id`, and the API puts it in its access line, its audit line and the `X-Request-Id` response header. Searching one id shows the whole journey of a request.
 
 ```json
-{"type":"audit","timestamp":"2026-12-18T05:06:16.400Z","request_id":"trace-abc-12345","action":"item.quantity_change","outcome":"success","status":200,"resource":"item","resource_id":"...","actor":{"type":"anonymous","ip":"10.0.0.7","forwarded_for":"203.0.113.9","user_agent":"Mozilla/5.0 ..."},"details":{"source_type":"screw","from":5,"to":9},"duration_ms":4.2}
+{"type":"audit","timestamp":"2026-12-18T05:06:16.400Z","request_id":"trace-abc-12345","action":"entry.quantity_change","outcome":"success","status":200,"resource":"item","resource_id":"...","actor":{"type":"anonymous","ip":"10.0.0.7","forwarded_for":"203.0.113.9","user_agent":"Mozilla/5.0 ..."},"details":{"from":5,"to":9},"duration_ms":4.2}
 ```
 
-**What is audited:** item create / update / quantity change (old and new value) / delete; categories; shelves (create, rename, move boxes, delete); boxes (create, update, move, delete); field options; photos (upload, replace picture, save squares, rename, delete); `backup.download` and `backup.restore` (with the restored counts). Any other write under `/api/` is logged as `api.write`. `outcome` is `success`, `failure` (rejected, conflicting or invalid requests, with a `reason`) or `aborted` (client disconnected).
+**What is audited:** item (entry) create / update / quantity change (old and new value) / delete; categories and their fields and options (including moving and merging); locations (create, rename, move containers, delete); containers (create, update, move, delete); accounts and profile changes; photos (upload, replace picture, save squares, rename, delete); `backup.download` and `backup.restore` (with the restored counts). Any other write under `/api/` is logged as `api.write`. `outcome` is `success`, `failure` (rejected, conflicting or invalid requests, with a `reason`) or `aborted` (client disconnected).
 
 **What is not logged:** reads, health checks, notes, photo bytes and backup contents (only ids, names, field names and counts), so the audit trail itself never leaks the inventory.
 
@@ -185,7 +183,7 @@ Without a signed-in user, `actor` is the network address, forwarded address and 
 
 ## Login, accounts and settings
 
-Open **Settings** (cog menu) as an administrator. Out of the box nothing changes: there is no login and everyone can do everything.
+Open **Settings** (round account button at the top) as an administrator. Out of the box nothing changes: there is no login and everyone can do everything.
 
 - **Require login:** turns the sign-in page on. It can only be turned on once at least one active administrator account exists, and with login on the last active administrator cannot be deleted, disabled or demoted.
 - **Without login** you choose the access level of visitors: **Read**, **Write**, or **Admin** (full control, the default, which is how the app worked before login existed). An administrator can still sign in from the menu to manage a site that is read-only or write-only for visitors.
@@ -216,41 +214,21 @@ If you ever lock yourself out, run `UPDATE app_settings SET value = 'false' WHER
 
 ## Data Structure
 
-### Clean re-import
+| Table | Purpose |
+|-------|---------|
+| `locations` | Places (a shelf, a cupboard, a room): code, description, notes |
+| `containers` | Boxes, drawers and trays inside a location, with a Storage ID such as `S11-B01` |
+| `categories` | Your categories (name, emoji) |
+| `category_fields` | The fields of a category: label, stable key, type, important flag, yellow/red days for expiry |
+| `category_field_options` | The values of a dropdown field |
+| `entries` | The items: category, container, quantity, notes |
+| `entry_values` | One typed value (text, number, date or yes/no) per item and field |
+| `photos`, `photo_hotspots` | Location photos and their squares |
+| `users`, `user_identities`, `sessions`, `app_settings` | Accounts, linked Google accounts, sessions and settings |
 
-By default, imports can append duplicate items (for example, screws). To replace all application data with the workbook:
+The 1.x item tables (`screws`, `nuts`, `bearings`, ...) and `catalog_enums` stay in the database after an upgrade but are no longer used. See [Upgrading to 2.0](docs/UPGRADE-2.0.md).
 
-```bash
-cd server
-npm run import-excel -- ../g.xlsx --clean
-
-# Keep existing shelves and boxes, but clear everything else before importing:
-npm run import-excel -- ../g.xlsx --empty
-```
-
-`--clean` deletes **all inventory items, shelves, boxes, categories, and dropdown values** from the configured database before importing. It preserves the tables and schema. Back up the database first and stop other application writers during the import. The clear operation is atomic, but the subsequent import is not: an import failure can leave partially imported data. Fix the error and retry with `--clean`.
-
-`--empty` preserves existing shelves and boxes (including their IDs), but clears all inventory items, categories, and dropdown values before importing. Shelves and boxes from the workbook are then reused or created as usual. Both reset modes remove data not present in the workbook, except the locations preserved by `--empty`. The flags cannot be combined.
-
-The workbook is read and required sheets are checked before clearing. Missing files, unreadable workbooks, or missing required sheets do not clear data. Use `npm run import-excel -- --help` for usage. Omitting both flags preserves the existing import behavior.
-
-Your Excel file has the following structure:
-
-| Sheet | Purpose | Key Fields |
-|-------|---------|-----------|
-| **Shelves** | Storage locations (e.g., Brown Kallax, White Shelf) | Shelf ID, Location, Notes |
-| **Boxes** | Physical containers within shelves | Shelf ID, Storage ID (S11-B01), Box Name, Box Type |
-| **Screws** | Fastener inventory | Size, Length, Head Type, Drive Type, Thread Type, Storage ID, Amount |
-| **Nut** | Fasteners | Size, Type, Color, Washer, Storage ID, Amount |
-| **Bearings** | Rolling elements | Type, Model Type, ID, OD, Width, Storage ID, Amount |
-| **Other Items** | Miscellaneous parts | Item Type, Name, Storage ID, Amount |
-| **Cables** | Cables and adapters (created by the migration; no Excel sheet) | Type, End A, End B, Length, Gauge, Color, Name, Company, Storage ID, Amount |
-| **RC Parts** | RC model parts | Company, Model, Item Type, Part Number, Storage ID, Amount |
-| **OilsPAstes** | Lubricants | Company, Type, Weight/Type, ML, Storage ID, Amount |
-| **Batteries** | Power sources | Type, Amount, Model, Expiration |
-| **Types Catalog** | Reference data for enums | Head Types, Thread Types, Drive Types, Colors, etc. |
-
-All inventory items are linked to boxes via the **Storage ID** field, which is the unique identifier for each box.
+All items are stored in a container.
 
 ## API Endpoints
 
@@ -269,15 +247,15 @@ Frontend structure: components use `<script setup>`; navigation uses `vue-router
 
 The Items page is split into small parts. `views/ItemsView.vue` only wires them together; `components/ItemsTable.vue` renders the table, sorting and pagination from the column lists in `config/tableColumns.js`; `components/ItemFormModal.vue` is the add/edit dialog, rendered from the per-category definitions in `config/itemForms.js` (fields, defaults, how to read an item and how to build the API payload); `composables/useItemsSearch.js` holds loading, search debounce and stale-response handling. To add or change a kind of item, edit the two files in `config/`.
 
-To also run the PostgreSQL Excel-import integration test and run the quantity API tests against PostgreSQL, set `TEST_POSTGRES_URL` to a PostgreSQL connection URL when running `npm test`. Tests create and remove their own isolated databases; the test user needs `CREATE DATABASE` permission. They cover floating-to-integer quantity migration, rounding down imported quantities, decimal dimensions, and quantity-only updates for every item source. Without this variable, the import integration test is skipped and quantity API tests use SQLite.
+To also run the PostgreSQL integration tests and the quantity API tests against PostgreSQL, set `TEST_POSTGRES_URL` to a PostgreSQL connection URL when running `npm test`. Tests create and remove their own isolated databases; the test user needs `CREATE DATABASE` permission. They cover floating-to-integer quantity migration, rounding down imported quantities, decimal dimensions, and quantity-only updates for every item source. Without this variable, the PostgreSQL tests are skipped and quantity API tests use SQLite.
 
-### Items
-- `GET /api/items` - List all items (supports filters: search, category_id, box_id, item_type)
-- `GET /api/items/:id` - Get single item
-- `POST /api/items` - Create item
-- `PUT /api/items/:id` - Update item
-- `DELETE /api/items/:id` - Delete item
-- `PATCH /api/items/:id/quantity` - Update only quantity and its modification timestamp. Send `{ "source_type": "screw", "quantity": 1, "expected_quantity": 3 }`. Supports all item sources. Integer quantities between 0 and 2147483647 are required; fractions and unrelated fields are rejected. Stale edits return HTTP 409 with the current quantity.
+### Items (entries)
+- `GET /api/entries` - List items (filters: `search`, `category_id`, `container_id`)
+- `GET /api/entries/:id` - Get one item
+- `POST /api/entries` - Create an item: `category_id`, optional `quantity`, `notes`, `container_id` and `values` keyed by field key
+- `PUT /api/entries/:id` - Update an item
+- `DELETE /api/entries/:id` - Delete an item
+- `PATCH /api/entries/:id/quantity` - Update only the quantity. Send `{ "quantity": 1, "expected_quantity": 3 }`; if the stored quantity is no longer `expected_quantity` the answer is `409` with the current value. Quantities are whole numbers from 0 to 2147483647.
 
 Click a quantity in any category tab to edit it inline, then **Save** (or press Enter). **Cancel** or Escape discards the edit. Quantities are non-negative whole numbers, including zero. Errors leave the editor open without reporting success; conflicting edits show the current quantity for review before retrying. No other item fields are updated.
 
@@ -290,25 +268,22 @@ Search runs 350 ms after typing stops, rather than on every keystroke. Press Ent
 Use a separate database to avoid changing your usual inventory. From `server/`:
 
 ```bash
-DB_TYPE=sqlite DB_FILE=/tmp/inventory-demo.db npm run import-excel -- ../g.xlsx --clean
 DB_TYPE=sqlite DB_FILE=/tmp/inventory-demo.db npm start
 ```
 
 In another terminal, run `cd client && npm run dev` from the project root and open `http://localhost:5173`. Select a category tab, click a quantity, save it, then reload to verify persistence. The Vite development proxy connects to the backend on port 3000. `/tmp/inventory-demo.db` is sample data only; choose a persistent path if you want to keep it beyond temporary-file cleanup.
 
 ### Backup and restore
-- `GET /api/backup` - Downloads all inventory data (categories, shelves, boxes, field options, every item table and location photos) as one JSON file. Add `?accounts=1` to include accounts, access levels, linked Google accounts and access settings (with password hashes).
+- `GET /api/backup` - Downloads all inventory data (categories with their fields and options, items, locations, containers and location photos) as one JSON file. Add `?accounts=1` to include accounts, access levels, linked Google accounts and access settings (with password hashes).
 - `POST /api/backup/restore` - Replaces all inventory data with an uploaded backup. Send the file as the raw request body with `Content-Type: application/octet-stream`. The restore runs in one transaction, so a failed restore leaves your data unchanged. Add `?accounts=1` to replace the accounts from the file too (everybody is signed out afterwards).
 
-Both need an **administrator** and are on the **Manage → 💾 Backup** tab (cog menu → Backup & restore). See [Login, accounts and settings](#login-accounts-and-settings).
+Both need an **administrator** and are on the **Backup & restore** page (cog menu → Admin → Backup & restore). See [Login, accounts and settings](#login-accounts-and-settings).
 
-### Categories
-- `GET /api/categories` - List all categories
-- `POST /api/categories` - Create category
-- `DELETE /api/categories/:id` - Delete category
+### Categories and fields
+Under `/api/categories` and `/api/fields`: create, rename, reorder and delete categories and their fields, edit dropdown values, and move or merge a category into another with a field mapping preview. See the [API reference](docs/API.md).
 
-### Storage (Shelves & Boxes)
-Under `/api/locations`: shelves (`GET/POST /shelves`, `PUT/DELETE /shelves/:id`, `PUT /shelves/:id/move-boxes`) and boxes (`GET/POST /boxes`, `PUT/DELETE /boxes/:id`, `PUT /boxes/:id/move`). See the [API reference](docs/API.md) for these, field options, photos, sign-in, accounts and settings.
+### Storage (locations and containers)
+Under `/api/locations` (paths unchanged from 1.x): locations (called shelves in the paths) (`GET/POST /shelves`, `PUT/DELETE /shelves/:id`, `PUT /shelves/:id/move-boxes`) and containers (called boxes in the paths: `GET/POST /boxes`, `PUT/DELETE /boxes/:id`, `PUT /boxes/:id/move`). See the [API reference](docs/API.md) for these, photos, sign-in, accounts and settings.
 
 ## Environment Variables
 
@@ -366,46 +341,24 @@ Just change the `DB_TYPE` variable and restart the server!
 Supports both **SQLite** and **PostgreSQL** with identical schema:
 
 ```
-shelves (1) ──→ (n) boxes ──→ (n) items ──→ categories
-                                 └─→ parameters (JSON)
+locations (1) ──→ (n) containers ──→ (n) entries ──→ categories ──→ category_fields
+                                         └─→ entry_values (typed, one per field)
 ```
 
-**Tables:**
-- **shelves**: Physical storage locations (T01, S11, etc.)
-- **boxes**: Containers within shelves, identified by Storage ID (S11-B01, T01-B04, etc.)
-- **items**: Individual inventory items with polymorphic parameters
-- **categories**: Item type categories (Screws, Nuts, etc.)
-- **catalog_enums**: Reference data for dropdowns (sizes, colors, companies, etc.)
+**Tables:** see [Data Structure](#data-structure).
 
 **Storage:**
 - **SQLite**: Single `inventory.db` file in project root
 - **PostgreSQL**: Full relational database in your K8s cluster
 
-Quantities use `INTEGER` columns in PostgreSQL and new SQLite tables. Existing SQLite tables keep their column affinity but their stored quantities are rounded down and application writes enforce whole numbers. Excel imports round fractional quantities down (`1.5` becomes `1`); API and item-editor writes reject fractions. Dimensions such as ID, OD, and thickness retain decimal precision.
+Quantities use `INTEGER` columns in PostgreSQL and new SQLite tables. Existing SQLite tables keep their column affinity but their stored quantities are rounded down and application writes enforce whole numbers. API and item-editor writes reject fractions. Dimensions such as ID, OD, and thickness retain decimal precision.
 
 Existing PostgreSQL floating/numeric quantity columns are converted to `INTEGER` automatically on backend startup or with `cd server && npm run migrate`, explicitly rounding down with `floor(quantity)`. SQLite migrations also round existing fractional quantities down. Whole-number values and defaults are preserved. Back up first: discarded fractional parts cannot be recovered by reversing the migration. Values outside PostgreSQL's integer range cause migration failure instead of silently overflowing.
 
 ## Customization
 
-### Add New Item Type
-1. Create a new sheet in Excel with your data
-2. Add row parsing in `server/utils/importExcel.js`
-3. Create new category: `await Category.create('Your Type')`
-4. Store item-specific data in the `parameters` JSON field
-
-### Modify Parameters for an Item Type
-Edit the `parameters` object in `importExcel.js` for each item type:
-
-```javascript
-parameters: {
-  size: row['Size'],
-  custom_field: row['Custom Field'],
-  another_field: row['Another Field']
-}
-```
-
-### Add Frontend Fields
-Update Vue components in `client/src/views/ItemsView.vue` to display custom parameters based on `item_type`.
+### Add a new kind of item
+Cog menu → **Categories**: add a category, give it an emoji and its own fields, and mark the fields that name an item as important.
 
 ## Troubleshooting
 
@@ -418,19 +371,14 @@ docker ps
 psql -U inventory_user -d inventory_db
 ```
 
-### Excel Import Fails
-- Ensure `Generic Items Storage.xlsx` is in the project root
-- Check that PostgreSQL is running and migrations completed
-- Run: `node scripts/analyze-excel.js` to debug Excel structure
-
 ### Port Already in Use
 - Backend (3000): `npm run dev -- --port 3001`
 - Frontend (5173): `npm run dev -- --port 5174`
 
 ## Next Steps
 
-1. Import your inventory (`npm run import-excel`) or start adding items in the app.
-2. Set up shelves and boxes under **Manage Locations**, and optionally photos of your storage.
+1. Start adding items in the app.
+2. Set up locations and containers under **Manage Locations**, and optionally photos of your storage.
 3. Turn on login under **Settings** once you have created an administrator account, and set up backups.
 4. Read the [user guide](docs/USER-GUIDE.md).
 

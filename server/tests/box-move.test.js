@@ -10,7 +10,15 @@ process.env.DB_FILE = path.join(directory, 'inventory.db');
 
 const { initializeDatabase, closeDatabase } = await import('../db.js');
 const { runMigrations } = await import('../migrations/run.js');
-const { Shelf, Box, Item } = await import('../models/index.js');
+const { Shelf, Box } = await import('../models/index.js');
+const { Entry } = await import('../models/customCategories.js');
+const { query, exec } = await import('../db.js');
+
+// An item of the Other Items category (its fields stay empty), in the given container
+const otherEntry = async (containerId) => {
+  const [category] = await query("SELECT id FROM categories WHERE name = 'Other Items'");
+  return Entry.create({ category_id: category.id, container_id: containerId, quantity: 1, values: {} });
+};
 
 before(async () => {
   await initializeDatabase();
@@ -27,7 +35,7 @@ test('moving a box renumbers it on the target shelf and items follow', async () 
   const b = await Shelf.create('MB', 'Shed');
   const box = await Box.create(a.id);
   await Box.create(b.id);
-  const item = await Item.create({ name: 'M3 bolt', item_type: 'screw', category_id: null, box_id: box.id, quantity: 4 });
+  const item = await otherEntry(box.id);
 
   const moved = await Box.move(box.id, b.id);
   assert.equal(moved.shelf_id, b.id);
@@ -35,9 +43,8 @@ test('moving a box renumbers it on the target shelf and items follow', async () 
   assert.equal(moved.box_name, 'MB-B02');
   assert.equal(moved.location, 'Shed');
 
-  const after = await Item.getById(item.id);
+  const after = await Entry.getById(item.id);
   assert.equal(after.storage_id, 'MB-B02');
-  assert.equal(after.location, 'Shed');
   assert.equal(await Box.move('missing', b.id), null);
 });
 
@@ -70,8 +77,10 @@ test('boxes report how many items they hold', async () => {
   const shelf = await Shelf.create('CNT', 'Desk');
   const full = await Box.create(shelf.id);
   const empty = await Box.create(shelf.id);
-  await Item.create({ name: 'Washer', item_type: 'other', category_id: null, box_id: full.id, quantity: 1 });
-  await Item.create({ name: 'Nut', item_type: 'other', category_id: null, box_id: full.id, quantity: 1 });
+  await otherEntry(full.id);
+  await otherEntry(full.id);
+  // Rows of the old tables are not counted: their items live on as entries
+  await exec(`INSERT INTO items (id, name, item_type, box_id, quantity) VALUES ('33333333-3333-4333-8333-333333333333', 'Old', 'other', '${full.id}', 1)`);
 
   const boxes = await Box.getByShelfId(shelf.id);
   const counts = Object.fromEntries(boxes.map((b) => [b.storage_id, Number(b.item_count)]));
@@ -100,7 +109,7 @@ test('renaming a shelf renumbers its boxes; empty shelves can be deleted', async
   assert.equal(two.storage_id, 'RS21-B02');
   assert.equal(two.box_name, 'Custom name');
 
-  await assert.rejects(Shelf.delete(shelf.id), /still has boxes/);
+  await assert.rejects(Shelf.delete(shelf.id), /still has containers/);
   await Box.delete(b1.id);
   await Box.delete(b2.id);
   assert.deepEqual(await Shelf.delete(shelf.id), { id: shelf.id });
@@ -114,7 +123,7 @@ test('moving all boxes of a shelf keeps the shelf and reports old and new labels
   const a = await Box.create(from.id);
   await Box.create(from.id);
   await Box.create(to.id);
-  const item = await Item.create({ name: 'Nut', item_type: 'nut', category_id: null, box_id: a.id, quantity: 1 });
+  const item = await otherEntry(a.id);
 
   await assert.rejects(Shelf.moveBoxes(from.id, from.id), /different/);
   await assert.rejects(Shelf.moveBoxes(from.id, 'missing'), /not found/);
@@ -122,8 +131,18 @@ test('moving all boxes of a shelf keeps the shelf and reports old and new labels
 
   const changes = await Shelf.moveBoxes(from.id, to.id);
   assert.deepEqual(changes.map((c) => [c.old_storage_id, c.new_storage_id, c.item_count]), [['AT21-B01', 'AS22-B02', 1], ['AT21-B02', 'AS22-B03', 0]]);
-  assert.equal((await Item.getById(item.id)).storage_id, 'AS22-B02');
+  assert.equal((await Entry.getById(item.id)).storage_id, 'AS22-B02');
   assert.equal((await Box.getByShelfId(from.id)).length, 0);
   assert.ok(await Shelf.getById(from.id));
   assert.deepEqual(await Shelf.moveBoxes(from.id, to.id), []);
+});
+
+test('deleting a box detaches the rows of the old tables too', async () => {
+  const shelf = await Shelf.create('OLD', 'Shelf');
+  const box = await Box.create(shelf.id);
+  await exec(`INSERT INTO items (id, name, item_type, box_id, quantity) VALUES ('44444444-4444-4444-8444-444444444444', 'Old', 'other', '${box.id}', 1)`);
+  const entry = await otherEntry(box.id);
+  await Box.delete(box.id);
+  assert.equal((await query("SELECT box_id FROM items WHERE id = '44444444-4444-4444-8444-444444444444'"))[0].box_id, null);
+  assert.equal((await Entry.getById(entry.id)).container_id, null);
 });

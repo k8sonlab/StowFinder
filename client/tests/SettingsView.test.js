@@ -61,7 +61,7 @@ describe('SettingsView for administrators', () => {
   it('only lets nobody-signed-in visitors see the sign-in hint', async () => {
     Object.assign(useAuth().state, { loaded: true, access: 'read' });
     const wrapper = await mountView();
-    expect(wrapper.text()).toContain('Sign in to see your account and settings.');
+    expect(wrapper.text()).toContain('Only administrators can change the settings and accounts.');
     expect(usersService.getAll).not.toHaveBeenCalled();
   });
 
@@ -219,102 +219,18 @@ describe('SettingsView for administrators', () => {
   });
 });
 
-describe('SettingsView for everybody signed in', () => {
-  const asWriter = () => Object.assign(useAuth().state, { loaded: true, access: 'write', login_enabled: true, user: { id: 'u-w', username: 'writer', role: 'write' } });
-
-  it('shows only the personal section to people without admin rights', async () => {
-    asWriter();
+describe('SettingsView for people without admin rights', () => {
+  it('points to My account instead of showing settings', async () => {
+    Object.assign(useAuth().state, { loaded: true, access: 'write', login_enabled: true, user: { id: 'u-w', username: 'writer', role: 'write' } });
     const wrapper = await mountView();
-    expect(wrapper.text()).toContain('Signed in as writer (Write)');
+    expect(wrapper.text()).toContain('Only administrators can change the settings and accounts.');
     expect(wrapper.text()).not.toContain('Accounts');
     expect(wrapper.find('input[role="switch"]').exists()).toBe(false);
     expect(usersService.getAll).not.toHaveBeenCalled();
   });
-
-  it('changes the password and clears the fields', async () => {
-    asWriter();
-    authService.changePassword.mockResolvedValue({});
-    const wrapper = await mountView();
-    await wrapper.get('#current-password').setValue('old password!');
-    await wrapper.get('#new-password').setValue('a brand new password');
-    await wrapper.get('.stack').trigger('submit');
-    await flushPromises();
-    expect(authService.changePassword).toHaveBeenCalledWith('old password!', 'a brand new password');
-    expect(wrapper.get('#current-password').element.value).toBe('');
-    expect(toastTexts(wrapper)).toContain('Password changed.');
-  });
-
-  it('keeps what you typed when the current password is wrong', async () => {
-    asWriter();
-    authService.changePassword.mockRejectedValue({ response: { status: 400, data: { error: 'The current password is wrong.' } } });
-    const wrapper = await mountView();
-    await wrapper.get('#current-password').setValue('nope nope nope');
-    await wrapper.get('#new-password').setValue('a brand new password');
-    await wrapper.get('.stack').trigger('submit');
-    await flushPromises();
-    expect(toastTexts(wrapper)).toContain('The current password is wrong.');
-    expect(wrapper.get('#current-password').element.value).toBe('nope nope nope');
-  });
-
-  it('signs out', async () => {
-    asWriter();
-    authService.logout.mockResolvedValue({});
-    authService.getSession.mockResolvedValue({ data: { login_enabled: true, anonymous_access: 'write', access: 'none', user: null } });
-    const wrapper = await mountView();
-    await wrapper.findAll('button').find((button) => button.text() === 'Sign out').trigger('click');
-    await flushPromises();
-    expect(authService.logout).toHaveBeenCalled();
-    expect(useAuth().needsLogin.value).toBe(true);
-  });
-
-  it('reports a failed sign-out', async () => {
-    asWriter();
-    authService.logout.mockRejectedValue(new Error('offline'));
-    const wrapper = await mountView();
-    await wrapper.findAll('button').find((button) => button.text() === 'Sign out').trigger('click');
-    await flushPromises();
-    expect(toastTexts(wrapper)).toContain('offline');
-  });
 });
 
 describe('Google sign-in on the settings page', () => {
-  const asWriter = (oidc) => Object.assign(useAuth().state, { loaded: true, access: 'write', login_enabled: true, user: { id: 'u-w', username: 'writer', role: 'write' }, oidc });
-
-  it('says nothing about Google when the server has it switched off', async () => {
-    asWriter({ enabled: false, provider: null, linked_email: null });
-    const wrapper = await mountView();
-    expect(wrapper.find('.google').exists()).toBe(false);
-  });
-
-  it('offers to link a Google account and reports the result of coming back', async () => {
-    asWriter({ enabled: true, provider: 'Google', linked_email: null });
-    mockRoute.query = { oidc_error: 'google_taken' };
-    const wrapper = await mountView();
-    expect(wrapper.get('a.link').attributes('href')).toBe('/api/auth/oidc/start?mode=link');
-    expect(wrapper.get('.notice.bad').text()).toContain('already linked to another account');
-  });
-
-  it('shows the linked address and unlinks it', async () => {
-    asWriter({ enabled: true, provider: 'Google', linked_email: 'ann@gmail.com' });
-    mockRoute.query = { oidc: 'linked' };
-    authService.unlinkGoogle.mockResolvedValue({});
-    authService.getSession.mockResolvedValue({ data: { login_enabled: true, anonymous_access: 'admin', access: 'write', user: { id: 'u-w', username: 'writer', role: 'write' }, oidc: { enabled: true, provider: 'Google', linked_email: null } } });
-    const wrapper = await mountView();
-    expect(wrapper.get('.notice.good').text()).toBe('Your account is linked.');
-    expect(wrapper.get('.google').text()).toContain('ann@gmail.com');
-    await wrapper.findAll('.google button').find((button) => button.text() === 'Unlink').trigger('click');
-    await flushPromises();
-    expect(authService.unlinkGoogle).toHaveBeenCalled();
-    expect(wrapper.find('a.link').exists()).toBe(true);
-    expect(toastTexts(wrapper)).toContain('Unlinked.');
-  });
-
-  it('calls a link without a known address by the provider\'s name', async () => {
-    asWriter({ enabled: true, provider: 'Google', linked_email: '' });
-    const wrapper = await mountView();
-    expect(wrapper.get('.google').text()).toContain('a Google account');
-  });
-
   it('shows administrators who has a Google account linked, and unlinks it', async () => {
     users = [ADMIN, { ...READER, google_email: 'reader@gmail.com' }];
     Object.assign(useAuth().state, { loaded: true, access: 'admin', user: { id: ADMIN.id, username: 'boss', role: 'admin' }, oidc: { enabled: true, provider: 'Google', linked_email: null } });

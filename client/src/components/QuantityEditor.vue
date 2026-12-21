@@ -32,8 +32,9 @@
 
 <script setup>
 import { computed, nextTick, ref } from 'vue';
-import { itemsService } from '../services/api.js';
+import { entriesService } from '../services/api.js';
 import { useAuth } from '../composables/useAuth.js';
+import { entryName } from '../config/entryFields.js';
 
 const { canWrite } = useAuth();
 
@@ -48,7 +49,7 @@ const draft = ref('');
 const expectedQuantity = ref(0);
 const error = ref('');
 const input = ref(null);
-const label = computed(() => props.item.display_name || props.item.name || props.item.item_code || props.item.size || 'item');
+const label = computed(() => entryName(props.item));
 
 const start = async () => {
   draft.value = String(props.item.quantity);
@@ -80,7 +81,7 @@ const save = async () => {
   saving.value = true;
   error.value = '';
   try {
-    const response = await itemsService.updateQuantity(props.item.id, props.item.source_type, quantity, expectedQuantity.value);
+    const response = await entriesService.updateQuantity(props.item.id, quantity, expectedQuantity.value);
     emit('updated', response.data.quantity);
     editing.value = false;
   } catch (failure) {

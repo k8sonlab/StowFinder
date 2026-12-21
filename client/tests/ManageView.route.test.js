@@ -7,9 +7,9 @@ import { categoriesService } from '../src/services/api.js';
 import { resetAuth, useAuth } from '../src/composables/useAuth.js';
 
 vi.mock('../src/services/api.js', () => ({
-  categoriesService: { getAll: vi.fn(), create: vi.fn(), delete: vi.fn() },
-  backupService: { download: vi.fn(), restore: vi.fn() },
-  enumsService: { getValues: vi.fn(), createValue: vi.fn(), deleteValue: vi.fn() }
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn(), create: vi.fn(), update: vi.fn(), createField: vi.fn() },
+  fieldsService: { addOption: vi.fn(), update: vi.fn(), remove: vi.fn(), renameOption: vi.fn(), removeOption: vi.fn() },
+  backupService: { download: vi.fn(), restore: vi.fn() }
 }));
 
 async function mountAt(path) {
@@ -25,12 +25,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetAuth();
   categoriesService.getAll.mockResolvedValue({ data: [{ id: 'c1', name: 'Screws' }] });
+  categoriesService.getFields.mockResolvedValue({ data: [] });
 });
 
 describe('manage sections in the address', () => {
-  it('opens nothing at /manage', async () => {
+  it('opens the categories at /manage', async () => {
     const { wrapper } = await mountAt('/manage');
-    expect(wrapper.text()).toContain('Choose what you want to manage');
+    expect(wrapper.get('.manage-section h2').text()).toContain('Categories');
   });
 
   it('opens categories and backup directly', async () => {
@@ -45,25 +46,24 @@ describe('manage sections in the address', () => {
     expect(wrapper.get('.manage-section h2').text()).toContain('Backup');
     await router.push('/manage/nonsense');
     await flushPromises();
-    expect(wrapper.text()).toContain('Choose what you want to manage');
+    expect(wrapper.get('.manage-section h2').text()).toContain('Categories');
+  });
+});
+
+describe('the page has no section bar', () => {
+  it('leaves out the Categories/Backup tabs, as both are in the cog menu', async () => {
+    expect((await mountAt('/manage/categories')).wrapper.find('.family-bar').exists()).toBe(false);
+    expect((await mountAt('/manage/backup')).wrapper.find('.family-bar').exists()).toBe(false);
   });
 });
 
 describe('backups are for administrators only', () => {
   const asWriter = () => Object.assign(useAuth().state, { loaded: true, access: 'write' });
 
-  it('leaves the backup button out of the section bar', async () => {
-    asWriter();
-    const { wrapper } = await mountAt('/manage');
-    const labels = wrapper.findAll('.family-bar button').map((button) => button.text());
-    expect(labels.some((label) => label.includes('Backup'))).toBe(false);
-    expect(labels.some((label) => label.includes('Categories'))).toBe(true);
-  });
-
   it('does not open backup from the address either', async () => {
     asWriter();
     const { wrapper } = await mountAt('/manage/backup');
-    expect(wrapper.text()).toContain('Choose what you want to manage');
+    expect(wrapper.get('.manage-section h2').text()).toContain('Categories');
     expect(wrapper.text()).not.toContain('Download backup');
   });
 
@@ -73,6 +73,6 @@ describe('backups are for administrators only', () => {
     asWriter();
     await flushPromises();
     expect(wrapper.text()).not.toContain('Download backup');
-    expect(wrapper.text()).toContain('Choose what you want to manage');
+    expect(wrapper.get('.manage-section h2').text()).toContain('Categories');
   });
 });

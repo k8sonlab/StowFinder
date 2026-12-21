@@ -6,10 +6,10 @@ import { accessLog } from './utils/logging.js';
 import { auditLog } from './utils/audit.js';
 import { errorHandler } from './utils/httpErrors.js';
 
-import itemRoutes from './routes/items.js';
 import categoryRoutes from './routes/categories.js';
+import fieldRoutes from './routes/fields.js';
+import entryRoutes from './routes/entries.js';
 import storageRoutes from './routes/locations.js';
-import enumRoutes from './routes/enums.js';
 import healthRoutes from './routes/health.js';
 import backupRoutes from './routes/backup.js';
 import photoRoutes from './routes/photos.js';
@@ -47,10 +47,10 @@ export function createApp() {
   app.use('/api', authenticate, authorize);
 
   // Routes
-  app.use('/api/items', itemRoutes);
   app.use('/api/categories', categoryRoutes);
+  app.use('/api/fields', fieldRoutes);
+  app.use('/api/entries', entryRoutes);
   app.use('/api/locations', storageRoutes);
-  app.use('/api/enums', enumRoutes);
   app.use('/api/backup', backupRoutes);
   app.use('/api/photos', photoRoutes);
   app.use('/api/auth/oidc', oidcRoutes);

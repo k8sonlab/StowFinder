@@ -27,7 +27,7 @@ cd server && npm run dev     # API on http://localhost:3000, creates inventory.d
 cd client && npm run dev     # web app on http://localhost:5173 (proxies /api to port 3000)
 ```
 
-Open <http://localhost:5173>. The app starts empty; add shelves, boxes and items in the UI (see the [user guide](./USER-GUIDE.md)), or [import an Excel workbook](#importing-an-excel-workbook).
+Open <http://localhost:5173>. The app starts empty; add locations, containers and items in the UI (see the [user guide](./USER-GUIDE.md)).
 
 ## 2. Docker Compose
 
@@ -108,16 +108,22 @@ All settings are environment variables of the API.
 
 Out of the box **there is no login and everyone is an administrator**. After installing, open the app, go to **Settings**, create an administrator account and turn on **Require login** (or set the visitor level to Read). If the app is reachable from outside your network, also put it behind HTTPS (the Android install and secure cookies need it).
 
-## Importing an Excel workbook
-
-Optional, for migrating an existing spreadsheet (sheets such as Shelves, Boxes, Screws, Nut, Bearings; see the README's *Data Structure*). From `server/`, with the same `DB_*` variables as the API:
-
-```bash
-npm run import-excel -- ../my-inventory.xlsx            # add to existing data
-npm run import-excel -- ../my-inventory.xlsx --clean    # replace everything (back up first)
-```
-
 ## Backups and upgrades
 
-- In the app: **Settings (cog) → Backup & restore** downloads one JSON file with all data and photos; restoring replaces current data. Administrators only.
+- In the app: **cog menu → Admin → Backup & restore** downloads one JSON file with all data and photos; restoring replaces current data. Administrators only.
 - Take a backup before every upgrade. With PostgreSQL also use your normal `pg_dump` routine.
+
+## Command line tool
+
+For testing, rebuilding a database or scripting, the server image has a small CLI. Run it where the server runs, with the same database settings (on Kubernetes: `kubectl exec -it deploy/<backend> -- npm run cli -- <command>`; locally: `cd server && npm run cli -- <command>`).
+
+| Command | What it does |
+|---|---|
+| `status` | database type, version, every table with its row count |
+| `migrate [--force]` | creates or upgrades the schema; `--force` also copies old 1.x items that have no entry yet |
+| `backup <file> [--accounts]` | writes the same JSON backup as the app (the file is written where the command runs) |
+| `restore <file> --force [--accounts]` | replaces **all** data with the backup, 1.x backups included; refuses to run without `--force` |
+| `merge <file> [--dry-run]` | adds a backup's data to the current data and removes nothing: locations match by code, containers by storage id, categories by name, fields by key, dropdown values by value. Items whose id already exists are skipped, a field with the same key but another type is skipped, photos are not merged. 1.x backups cannot be merged |
+| `cleanup --force --this-is-destructive` | drops **every** table, old 1.x tables and accounts included. Without both flags it only lists what would be dropped |
+
+To start over on PostgreSQL: `cleanup --force --this-is-destructive`, then `restore <file> --force` (the schema is recreated first). Stop or scale down the app while you do it, and take a backup before `cleanup`.

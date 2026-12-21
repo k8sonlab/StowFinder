@@ -180,20 +180,20 @@ test('a signed-in user links a Google account, then signs in with it', async () 
   const ann = await signedIn('ann');
   const linked = await viaGoogle(ann, 'link', ANN);
   assert.equal(linked.status, 302);
-  assert.equal(linked.location, '/#/settings?oidc=linked');
+  assert.equal(linked.location, '/#/account?oidc=linked');
   assert.equal((await ann('GET', '/api/auth/session')).json.oidc.linked_email, 'ann@gmail.com');
   assert.ok(await Identity.find(issuer, ANN.sub));
 
   await AppSettings.set('login_enabled', true);
   await makeUser('boss', 'admin');
   const phone = browser();
-  assert.equal((await phone('GET', '/api/items')).status, 401);
+  assert.equal((await phone('GET', '/api/entries')).status, 401);
   const login = await viaGoogle(phone, 'login', ANN);
   assert.equal(login.location, '/#/items');
   const session = (await phone('GET', '/api/auth/session')).json;
   assert.equal(session.user.username, 'ann');
   assert.equal(session.access, 'write');
-  assert.equal((await phone('GET', '/api/items')).status, 200);
+  assert.equal((await phone('GET', '/api/entries')).status, 200);
 
   assert.ok(audits.some((line) => line.action === 'auth.oidc_link' && line.actor.username === 'ann' && line.details.email === 'ann@gmail.com'));
   assert.ok(audits.some((line) => line.action === 'auth.oidc_login' && line.actor.username === 'ann'));
@@ -222,7 +222,7 @@ test('a Google account nobody linked cannot sign in, and nothing is created', as
   const stranger = browser();
   const result = await viaGoogle(stranger, 'login', { sub: 'who', email: 'stranger@gmail.com' });
   assert.equal(result.location, '/#/login?error=google_not_linked');
-  assert.equal((await stranger('GET', '/api/items')).status, 401);
+  assert.equal((await stranger('GET', '/api/entries')).status, 401);
   assert.equal((await User.getAll()).length, 1);
   const entry = audits.find((line) => line.action === 'auth.oidc_login');
   assert.equal(entry.outcome, 'failure');
@@ -246,7 +246,7 @@ test('linking needs a signed-in user, and a Google account can belong to only on
   await viaGoogle(ann, 'link', ANN);
   const bob = await signedIn('bob');
   const taken = await viaGoogle(bob, 'link', ANN);
-  assert.equal(taken.location, '/#/settings?oidc_error=google_taken');
+  assert.equal(taken.location, '/#/account?oidc_error=google_taken');
   assert.equal(await Identity.forUser((await User.getByUsername('bob')).id, issuer), null);
 
   // Linking a different Google account replaces the earlier link
@@ -261,7 +261,7 @@ test('the link only completes in the session that started it', async () => {
   const { code, state } = approve(start.location, ANN);
   await ann('POST', '/api/auth/logout', {});
   const result = await ann('GET', `/api/auth/oidc/callback?code=${code}&state=${state}`);
-  assert.equal(result.location, '/#/settings?oidc_error=login_first');
+  assert.equal(result.location, '/#/account?oidc_error=login_first');
   assert.equal(await Identity.find(issuer, ANN.sub), null);
 });
 
@@ -302,7 +302,7 @@ test('a code works once, and a token for another nonce is rejected', async () =>
   const replay = browser();
   replay.jar.set(oidc.STATE_COOKIE, cookie);
   assert.equal((await replay('GET', `/api/auth/oidc/callback?code=${code}&state=${state}`)).location, '/#/login?error=google_failed', 'the code was used up');
-  assert.equal((await replay('GET', '/api/items')).status, 200, 'an open site still lets visitors look');
+  assert.equal((await replay('GET', '/api/entries')).status, 200, 'an open site still lets visitors look');
 
   const swapped = browser();
   const second = await swapped('GET', '/api/auth/oidc/start?mode=login');
@@ -327,7 +327,7 @@ test('cancelling at Google, or Google being unreachable, ends back on the sign-i
     const start = await person('GET', '/api/auth/oidc/start?mode=login');
     assert.equal(start.location, '/#/login?error=google_failed');
     const link = await (await signedIn('ann'))('GET', '/api/auth/oidc/start?mode=link');
-    assert.equal(link.location, '/#/settings?oidc_error=google_failed');
+    assert.equal(link.location, '/#/account?oidc_error=google_failed');
   } finally {
     console.error = quiet;
   }

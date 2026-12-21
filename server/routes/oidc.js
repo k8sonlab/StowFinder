@@ -11,7 +11,7 @@ const router = express.Router();
 
 // Where the browser lands afterwards. The app uses hash routes, so messages travel in the hash.
 const back = (mode, error) => (mode === 'link'
-  ? `/#/settings${error ? `?oidc_error=${error}` : '?oidc=linked'}`
+  ? `/#/account${error ? `?oidc_error=${error}` : '?oidc=linked'}`
   : error ? `/#/login?error=${error}` : '/#/items');
 
 const clearState = (req, res) => res.append('Set-Cookie', stateCookie('', isSecureRequest(req), 0));

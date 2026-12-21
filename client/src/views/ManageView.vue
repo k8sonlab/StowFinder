@@ -1,24 +1,10 @@
 <template>
   <div class="manage-view">
-    <div class="choice-bar family-bar" role="group" aria-label="What to manage">
-      <button
-        v-for="tab in tabs"
-        :key="tab.variant"
-        type="button"
-        class="choice"
-        :class="{ active: selected === tab.variant }"
-        :aria-pressed="selected === tab.variant"
-        @click="selected = tab.variant"
-      >{{ tab.label }}</button>
-    </div>
-
-    <p v-if="!selected" class="empty-state">Choose what you want to manage.</p>
-
-    <FieldOptionsCard v-else-if="selectedGroup" :key="selectedGroup.variant" v-bind="selectedGroup" />
+    <CategoryBuilder v-if="selected === 'categories'" class="manage-section" />
 
     <div v-else-if="selected === 'backup'" class="manage-section">
       <h2>💾 Backup &amp; Restore</h2>
-      <p class="backup-help">Download all inventory data (items, categories, shelves, boxes, field options and location photos) as one file.</p>
+      <p class="backup-help">Download all inventory data (items, categories with their fields and options, locations, containers and location photos) as one file.</p>
       <div class="manage-form">
         <label class="backup-option">
           <input v-model="includeAccounts" type="checkbox" :disabled="backupBusy" />
@@ -37,152 +23,30 @@
       </div>
     </div>
 
-    <div v-else class="manage-section">
-      <h2>📂 Categories</h2>
-      <div v-if="canWrite" class="manage-form">
-        <input v-model="newCategory" placeholder="Category name" aria-label="Category name" />
-        <button type="button" class="btn-primary" @click="addCategory">Add Category</button>
-      </div>
-      <div class="manage-list">
-        <div v-if="categories.length === 0" class="empty-state">No categories</div>
-        <div v-for="cat in categories" :key="cat.id" class="manage-item">
-          <span>{{ cat.name }}</span>
-          <button v-if="canWrite" type="button" class="btn-icon" title="Delete" :aria-label="`Delete category ${cat.name}`" @click="deleteCategory(cat)"><AppIcon name="trash" /></button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup>
-import AppIcon from '../components/AppIcon.vue';
-import { computed, inject, ref, onMounted, watch } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 import { routeLocationKey } from 'vue-router';
-import FieldOptionsCard from '../components/FieldOptionsCard.vue';
-import { backupService, categoriesService } from '../services/api.js';
+import CategoryBuilder from '../components/CategoryBuilder.vue';
+import { backupService } from '../services/api.js';
+import { categoriesChanged } from '../composables/categoryChanges.js';
 import { loadSession, useAuth } from '../composables/useAuth.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
 
-// One card per item family; `fields` are the catalog enum types shown in the item forms' dropdowns
-const FIELD_GROUPS = [
-  {
-    variant: 'other', title: '📦 Other Items Fields', subject: 'Other Item',
-    fields: [{ value: 'other_item_type', label: 'Item Type' }]
-  },
-  {
-    variant: 'cable', title: '🔌 Cable Fields', subject: 'Cable',
-    fields: [
-      { value: 'cable_type', label: 'Type' },
-      { value: 'cable_end', label: 'Ends' },
-      { value: 'cable_gauge', label: 'Gauge' },
-      { value: 'cable_color', label: 'Color' },
-      { value: 'cable_company', label: 'Company' }
-    ]
-  },
-  {
-    variant: 'rc', title: '🏎️ RC Parts Fields', subject: 'RC',
-    fields: [
-      { value: 'rc_company', label: 'RC Company' },
-      { value: 'rc_model', label: 'RC Model' }
-    ]
-  },
-  {
-    variant: 'screw', title: '🔩 Screw Fields', subject: 'Screw',
-    fields: [
-      { value: 'screw_size', label: 'Size' },
-      { value: 'screw_head_type', label: 'Head Type' },
-      { value: 'screw_drive_type', label: 'Drive Type' },
-      { value: 'screw_thread_type', label: 'Thread Type' },
-      { value: 'screw_color', label: 'Color' },
-      { value: 'screw_material', label: 'Material' }
-    ]
-  },
-  {
-    variant: 'nut', title: '⚙️ Nut Fields', subject: 'Nut',
-    fields: [
-      { value: 'nut_size', label: 'Size' },
-      { value: 'nut_type', label: 'Type' },
-      { value: 'nut_color', label: 'Color' }
-    ]
-  },
-  {
-    variant: 'washer-bearing', title: '⚪ Washers & Bearings Fields', subject: 'Washer/Bearing',
-    fields: [
-      { value: 'washer_bearing_subtype', label: 'Subtype' },
-      { value: 'washer_bearing_material', label: 'Material' }
-    ]
-  },
-  {
-    variant: 'battery', title: '🔋 Battery Fields', subject: 'Battery',
-    fields: [
-      { value: 'battery_size', label: 'Size' },
-      { value: 'battery_company', label: 'Company' },
-      { value: 'battery_model', label: 'Model' },
-      { value: 'battery_type', label: 'Type' }
-    ]
-  },
-  {
-    variant: 'oil', title: '🛢️ Oil/Paste Fields', subject: 'Oil/Paste',
-    fields: [
-      { value: 'oil_paste_company', label: 'Company' },
-      { value: 'oil_paste_type', label: 'Type' }
-    ]
-  }
-];
+const TABS = [{ variant: 'categories' }, { variant: 'backup' }];
 
-const TABS = [
-  ...FIELD_GROUPS.map(({ variant, title }) => ({ variant, label: title.replace(/ Fields$/, '') })),
-  { variant: 'categories', label: '📂 Categories' },
-  { variant: 'backup', label: '💾 Backup' }
-];
-
-// #/manage/categories or #/manage/backup opens that section directly (no router in some tests, hence the default)
+// #/manage/categories or #/manage/backup opens that section directly; Categories is the default (no router in some tests)
 const route = inject(routeLocationKey, null);
 // Backups hand out the whole database and restoring replaces it, so only administrators see them
-const { isAdmin, canWrite } = useAuth();
+const { isAdmin } = useAuth();
 const tabs = computed(() => (isAdmin.value ? TABS : TABS.filter((tab) => tab.variant !== 'backup')));
-const fromAddress = () => (tabs.value.some((tab) => tab.variant === route?.params?.section) ? route.params.section : '');
+const fromAddress = () => (tabs.value.some((tab) => tab.variant === route?.params?.section) ? route.params.section : 'categories');
 const selected = ref(fromAddress());
 watch(() => route?.params?.section, () => { selected.value = fromAddress(); });
 // Losing administrator rights (for example by signing out) closes the backup section
-watch(isAdmin, (admin) => { if (!admin && selected.value === 'backup') selected.value = ''; });
-const selectedGroup = computed(() => FIELD_GROUPS.find((group) => group.variant === selected.value));
-
-const categories = ref([]);
-const newCategory = ref('');
-
-const loadCategories = async () => {
-  try {
-    const response = await categoriesService.getAll();
-    categories.value = response.data || [];
-  } catch (error) {
-    console.error('Error loading categories:', error);
-  }
-};
-
-const addCategory = async () => {
-  if (!newCategory.value.trim()) return;
-  try {
-    await categoriesService.create(newCategory.value);
-    newCategory.value = '';
-    loadCategories();
-  } catch (error) {
-    console.error('Error adding category:', error);
-    notifyError(errorMessage(error, 'Could not add the category.'));
-  }
-};
-
-const deleteCategory = async (category) => {
-  const confirmed = await confirmAction({ title: `Delete category "${category.name}"?`, message: 'This cannot be undone.' });
-  if (!confirmed) return;
-  try {
-    await categoriesService.delete(category.id);
-    loadCategories();
-  } catch (error) {
-    console.error('Error deleting category:', error);
-    notifyError(errorMessage(error, 'Could not delete the category.'));
-  }
-};
+watch(isAdmin, (admin) => { if (!admin && selected.value === 'backup') selected.value = 'categories'; });
 
 const backupBusy = ref(false);
 const restoreFile = ref(null);
@@ -222,7 +86,7 @@ const restoreBackup = async () => {
     await backupService.restore(file, restoreAccounts.value);
     restoreFile.value = null;
     notifyInfo('Backup restored.');
-    loadCategories();
+    categoriesChanged();
     // Restored accounts end every session, so the app asks for a sign-in again when one is needed
     if (restoreAccounts.value) await loadSession();
     restoreAccounts.value = false;
@@ -234,7 +98,6 @@ const restoreBackup = async () => {
   }
 };
 
-onMounted(loadCategories);
 </script>
 
 <style>
@@ -245,32 +108,6 @@ onMounted(loadCategories);
   gap: 1.5rem;
   max-width: 800px;
   margin: 0 auto;
-}
-
-.manage-view .choice-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-}
-
-.manage-view .choice {
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  cursor: pointer;
-  font-size: 0.95rem;
-}
-
-.manage-view .choice.active {
-  background: var(--accent-solid);
-  border-color: var(--accent-solid);
-  color: white;
-}
-
-.manage-view .family-bar {
-  margin-bottom: 0;
 }
 
 .manage-view .manage-section {

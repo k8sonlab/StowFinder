@@ -3,32 +3,32 @@
     <h1>📍 Manage Locations</h1>
 
     <div class="shelf-picker">
-      <label for="shelf-select">Shelf</label>
+      <label for="shelf-select">Location</label>
       <select id="shelf-select" :value="selected" @change="select($event.target.value)">
-        <option value="" disabled>Choose a shelf…</option>
+        <option value="" disabled>Choose a location…</option>
         <option v-for="shelf in shelves" :key="shelf.id" :value="shelf.id">{{ shelf.shelf_code }}{{ shelf.location ? ' - ' + shelf.location : '' }}</option>
-        <option v-if="canWrite" :value="NEW_SHELF">➕ New shelf</option>
+        <option v-if="canWrite" :value="NEW_SHELF">➕ New location</option>
       </select>
     </div>
 
-    <p v-if="!selected" class="empty-state">Choose a shelf to open, or add a new one.</p>
+    <p v-if="!selected" class="empty-state">Choose a location to open, or add a new one.</p>
 
     <div v-else-if="selected === NEW_SHELF" class="manage-section">
-      <h2>➕ New Shelf</h2>
+      <h2>➕ New Location</h2>
       <div class="manage-form">
-        <input v-model="newShelf.shelf_code" placeholder="Shelf Code (e.g., S01, T01)" />
-        <input v-model="newShelf.location" placeholder="Location/Description" />
+        <input v-model="newShelf.shelf_code" placeholder="Location code (e.g., S01, T01)" />
+        <input v-model="newShelf.location" placeholder="Description (e.g., Garage)" />
         <input v-model="newShelf.notes" placeholder="Notes" />
-        <button @click="addShelf" class="btn-primary" :disabled="!newShelf.shelf_code.trim()">Add Shelf</button>
+        <button @click="addShelf" class="btn-primary" :disabled="!newShelf.shelf_code.trim()">Add Location</button>
       </div>
     </div>
 
     <div v-else-if="selectedShelf" class="manage-section">
-      <h2>🏭 Shelf {{ selectedShelf.shelf_code }}</h2>
+      <h2>🏭 Location {{ selectedShelf.shelf_code }}</h2>
       <div class="manage-item">
         <div v-if="editing?.kind === 'shelf'" class="item-content edit-row">
-          <input v-model="editing.shelf_code" placeholder="Shelf Code" aria-label="Shelf code" />
-          <input v-model="editing.location" placeholder="Location/Description" />
+          <input v-model="editing.shelf_code" placeholder="Location code" aria-label="Location code" />
+          <input v-model="editing.location" placeholder="Description (e.g., Garage)" />
           <input v-model="editing.notes" placeholder="Notes" />
         </div>
         <div v-else class="item-content">
@@ -36,23 +36,23 @@
           <small v-if="selectedShelf.notes">{{ selectedShelf.notes }}</small>
         </div>
         <template v-if="canWrite && editing?.kind === 'shelf'">
-          <button @click="saveEdit" class="btn-icon" title="Save" :disabled="!editing.shelf_code.trim()" :aria-label="`Save shelf ${selectedShelf.shelf_code}`"><AppIcon name="save" /></button>
+          <button @click="saveEdit" class="btn-icon" title="Save" :disabled="!editing.shelf_code.trim()" :aria-label="`Save location ${selectedShelf.shelf_code}`"><AppIcon name="save" /></button>
           <button @click="editing = null" class="btn-icon" title="Cancel"><AppIcon name="close" /></button>
         </template>
-        <button v-else-if="canWrite" @click="startEdit('shelf', selectedShelf)" class="btn-icon" title="Edit" :aria-label="`Edit shelf ${selectedShelf.shelf_code}`"><AppIcon name="edit" /></button>
-        <button v-if="canWrite && selectedBoxes.length && otherShelves.length && !movingAll" @click="startMoveAll" class="btn-icon" title="Move all boxes to another shelf" :aria-label="`Move all boxes of shelf ${selectedShelf.shelf_code}`"><AppIcon name="move" /></button>
-        <button v-if="canWrite" @click="deleteShelf(selectedShelf)" class="btn-icon" title="Delete" :aria-label="`Delete shelf ${selectedShelf.shelf_code}`"><AppIcon name="trash" /></button>
+        <button v-else-if="canWrite" @click="startEdit('shelf', selectedShelf)" class="btn-icon" title="Edit" :aria-label="`Edit location ${selectedShelf.shelf_code}`"><AppIcon name="edit" /></button>
+        <button v-if="canWrite && selectedBoxes.length && otherShelves.length && !movingAll" @click="startMoveAll" class="btn-icon" title="Move all containers to another location" :aria-label="`Move all containers of location ${selectedShelf.shelf_code}`"><AppIcon name="move" /></button>
+        <button v-if="canWrite" @click="deleteShelf(selectedShelf)" class="btn-icon" title="Delete" :aria-label="`Delete location ${selectedShelf.shelf_code}`"><AppIcon name="trash" /></button>
       </div>
 
       <div v-if="movingAll" class="manage-item">
         <div class="item-content edit-row">
-          <strong>Move all {{ selectedBoxes.length }} {{ selectedBoxes.length === 1 ? 'box' : 'boxes' }} to</strong>
-          <select v-model="movingAll.shelf_id" aria-label="Target shelf for all boxes">
-            <option value="" disabled>Choose a shelf…</option>
+          <strong>Move all {{ selectedBoxes.length }} {{ selectedBoxes.length === 1 ? 'container' : 'containers' }} to</strong>
+          <select v-model="movingAll.shelf_id" aria-label="Target location for all containers">
+            <option value="" disabled>Choose a location…</option>
             <option v-for="shelf in otherShelves" :key="shelf.id" :value="shelf.id">{{ shelf.shelf_code }}{{ shelf.location ? ' - ' + shelf.location : '' }}</option>
           </select>
         </div>
-        <button @click="confirmMoveAll" class="btn-icon" title="Move all" :disabled="!movingAll.shelf_id" aria-label="Confirm moving all boxes"><AppIcon name="check" /></button>
+        <button @click="confirmMoveAll" class="btn-icon" title="Move all" :disabled="!movingAll.shelf_id" aria-label="Confirm moving all containers"><AppIcon name="check" /></button>
         <button @click="movingAll = null" class="btn-icon" title="Cancel"><AppIcon name="close" /></button>
       </div>
 
@@ -73,25 +73,25 @@
         </div>
       </div>
 
-      <h3>📦 Boxes</h3>
+      <h3>📦 Containers</h3>
       <div v-if="canWrite" class="manage-form">
-        <input v-model="newBoxName" placeholder="Box Name (optional - auto-generated if empty)" />
-        <button @click="addBox" class="btn-primary">Add Box</button>
+        <input v-model="newBoxName" placeholder="Container name (optional - auto-generated if empty)" />
+        <button @click="addBox" class="btn-primary">Add Container</button>
       </div>
       <p v-if="canWrite" class="hint">Auto-generates: <code>{{ nextBoxName }}</code></p>
 
       <div class="manage-list">
-        <div v-if="selectedBoxes.length === 0" class="empty-state">No boxes</div>
+        <div v-if="selectedBoxes.length === 0" class="empty-state">No containers</div>
         <div v-for="box in selectedBoxes" :key="box.id" class="manage-item">
           <div v-if="editing?.kind === 'box' && editing.id === box.id" class="item-content edit-row">
             <strong>{{ box.storage_id }}</strong>
-            <input v-model="editing.box_name" placeholder="Box Name" />
-            <input v-model="editing.box_type" placeholder="Box Type / Description" />
+            <input v-model="editing.box_name" placeholder="Container name" />
+            <input v-model="editing.box_type" placeholder="Container type / description" />
           </div>
           <div v-else-if="moving?.id === box.id" class="item-content edit-row">
             <strong>{{ box.storage_id }}</strong>
-            <select v-model="moving.shelf_id" :aria-label="`Move box ${box.storage_id} to shelf`">
-              <option value="" disabled>Move to shelf…</option>
+            <select v-model="moving.shelf_id" :aria-label="`Move container ${box.storage_id} to location`">
+              <option value="" disabled>Move to location…</option>
               <option v-for="shelf in otherShelves" :key="shelf.id" :value="shelf.id">{{ shelf.shelf_code }}{{ shelf.location ? ' - ' + shelf.location : '' }}</option>
             </select>
           </div>
@@ -100,19 +100,19 @@
             <small>{{ boxDetails(box) }}</small>
           </div>
           <template v-if="moving?.id === box.id">
-            <button @click="confirmMove(box)" class="btn-icon" title="Move" :disabled="!moving.shelf_id" :aria-label="`Confirm move of box ${box.storage_id}`"><AppIcon name="check" /></button>
+            <button @click="confirmMove(box)" class="btn-icon" title="Move" :disabled="!moving.shelf_id" :aria-label="`Confirm move of container ${box.storage_id}`"><AppIcon name="check" /></button>
             <button @click="moving = null" class="btn-icon" title="Cancel move"><AppIcon name="close" /></button>
           </template>
-          <button v-else-if="canWrite && otherShelves.length" @click="startMove(box)" class="btn-icon" title="Move to another shelf" :aria-label="`Move box ${box.storage_id}`"><AppIcon name="move" /></button>
-          <router-link v-if="moving?.id !== box.id && photoLinkFor(box.storage_id)" :to="photoLinkFor(box.storage_id)" class="photo-btn" :aria-label="`Show box ${box.storage_id} on photo`">
+          <button v-else-if="canWrite && otherShelves.length" @click="startMove(box)" class="btn-icon" title="Move to another location" :aria-label="`Move container ${box.storage_id}`"><AppIcon name="move" /></button>
+          <router-link v-if="moving?.id !== box.id && photoLinkFor(box.storage_id)" :to="photoLinkFor(box.storage_id)" class="photo-btn" :aria-label="`Show container ${box.storage_id} on photo`">
             <AppIcon name="image" /> Show on photo
           </router-link>
           <template v-if="canWrite && editing?.kind === 'box' && editing.id === box.id">
-            <button @click="saveEdit" class="btn-icon" title="Save" :aria-label="`Save box ${box.storage_id}`"><AppIcon name="save" /></button>
+            <button @click="saveEdit" class="btn-icon" title="Save" :aria-label="`Save container ${box.storage_id}`"><AppIcon name="save" /></button>
             <button @click="editing = null" class="btn-icon" title="Cancel"><AppIcon name="close" /></button>
           </template>
-          <button v-else-if="canWrite" @click="startEdit('box', box)" class="btn-icon" title="Edit" :aria-label="`Edit box ${box.storage_id}`"><AppIcon name="edit" /></button>
-          <button v-if="canWrite" @click="deleteBox(box)" class="btn-icon" title="Delete" :aria-label="`Delete box ${box.storage_id || box.box_name}`"><AppIcon name="trash" /></button>
+          <button v-else-if="canWrite" @click="startEdit('box', box)" class="btn-icon" title="Edit" :aria-label="`Edit container ${box.storage_id}`"><AppIcon name="edit" /></button>
+          <button v-if="canWrite" @click="deleteBox(box)" class="btn-icon" title="Delete" :aria-label="`Delete container ${box.storage_id || box.box_name}`"><AppIcon name="trash" /></button>
         </div>
       </div>
     </div>
@@ -181,8 +181,8 @@ const confirmMove = async (box) => {
   const target = shelves.value.find((shelf) => shelf.id === moving.value?.shelf_id);
   if (!target) return;
   const confirmed = await confirmAction({
-    title: `Move box "${box.storage_id}" to shelf ${target.shelf_code}?`,
-    message: 'The box gets a new number on the new shelf. All its items move with it.',
+    title: `Move container "${box.storage_id}" to location ${target.shelf_code}?`,
+    message: 'The container gets a new number in the new location. All its items move with it.',
     confirmLabel: 'Move',
     danger: false
   });
@@ -191,7 +191,7 @@ const confirmMove = async (box) => {
     const response = await locationsService.moveBox(box.id, target.id);
     moving.value = null;
     await loadBoxes();
-    notifyInfo(`Box moved to ${response?.data?.storage_id || target.shelf_code}.`);
+    notifyInfo(`Container moved to ${response?.data?.storage_id || target.shelf_code}.`);
   } catch (error) {
     console.error('Error moving box:', error);
     notifyError(errorMessage(error, 'Could not move the box.'));
@@ -210,8 +210,8 @@ const confirmMoveAll = async () => {
   if (!source || !target) return;
   const count = selectedBoxes.value.length;
   const confirmed = await confirmAction({
-    title: `Move all ${count} ${count === 1 ? 'box' : 'boxes'} from ${source.shelf_code} to ${target.shelf_code}?`,
-    message: `Each box gets the next free number on ${target.shelf_code}. Shelf ${source.shelf_code} stays, empty. All items move with their boxes.`,
+    title: `Move all ${count} ${count === 1 ? 'container' : 'containers'} from ${source.shelf_code} to ${target.shelf_code}?`,
+    message: `Each container gets the next free number on ${target.shelf_code}. Location ${source.shelf_code} stays, empty. All items move with their containers.`,
     confirmLabel: 'Move all',
     danger: false
   });
@@ -220,10 +220,10 @@ const confirmMoveAll = async () => {
     const response = await locationsService.moveShelfBoxes(source.id, target.id);
     movingAll.value = null;
     await loadBoxes();
-    relabel.value = { title: `Boxes moved from ${source.shelf_code} to ${target.shelf_code}. Relabel them:`, rows: response?.data?.moved || [] };
+    relabel.value = { title: `Containers moved from ${source.shelf_code} to ${target.shelf_code}. Relabel them:`, rows: response?.data?.moved || [] };
   } catch (error) {
     console.error('Error moving boxes:', error);
-    notifyError(errorMessage(error, 'Could not move the boxes.'));
+    notifyError(errorMessage(error, 'Could not move the containers.'));
   }
 };
 
@@ -238,7 +238,7 @@ const printRelabel = () => {
     notifyError('The print window was blocked. Allow pop-ups for this site and try again.');
     return;
   }
-  win.document.write(`<!DOCTYPE html><html><head><title>Box relabel list</title><style>
+  win.document.write(`<!DOCTYPE html><html><head><title>Container relabel list</title><style>
     body{font-family:sans-serif;margin:24px}table{border-collapse:collapse;width:100%}
     th,td{border:1px solid #888;padding:8px 12px;text-align:left;font-size:18px}th{background:#eee}</style></head>
     <body><h2>${escapeHtml(relabel.value.title)}</h2>
@@ -257,7 +257,7 @@ const saveEdit = async () => {
       await loadShelves();
       const changes = response?.data?.relabeled || [];
       if (changes.length) {
-        relabel.value = { title: `Shelf ${oldCode} renamed to ${response.data.shelf_code}. Relabel these boxes:`, rows: changes };
+        relabel.value = { title: `Location ${oldCode} renamed to ${response.data.shelf_code}. Relabel these containers:`, rows: changes };
       }
     } else {
       await locationsService.updateBox(id, fields);
@@ -303,16 +303,16 @@ const addShelf = async () => {
     if (response?.data?.id) select(response.data.id);
   } catch (error) {
     console.error('Error adding shelf:', error);
-    notifyError(errorMessage(error, 'Could not add the shelf.'));
+    notifyError(errorMessage(error, 'Could not add the location.'));
   }
 };
 
 const deleteShelf = async (shelf) => {
   if (boxes.value.some((box) => box.shelf_id === shelf.id)) {
-    notifyInfo('Cannot delete a shelf that still has boxes. Delete or move its boxes first.');
+    notifyInfo('Cannot delete a location that still has containers. Delete or move its containers first.');
     return;
   }
-  const confirmed = await confirmAction({ title: `Delete shelf "${shelf.shelf_code}"?`, message: 'This cannot be undone.' });
+  const confirmed = await confirmAction({ title: `Delete location "${shelf.shelf_code}"?`, message: 'This cannot be undone.' });
   if (!confirmed) return;
   try {
     await locationsService.deleteShelf(shelf.id);
@@ -320,7 +320,7 @@ const deleteShelf = async (shelf) => {
     await loadShelves();
   } catch (error) {
     console.error('Error deleting shelf:', error);
-    notifyError(errorMessage(error, 'Could not delete the shelf.'));
+    notifyError(errorMessage(error, 'Could not delete the location.'));
   }
 };
 
@@ -343,11 +343,11 @@ const addBox = async () => {
 };
 
 const deleteBox = async (box) => {
-  const name = box.storage_id || box.box_name || 'this box';
+  const name = box.storage_id || box.box_name || 'this container';
   const count = Number(box.item_count) || 0;
   const confirmed = await confirmAction({
-    title: `Delete box "${name}"?`,
-    message: count > 0 ? `This box still holds ${count} ${count === 1 ? 'item' : 'items'}. This cannot be undone.` : 'This cannot be undone.'
+    title: `Delete container "${name}"?`,
+    message: count > 0 ? `This container still holds ${count} ${count === 1 ? 'item' : 'items'}. This cannot be undone.` : 'This cannot be undone.'
   });
   if (!confirmed) return;
   try {

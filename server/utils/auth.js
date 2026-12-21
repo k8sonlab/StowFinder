@@ -89,7 +89,7 @@ export async function authenticate(req, res, next) {
       const found = await Session.find(hashToken(token));
       const now = Date.now();
       if (found && found.expires_at > now && !found.disabled) {
-        req.user = { id: found.id, username: found.username, role: found.role };
+        req.user = { id: found.id, username: found.username, display_name: found.display_name || '', role: found.role };
         level = LEVELS[found.role] ?? LEVELS.none;
         req.actor = { type: 'user', id: found.id, username: found.username, role: found.role };
         // Sliding expiry, written at most once a day (a SQLite write rewrites the whole file)

@@ -320,7 +320,7 @@ kubectl describe pvc stowfinder-pvc -n stowfinder
 
 ### Backup and restore
 
-The simplest and safest way, for SQLite and PostgreSQL alike, is the app itself: an administrator opens cog menu → **Backup & restore** and downloads the JSON file (tick *Include accounts, access levels and settings* if you want accounts too, and keep that file secret). **Restore** on the same page replaces all data in one transaction. Do this before every upgrade.
+The simplest and safest way, for SQLite and PostgreSQL alike, is the app itself: an administrator opens cog menu → **Admin → Backup & restore** and downloads the JSON file (tick *Include accounts, access levels and settings* if you want accounts too, and keep that file secret). **Restore** on the same page replaces all data in one transaction. Do this before every upgrade.
 
 With **PostgreSQL**, also back the database up with your normal tooling (`pg_dump`, managed snapshots). With **SQLite** you can copy the file as well:
 

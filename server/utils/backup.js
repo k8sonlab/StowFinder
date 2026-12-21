@@ -1,15 +1,18 @@
 import { dumpTables, isPostgresDB, restoreTables } from '../db.js';
+import { ensureCopiedMarker, migrateBuiltInCategories } from '../migrations/builtinCategories.js';
+import { ensureNameFields } from '../migrations/nameFields.js';
 
 const BACKUP_FORMAT = 'inventory-backup';
-const BACKUP_VERSION = 2;
+const BACKUP_VERSION = 4;
 // Release of the app that wrote the backup (set at image build time), so a later release can tell which structure it holds
 const appVersion = () => process.env.APP_VERSION || 'dev';
 // Version 1 backups (made before location photos existed) can still be restored
-const SUPPORTED_BACKUP_VERSIONS = [1, 2];
+const SUPPORTED_BACKUP_VERSIONS = [1, 2, 3, 4];
 
 // Parents first, so rows can be inserted in this order and deleted in reverse
 export const BACKUP_TABLES = [
-  'categories', 'shelves', 'boxes', 'catalog_enums', 'items', 'rc_parts', 'screws', 'nuts',
+  'categories', 'locations', 'containers', 'category_fields', 'category_field_options', 'entries', 'entry_values',
+  'catalog_enums', 'items', 'rc_parts', 'screws', 'nuts',
   'bearings', 'washers_bearings', 'oil_pastes',   'batteries', 'other_items', 'cables',
   'photos', 'photo_hotspots'
 ];
@@ -56,8 +59,19 @@ export function parseBackup(buffer) {
   // Every table must be present so that a partial file can never wipe data it does not replace.
   // Backups taken before the cables table existed legitimately have no cables.
   if (backup.tables.cables === undefined) backup.tables.cables = [];
+  // Backups made before 2.0 call locations "shelves" and containers "boxes"
+  for (const [old, current] of [['shelves', 'locations'], ['boxes', 'containers']]) {
+    if (backup.tables[current] === undefined && backup.tables[old] !== undefined) backup.tables[current] = backup.tables[old];
+  }
   // Backups taken before location photos existed have no photos
   for (const table of ['photos', 'photo_hotspots']) {
+    if (backup.tables[table] === undefined) backup.tables[table] = [];
+  }
+  // Backups taken before user-defined categories existed (1.x) do not have these tables at all. An empty list is not the
+  // same: a newer backup of an inventory whose categories and items were all deleted must not get old items back.
+  const structureTables = ['category_fields', 'category_field_options', 'entries', 'entry_values'];
+  const legacy = structureTables.some((table) => backup.tables[table] === undefined);
+  for (const table of structureTables) {
     if (backup.tables[table] === undefined) backup.tables[table] = [];
   }
   for (const table of BACKUP_TABLES) {
@@ -66,6 +80,7 @@ export function parseBackup(buffer) {
       throw new BackupError(`The backup is missing valid data for "${table}".`);
     }
   }
+  Object.defineProperty(backup, 'legacy', { value: legacy, enumerable: false });
   return backup;
 }
 
@@ -87,5 +102,11 @@ export async function restoreBackup(backup, { includeAccounts = false } = {}) {
   const accounts = includeAccounts ? checkAccounts(backup) : null;
   await restoreTables(BACKUP_TABLES, backup.tables);
   if (accounts) await restoreTables(ACCOUNT_TABLES, { ...accounts, sessions: [] });
+  // A backup from 1.x has no categories of its own: build the built-in ones and their entries from the old tables.
+  // Any other backup already holds its entries; mark them as copied so the old tables are never copied over them again.
+  if (backup.legacy) await migrateBuiltInCategories({ force: true });
+  else await ensureCopiedMarker();
+  // Backups from before the Name field existed get one for each category
+  await ensureNameFields();
   return Object.fromEntries(BACKUP_TABLES.map(table => [table, backup.tables[table].length]));
 }

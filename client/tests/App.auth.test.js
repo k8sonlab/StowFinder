@@ -8,12 +8,15 @@ import { authService, categoriesService } from '../src/services/api.js';
 import { markSignedOut, resetAuth } from '../src/composables/useAuth.js';
 
 vi.mock('../src/services/api.js', () => ({
-  categoriesService: { getAll: vi.fn() },
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn().mockResolvedValue({ data: [] }) },
   authService: { getSession: vi.fn(), login: vi.fn(), logout: vi.fn(), oidcStartUrl: () => '/start' },
   setUnauthorizedHandler: vi.fn()
 }));
 vi.mock('../src/views/ItemsView.vue', () => ({ default: { name: 'ItemsStub', render: () => h('div', { class: 'items-stub' }) } }));
 vi.mock('../src/views/SettingsView.vue', () => ({ default: { name: 'SettingsStub', render: () => h('div', { class: 'settings-stub' }) } }));
+
+// The link text without its leading emoji
+const linkName = (link) => link.text().replace(link.get('.emoji').text(), '');
 
 enableAutoUnmount(afterEach);
 
@@ -66,7 +69,7 @@ describe('App with login', () => {
     expect(wrapper.find('.login-card').exists()).toBe(false);
     expect(wrapper.find('.items-stub').exists()).toBe(true);
     expect(categoriesService.getAll).toHaveBeenCalledTimes(1);
-    expect(wrapper.findAll('nav a').map((link) => link.text())).toEqual(['Items', 'Screws']);
+    expect(wrapper.findAll('nav a').map(linkName)).toEqual(['All', 'Screws']);
   });
 
   it('falls back to the sign-in form when the server ends the session', async () => {
@@ -83,7 +86,7 @@ describe('App with login', () => {
     const { wrapper } = await mountApp('/items');
     expect(wrapper.find('.items-stub').exists()).toBe(true);
     expect(wrapper.text()).not.toContain('read-only');
-    expect(await openUserMenu(wrapper)).toEqual(['Settings & accounts', 'Sign in']);
+    expect(await openUserMenu(wrapper)).toEqual(['Settings', 'Sign in']);
     expect(wrapper.get('.user-panel').text()).toContain('Not signed in');
     expect(wrapper.get('.user-panel').text()).toContain('Visitors have admin access');
   });
@@ -95,12 +98,13 @@ describe('App with login', () => {
     expect(wrapper.find('header h1 svg.brand-logo').exists()).toBe(true);
   });
 
-  it('shows the app version in the page footer and not inside the settings menu', async () => {
+  it('shows the app version under the category menu and the credit in the footer', async () => {
     authService.getSession.mockResolvedValue(session({}));
     const { wrapper } = await mountApp();
     const footer = wrapper.get('footer.app-footer');
-    expect(footer.text()).toMatch(/^StowFinder · (dev|v\d+\.\d+\.\d+)/);
-    expect(footer.text()).toContain('© V. Aretakis');
+    expect(wrapper.get('.sidebar .app-version').text()).toMatch(/^(dev|v\d+\.\d+\.\d+)/);
+    expect(footer.text()).toMatch(/^StowFinder · © K8s OnLab/);
+    expect(footer.text()).not.toMatch(/v\d+\.\d+\.\d+/);
     expect(footer.get('a').attributes('href')).toBe('https://github.com/k8sonlab/StowFinder');
     await wrapper.get('.settings-toggle').trigger('click');
     expect(wrapper.get('.settings-panel').text()).not.toContain('StowFinder');
@@ -109,7 +113,9 @@ describe('App with login', () => {
   it('tells a read-only visitor, and offers to sign in', async () => {
     authService.getSession.mockResolvedValue(session({ access: 'read' }));
     const { wrapper } = await mountApp('/items');
-    expect(wrapper.get('.offline-banner').text()).toContain('read-only access');
+    expect(wrapper.get('.status-badge.read-only').text()).toBe('RO');
+    expect(wrapper.get('.status-badge.read-only').attributes('title')).toContain('read-only access');
+    expect(wrapper.find('.offline-banner').exists()).toBe(false);
     expect(await openUserMenu(wrapper)).toEqual(['Sign in']);
     expect(wrapper.get('.user-panel').text()).toContain('Visitors have read access');
   });
@@ -117,7 +123,7 @@ describe('App with login', () => {
   it('shows who is signed in with their level, in a circle with their initial', async () => {
     authService.getSession.mockResolvedValue(WRITER);
     const { wrapper } = await mountApp('/items');
-    expect(wrapper.find('.offline-banner').exists()).toBe(false);
+    expect(wrapper.find('.status-badge').exists()).toBe(false);
     expect(wrapper.get('.user-toggle .initial').text()).toBe('A');
     expect(wrapper.get('.user-toggle').attributes('aria-label')).toBe('Account of ann');
     expect(await openUserMenu(wrapper)).toEqual(['My account', 'Sign out']);
@@ -129,7 +135,7 @@ describe('App with login', () => {
   it('shows administrators the settings and accounts page', async () => {
     authService.getSession.mockResolvedValue(session({ login_enabled: true, access: 'admin', user: { id: 'b', username: 'boss', role: 'admin' } }));
     const { wrapper } = await mountApp('/items');
-    expect(await openUserMenu(wrapper)).toEqual(['Settings & accounts', 'Sign out']);
+    expect(await openUserMenu(wrapper)).toEqual(['My account', 'Settings', 'Sign out']);
   });
 
   it('signs out from the circle and shows the sign-in form', async () => {
@@ -187,6 +193,11 @@ describe('App with login', () => {
     authService.getSession.mockResolvedValue(session());
     const admin = await mountApp('/items');
     expect(await menuLinks(admin.wrapper)).toContain('Backup & restore');
+    // The admin group sits below a divider, under its own heading
+    const panel = admin.wrapper.get('.settings-panel');
+    expect(panel.find('hr.admin-divider').exists()).toBe(true);
+    expect(panel.text()).toContain('Admin');
+    expect(panel.get('hr.admin-divider ~ .settings-link').text()).toBe('Backup & restore');
 
     resetAuth();
     authService.getSession.mockResolvedValue(WRITER);
@@ -194,5 +205,18 @@ describe('App with login', () => {
     const links = await menuLinks(writer.wrapper);
     expect(links).not.toContain('Backup & restore');
     expect(links).toContain('Categories');
+    // Without admin items there is no divider and no Admin heading
+    expect(writer.wrapper.find('hr.admin-divider').exists()).toBe(false);
+    expect(writer.wrapper.get('.settings-panel').text()).not.toContain('Admin');
+  });
+
+  it('shows the display name in the user menu, with the login name below it', async () => {
+    authService.getSession.mockResolvedValue(session({ login_enabled: true, access: 'write', user: { id: 'a', username: 'ann', display_name: 'Anna', role: 'write' } }));
+    const { wrapper } = await mountApp('/items');
+    expect(wrapper.get('.user-toggle .initial').text()).toBe('A');
+    expect(wrapper.get('.user-toggle').attributes('aria-label')).toBe('Account of Anna');
+    await openUserMenu(wrapper);
+    expect(wrapper.get('.user-name').text()).toBe('Anna');
+    expect(wrapper.get('.user-level').text()).toContain('ann · Write access');
   });
 });

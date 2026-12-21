@@ -23,6 +23,13 @@ export function sendError(res, error, status = 500) {
   return res.status(status).json({ error: error.message });
 }
 
+// Errors the models raise on purpose (validation, missing or conflicting data) carry their own status and message.
+// Anything else goes through sendError, which keeps database details away from the client.
+export function sendApiError(res, error) {
+  if (error?.name === 'ApiError') return res.status(error.status).json({ error: error.message, ...error.extra });
+  return sendError(res, error, 500);
+}
+
 export function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
   const status = err.status || err.statusCode;

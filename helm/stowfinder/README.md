@@ -9,43 +9,44 @@ Helm chart for **StowFinder**, a self-hosted **storage organizer** for the thing
 You describe your physical storage once, then record what is in it:
 
 ```
-Shelf  ->  Box  ->  Items
-S01        S01-B01   M3x10 screws, qty 40
-"Kallax"   S01-B02   CR2032 batteries, qty 6
+Location  ->  Container  ->  Items
+S01           S01-B01      M3x10 screws, qty 40
+"Kallax"      S01-B02      CR2032 batteries, qty 6
 ```
 
-- A **shelf** is a place, such as `S01` ("Brown Kallax").
-- A **box** lives on one shelf and gets a **Storage ID** such as `S01-B02` (shelf code + box number) that you can print on a label.
-- An **item** is stored in exactly one box and has a quantity.
+- A **location** is a place, such as `S01` ("Brown Kallax").
+- A **container** (a box, a drawer, a tray) lives in one location and gets a **Storage ID** such as `S01-B02` (location code + container number) that you can print on a label.
+- An **item** is stored in one container and has a quantity and notes.
 
-Every item belongs to a **category**, and each category has its own fields, so a screw has size, length, head and drive type, while a battery has size, company, capacity and expiry date.
+Every item belongs to a **category**, and each category has its own fields, so a screw has size, length, head and drive type, while a battery has size, company, capacity and expiry date. You define the categories and fields yourself: text, dropdown, yes/no, expiry date, whole number or decimal.
 
-### Categories supported today
+### Categories
 
-These eight categories are built in (the API and the import know all of them), and each has its own form and columns:
+A fresh install starts with these built-in categories, which you can rename, change or delete:
 
 | Category | What you record |
 | --- | --- |
 | Screws | name, size, length, head type, drive type, thread type, colour, material |
 | Nuts | name, size, type, colour, whether it has a washer |
-| Washers & Bearings | inner and outer diameter, thickness, subtype, material; bearings also type, seal type, width, flanged |
+| Washers | inner and outer diameter, thickness, subtype, material |
+| Bearings | inner and outer diameter, thickness, type, seal type, width, flanged |
 | RC Parts | name, company, model, item code |
 | Oils / Pastes | name, company, type, characteristics |
 | Batteries | size, company, model, type, capacity (mAh), rechargeable, expiration date |
 | Cables | name, cable type, connector on each end, length, gauge, colour, company |
 | Other Items | free-form: a type, name, size and company for anything that does not fit above |
 
-Items are always stored in one of these categories; "Other Items" is the catch-all for anything else and is listed first in the app. You can extend every drop-down (sizes, colours, companies, head types, ...) on the spot with a `-- New entry --` choice, so you never leave a half-filled form.
+Add your own under cog menu → **Categories**: pick an emoji, add fields, and mark the ones that name an item as important or required, and drag them into the order you want. Dropdowns can be extended on the spot with a `-- New entry --` choice, so you never leave a half-filled form. Upgrading from 1.x? See [Upgrading to 2.0](https://github.com/k8sonlab/StowFinder/blob/main/docs/UPGRADE-2.0.md).
 
 ### What you can do with it
 
-- **Find things fast:** one tab per category, search across everything by name, size, model, notes and other parameters, sortable columns.
+- **Find things fast:** a list of categories (with emoji) next to the items, search across everything by name, every field value and notes, sortable columns.
 - **Keep counts right:** change a quantity inline; if two people edit the same item, the second one is asked to review instead of overwriting.
-- **Add in bulk:** an "Add Multiple" table for sorting a new delivery, and an optional **Excel import** to migrate an existing spreadsheet.
-- **Organise locations:** manage shelves and boxes, move boxes between shelves and print fresh labels.
-- **Location photos:** upload a photo of a wall or shelf unit, draw a square over each shelf or box, and tap it later to see what is stored there. Photos live in the database, so several replicas work.
+- **Add in bulk:** an "Add Multiple" table for sorting a new delivery.
+- **Organise locations:** manage locations and containers, move containers between locations and print fresh labels.
+- **Location photos:** upload a photo of a wall or shelf unit, draw a square over each location or container, and tap it later to see what is stored there. Photos live in the database, so several replicas work.
 - **Share safely:** optional login with Read, Write and Admin levels, plus optional Google / OpenID Connect sign-in.
-- **Back up everything:** one JSON file with all data and photos, restorable in a single step.
+- **Back up everything:** one JSON file with all data and photos, restorable in a single step. The server image also has a command line tool (`status`, `backup`, `restore`, `merge`, `cleanup`) for checking and repairing a database.
 - **Use it like an app:** light and dark themes, a mobile-friendly UI and installable on Android (PWA).
 - **Operate it:** a REST API, health endpoints, and JSON access and audit logs for every change.
 

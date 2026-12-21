@@ -10,24 +10,44 @@ export const api = axios.create({
   }
 });
 
-export const itemsService = {
+export const entriesService = {
   getAll(filters = {}) {
-    return api.get('/items', { params: filters });
+    return api.get('/entries', { params: filters });
   },
-  getById(id) {
-    return api.get(`/items/${id}`);
+  create(entry) {
+    return api.post('/entries', entry);
   },
-  create(item) {
-    return api.post('/items', item);
+  update(id, entry) {
+    return api.put(`/entries/${id}`, entry);
   },
-  update(id, item) {
-    return api.put(`/items/${id}`, item);
+  updateQuantity(id, quantity, expected_quantity) {
+    return api.patch(`/entries/${id}/quantity`, { quantity, expected_quantity });
   },
-  updateQuantity(id, source_type, quantity, expected_quantity) {
-    return api.patch(`/items/${id}/quantity`, { source_type, quantity, expected_quantity });
+  delete(id) {
+    return api.delete(`/entries/${id}`);
+  }
+};
+
+export const fieldsService = {
+  addOption(fieldId, value) {
+    return api.post(`/fields/${fieldId}/options`, { value });
   },
-  delete(id, sourceType) {
-    return api.delete(`/items/${id}`, { params: { source_type: sourceType } });
+  update(fieldId, body) {
+    return api.put(`/fields/${fieldId}`, body);
+  },
+  // force deletes the values items hold for this field too
+  remove(fieldId, force = false) {
+    return api.delete(`/fields/${fieldId}`, { params: force ? { force: true } : {} });
+  },
+  renameOption(optionId, value) {
+    return api.put(`/fields/options/${optionId}`, { value });
+  },
+  removeOption(optionId, force = false) {
+    return api.delete(`/fields/options/${optionId}`, { params: force ? { force: true } : {} });
+  },
+  // Deletes a field after moving its values: { target_field_id } into another field, or { to_notes: true }
+  migrateDelete(fieldId, body) {
+    return api.post(`/fields/${fieldId}/migrate-delete`, body);
   }
 };
 
@@ -35,11 +55,32 @@ export const categoriesService = {
   getAll() {
     return api.get('/categories');
   },
-  create(name) {
-    return api.post('/categories', { name });
+  getFields(id) {
+    return api.get(`/categories/${id}/fields`);
   },
-  delete(id) {
-    return api.delete(`/categories/${id}`);
+  create(name, emoji) {
+    return api.post('/categories', { name, emoji });
+  },
+  update(id, body) {
+    return api.put(`/categories/${id}`, body);
+  },
+  createField(id, body) {
+    return api.post(`/categories/${id}/fields`, body);
+  },
+  // Saves the order of all the fields of a category: fieldIds in display order
+  reorderFields(id, fieldIds) {
+    return api.put(`/categories/${id}/fields/order`, { field_ids: fieldIds });
+  },
+  // force deletes the category's items too
+  delete(id, force = false) {
+    return api.delete(`/categories/${id}`, { params: force ? { force: true } : {} });
+  },
+  // body: { target_id, mapping: [{ from_field_id, to_field_id }], delete_source }
+  movePreview(id, body) {
+    return api.post(`/categories/${id}/move/preview`, body);
+  },
+  move(id, body) {
+    return api.post(`/categories/${id}/move`, body);
   }
 };
 
@@ -90,21 +131,6 @@ export const backupService = {
   }
 };
 
-export const enumsService = {
-  getTypes() {
-    return api.get('/enums/types');
-  },
-  getValues(enum_type) {
-    return api.get(`/enums/type/${enum_type}`);
-  },
-  createValue(enum_type, value) {
-    return api.post(`/enums/type/${enum_type}/value`, { value });
-  },
-  deleteValue(enum_type, value) {
-    return api.delete(`/enums/type/${enum_type}/value/${value}`);
-  }
-};
-
 export const photosService = {
   getAll() {
     return api.get('/photos');
@@ -149,6 +175,9 @@ export const authService = {
   },
   logout() {
     return api.post('/auth/logout', {});
+  },
+  updateProfile(display_name) {
+    return api.put('/auth/profile', { display_name });
   },
   changePassword(current_password, new_password) {
     return api.post('/auth/password', { current_password, new_password });

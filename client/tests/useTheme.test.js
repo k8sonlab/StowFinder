@@ -6,7 +6,7 @@ import App from '../src/App.vue';
 import { cycleTheme, initTheme, setTheme, useTheme } from '../src/composables/useTheme.js';
 import { categoriesService } from '../src/services/api.js';
 
-vi.mock('../src/services/api.js', () => ({ categoriesService: { getAll: vi.fn() } }));
+vi.mock('../src/services/api.js', () => ({ categoriesService: { getAll: vi.fn(), getFields: vi.fn().mockResolvedValue({ data: [] }) } }));
 vi.mock('../src/views/ItemsView.vue', () => ({ default: { render: () => null } }));
 vi.mock('../src/views/LocationsManageView.vue', () => ({ default: { render: () => null } }));
 vi.mock('../src/views/ManageView.vue', () => ({ default: { render: () => null } }));

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { api, authService, backupService, categoriesService, enumsService, itemsService, locationsService, photosService, settingsService, setUnauthorizedHandler, usersService } from '../src/services/api.js';
+import { api, authService, backupService, categoriesService, entriesService, fieldsService, locationsService, photosService, settingsService, setUnauthorizedHandler, usersService } from '../src/services/api.js';
 
 let calls;
 beforeEach(() => {
@@ -15,37 +15,32 @@ const last = () => calls.at(-1);
 const body = (config) => (typeof config.data === 'string' ? JSON.parse(config.data) : config.data);
 
 describe('API service', () => {
-  it('items', async () => {
-    await itemsService.getAll({ search: 'x' });
-    expect(last()).toMatchObject({ method: 'get', url: '/items', params: { search: 'x' } });
-    await itemsService.getById('1');
-    expect(last().url).toBe('/items/1');
-    await itemsService.create({ name: 'a' });
-    expect(last()).toMatchObject({ method: 'post', url: '/items' });
-    await itemsService.update('1', { name: 'b' });
-    expect(last()).toMatchObject({ method: 'put', url: '/items/1' });
-    await itemsService.updateQuantity('1', 'screw', 5, 4);
-    expect(last()).toMatchObject({ method: 'patch', url: '/items/1/quantity' });
-    expect(body(last())).toEqual({ source_type: 'screw', quantity: 5, expected_quantity: 4 });
-    await itemsService.delete('1', 'nut');
-    expect(last()).toMatchObject({ method: 'delete', url: '/items/1', params: { source_type: 'nut' } });
+  it('entries and field options', async () => {
+    await entriesService.getAll({ search: 'x', category_id: 'c1' });
+    expect(last()).toMatchObject({ method: 'get', url: '/entries', params: { search: 'x', category_id: 'c1' } });
+    await entriesService.create({ category_id: 'c1', values: {} });
+    expect(last()).toMatchObject({ method: 'post', url: '/entries' });
+    await entriesService.update('1', { quantity: 2 });
+    expect(last()).toMatchObject({ method: 'put', url: '/entries/1' });
+    await entriesService.updateQuantity('1', 5, 4);
+    expect(last()).toMatchObject({ method: 'patch', url: '/entries/1/quantity' });
+    expect(body(last())).toEqual({ quantity: 5, expected_quantity: 4 });
+    await entriesService.delete('1');
+    expect(last()).toMatchObject({ method: 'delete', url: '/entries/1' });
+    await fieldsService.addOption('f1', 'Brass');
+    expect(last()).toMatchObject({ method: 'post', url: '/fields/f1/options' });
+    expect(body(last())).toEqual({ value: 'Brass' });
   });
 
   it('categories and field options', async () => {
     await categoriesService.getAll();
     expect(last().url).toBe('/categories');
-    await categoriesService.create('Cables');
-    expect(body(last())).toEqual({ name: 'Cables' });
+    await categoriesService.create('Cables', '🔌');
+    expect(body(last())).toEqual({ name: 'Cables', emoji: '🔌' });
+    await categoriesService.getFields('c1');
+    expect(last().url).toBe('/categories/c1/fields');
     await categoriesService.delete('c1');
     expect(last()).toMatchObject({ method: 'delete', url: '/categories/c1' });
-    await enumsService.getTypes();
-    expect(last().url).toBe('/enums/types');
-    await enumsService.getValues('screw_material');
-    expect(last().url).toBe('/enums/type/screw_material');
-    await enumsService.createValue('screw_material', 'Brass');
-    expect(last()).toMatchObject({ method: 'post', url: '/enums/type/screw_material/value' });
-    await enumsService.deleteValue('screw_material', 'Brass');
-    expect(last()).toMatchObject({ method: 'delete', url: '/enums/type/screw_material/value/Brass' });
   });
 
   it('locations', async () => {
@@ -151,15 +146,15 @@ describe('API service', () => {
       api.defaults.adapter = async (config) => Promise.reject(Object.assign(new Error('failed'), { config, response: { status, data } }));
     };
     fail(401, { code: 'login_required' });
-    await expect(itemsService.getAll()).rejects.toThrow('failed');
+    await expect(entriesService.getAll()).rejects.toThrow('failed');
     expect(signedOut).toBe(1);
     fail(401, { error: 'Wrong username or password.' });
     await expect(authService.login('a', 'b')).rejects.toThrow();
     fail(403, { code: 'forbidden' });
-    await expect(itemsService.delete('1', 'nut')).rejects.toThrow();
+    await expect(entriesService.delete('1')).rejects.toThrow();
     expect(signedOut).toBe(1);
     setUnauthorizedHandler(null);
     fail(401, { code: 'login_required' });
-    await expect(itemsService.getAll()).rejects.toThrow('failed');
+    await expect(entriesService.getAll()).rejects.toThrow('failed');
   });
 });

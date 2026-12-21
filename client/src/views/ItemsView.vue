@@ -11,20 +11,20 @@
         v-model="shelfFilter"
         type="text"
         class="location-filter"
-        placeholder="Shelf (e.g. S01)"
-        aria-label="Filter by shelf"
+        placeholder="Location (e.g. S01)"
+        aria-label="Filter by location"
       />
       <input
         v-model="boxFilter"
         type="text"
         class="location-filter"
-        placeholder="Box (e.g. B03)"
-        aria-label="Filter by box"
+        placeholder="Container (e.g. B03)"
+        aria-label="Filter by container"
       />
-      <select v-model="filterCategory" @change="load()">
+      <select v-model="filterCategory" @change="onCategoryChange">
         <option value="">All Categories</option>
         <option v-for="cat in categories" :key="cat.id" :value="cat.id">
-          {{ cat.name }}
+          {{ categoryLabel(cat) }}
         </option>
       </select>
       <button v-if="canWrite" class="btn-primary" @click="openAddForm">+ Add Item</button>
@@ -46,7 +46,7 @@
           class="summary-card"
           @click="openCategory(cat.id)"
         >
-          <span class="summary-name">{{ cat.name }}</span>
+          <span class="summary-name">{{ categoryLabel(cat) }}</span>
           <strong class="summary-count">{{ cat.count }}</strong>
           <small>items</small>
         </button>
@@ -58,7 +58,7 @@
         v-model="page"
         :items="visibleItems"
         :category-id="filterCategory"
-        :category-name="currentCategory?.name ?? ''"
+        :fields="currentFields"
         :search-query="query"
         @edit="openEditForm"
         @delete="deleteItem"
@@ -72,21 +72,24 @@
 
     <NotesModal v-if="viewingNotes !== null" :notes="viewingNotes" @close="viewingNotes = null" />
 
-    <BulkItemFormModal
+    <BulkEntryFormModal
       v-if="showBulkForm"
       :categories="categories"
       :boxes="boxes"
-      :category-name="currentCategory?.name ?? ''"
+      :category-id="filterCategory"
+      @option-added="onOptionAdded"
       @saved="load()"
       @close="showBulkForm = false"
     />
 
-    <ItemFormModal
+    <EntryFormModal
       v-if="showForm"
       :item="editingItem"
       :categories="categories"
       :boxes="boxes"
-      :category-name="currentCategory?.name ?? ''"
+      :category-id="filterCategory"
+      :category-fields="fieldsLoaded ? currentFields : null"
+      @option-added="onOptionAdded"
       @saved="onSaved"
       @close="closeForm"
     />
@@ -97,13 +100,13 @@
 import { computed, inject, onMounted, ref, watch } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import ItemsTable from '../components/ItemsTable.vue';
-import ItemFormModal from '../components/ItemFormModal.vue';
-import BulkItemFormModal from '../components/BulkItemFormModal.vue';
+import EntryFormModal from '../components/EntryFormModal.vue';
+import BulkEntryFormModal from '../components/BulkEntryFormModal.vue';
 import NotesModal from '../components/NotesModal.vue';
-import { itemsService, categoriesService, locationsService } from '../services/api.js';
+import { entriesService, categoriesService, locationsService } from '../services/api.js';
 import { useItemsSearch } from '../composables/useItemsSearch.js';
-import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
-import { formTypeForItem } from '../config/itemForms.js';
+import { confirmAction, errorMessage, notifyError } from '../composables/useNotifications.js';
+import { entryName } from '../config/entryFields.js';
 import { useAuth } from '../composables/useAuth.js';
 
 const { canWrite } = useAuth();
@@ -125,9 +128,32 @@ const { items, loading, error, query, load, searchNow } = useItemsSearch(filterC
   onQueryChange: () => { page.value = 1; }
 });
 
-const currentCategory = computed(() => categories.value.find((cat) => cat.id === filterCategory.value));
+const categoryLabel = (category) => `${category.emoji ? `${category.emoji} ` : ''}${category.name}`;
 
-// Storage IDs look like "S01-B03": the shelf is the part before the dash, the box the part after it
+// The fields of the shown category decide the table columns and the form
+const currentFields = ref([]);
+const fieldsLoaded = ref(false);
+const loadFields = async () => {
+  const categoryId = filterCategory.value;
+  fieldsLoaded.value = false;
+  if (!categoryId) {
+    currentFields.value = [];
+    return;
+  }
+  try {
+    const response = await categoriesService.getFields(categoryId);
+    if (categoryId === filterCategory.value) {
+      currentFields.value = response.data || [];
+      fieldsLoaded.value = true;
+    }
+  } catch (failure) {
+    console.error('Error loading fields:', failure);
+    if (categoryId === filterCategory.value) currentFields.value = [];
+    notifyError(errorMessage(failure, 'Could not load the fields of this category.'));
+  }
+};
+
+// Storage IDs look like "S01-B03": the location is the part before the dash, the container the part after it
 const route = inject(routeLocationKey, null);
 const shelfFilter = ref('');
 const boxFilter = ref('');
@@ -184,6 +210,18 @@ const openCategory = (categoryId) => {
   page.value = 1;
   // The parent app reflects the category in the URL
   emit('select-category', categoryId);
+  loadFields();
+  load();
+};
+
+// A dropdown value added in a form joins the open category's list, so the next form offers it
+const onOptionAdded = (field, value) => {
+  const target = currentFields.value.find((candidate) => candidate.id === field.id);
+  if (target && !(target.options || []).some((option) => option.value === value)) target.options = [...(target.options || []), { value }];
+};
+
+const onCategoryChange = () => {
+  loadFields();
   load();
 };
 
@@ -213,10 +251,6 @@ const openAddForm = () => {
 };
 
 const openEditForm = (item) => {
-  if (!formTypeForItem(item)) {
-    notifyInfo('This kind of item cannot be edited here.');
-    return;
-  }
   editingItem.value = item;
   showForm.value = true;
 };
@@ -232,11 +266,11 @@ const onSaved = () => {
 };
 
 const deleteItem = async (item) => {
-  const name = item.display_name || item.name || item.item_code || item.size || 'this item';
+  const name = entryName(item);
   const confirmed = await confirmAction({ title: `Delete "${name}"?`, message: 'This cannot be undone.' });
   if (!confirmed) return;
   try {
-    await itemsService.delete(item.id, item.source_type);
+    await entriesService.delete(item.id);
     load({ preserveItems: true });
   } catch (failure) {
     console.error('Error deleting item:', failure);
@@ -246,6 +280,7 @@ const deleteItem = async (item) => {
 
 onMounted(() => {
   load();
+  loadFields();
   loadCategories();
   loadBoxes();
 });
@@ -253,6 +288,7 @@ onMounted(() => {
 watch(() => props.selectedCategory, (newValue) => {
   filterCategory.value = newValue || '';
   page.value = 1;
+  loadFields();
   load();
 });
 
