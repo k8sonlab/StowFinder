@@ -10,7 +10,7 @@ import { authService, categoriesService } from '../src/services/api.js';
 import { resetAuth } from '../src/composables/useAuth.js';
 
 vi.mock('../src/services/api.js', () => ({
-  categoriesService: { getAll: vi.fn() },
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn().mockResolvedValue({ data: [] }) },
   authService: { getSession: vi.fn(), setup: vi.fn(), login: vi.fn(), logout: vi.fn(), oidcStartUrl: () => '/start' },
   setUnauthorizedHandler: vi.fn()
 }));

@@ -41,7 +41,7 @@ Items are always stored in one of these categories; "Other Items" is the catch-a
 
 - **Find things fast:** one tab per category, search across everything by name, size, model, notes and other parameters, sortable columns.
 - **Keep counts right:** change a quantity inline; if two people edit the same item, the second one is asked to review instead of overwriting.
-- **Add in bulk:** an "Add Multiple" table for sorting a new delivery, and an optional **Excel import** to migrate an existing spreadsheet.
+- **Add in bulk:** an "Add Multiple" table for sorting a new delivery.
 - **Organise locations:** manage shelves and boxes, move boxes between shelves and print fresh labels.
 - **Location photos:** upload a photo of a wall or shelf unit, draw a square over each shelf or box, and tap it later to see what is stored there. Photos live in the database, so several replicas work.
 - **Share safely:** optional login with Read, Write and Admin levels, plus optional Google / OpenID Connect sign-in.

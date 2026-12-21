@@ -310,10 +310,9 @@ export class Shelf {
   }
 }
 
-// Every table that links to a box, so a box can report how many items it holds
-const BOX_ITEM_TABLES = ['items', 'rc_parts', 'screws', 'nuts', 'bearings', 'washers_bearings', 'oil_pastes', 'batteries', 'other_items', 'cables'];
-const BOX_ITEM_COUNT = `(${[...BOX_ITEM_TABLES.map((table) => [table, 'box_id']), ['entries', 'container_id']]
-  .map(([table, column]) => `(SELECT COUNT(*) FROM ${table} WHERE ${column} = b.id)`).join(' + ')}) AS item_count`;
+// The old per-kind tables are no longer written (their rows were copied into entries), so a box holds what its entries say
+const OLD_BOX_ITEM_TABLES = ['items', 'rc_parts', 'screws', 'nuts', 'bearings', 'washers_bearings', 'oil_pastes', 'batteries', 'other_items', 'cables'];
+const BOX_ITEM_COUNT = '(SELECT COUNT(*) FROM entries WHERE container_id = b.id) AS item_count';
 
 export class Box {
   static async getAll() {
@@ -403,6 +402,8 @@ export class Box {
     // so an item cannot be saved into a box that is being deleted.
     await withDefinitionLock(() => execTransaction([
       { sql: `UPDATE entries SET container_id = NULL WHERE container_id = ${mark}`, params: [id] },
+      // The old tables keep their rows for one release; they must not hold the box back
+      ...OLD_BOX_ITEM_TABLES.map((table) => ({ sql: `UPDATE ${table} SET box_id = NULL WHERE box_id = ${mark}`, params: [id] })),
       { sql: `DELETE FROM boxes WHERE id = ${mark}`, params: [id] }
     ]));
     return { id };

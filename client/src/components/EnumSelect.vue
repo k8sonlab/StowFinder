@@ -42,7 +42,9 @@ const props = defineProps({
   modelValue: { type: [String, Number], default: '' },
   options: { type: Array, default: () => [] },
   // The field option list the new value is saved to (the same lists as Manage → Field options)
-  enumType: { type: String, required: true },
+  enumType: { type: String, default: '' },
+  // Saves a new value instead of the field option list above (the custom category fields use their own options)
+  create: { type: Function, default: null },
   label: { type: String, default: 'value' },
   placeholder: { type: String, default: '--' },
   required: { type: Boolean, default: false },
@@ -85,7 +87,8 @@ async function add() {
   }
   busy.value = true;
   try {
-    await enumsService.createValue(props.enumType, value);
+    if (props.create) await props.create(value);
+    else await enumsService.createValue(props.enumType, value);
     emit('created', value);
     emit('update:modelValue', value);
     cancel();

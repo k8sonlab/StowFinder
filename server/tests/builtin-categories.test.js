@@ -22,7 +22,7 @@ if (process.env.TEST_DB_MODE === 'postgres') {
 
 const { initializeDatabase, closeDatabase, query, queryOne, exec, isPostgresDB } = await import('../db.js');
 const { runMigrations } = await import('../migrations/run.js');
-const { BUILT_IN_CATEGORIES, migrateBuiltInCategories } = await import('../migrations/builtinCategories.js');
+const { BUILT_IN_CATEGORIES, COPIED_MARKER, migrateBuiltInCategories } = await import('../migrations/builtinCategories.js');
 const { Entry, CategoryField } = await import('../models/customCategories.js');
 const { Category } = await import('../models/index.js');
 const { v4: uuid } = await import('uuid');
@@ -41,6 +41,12 @@ const insert = (table, row) => {
     columns.map((column) => row[column])
   );
 };
+
+// The old rows are copied once; this makes the next start copy again, as on a database that was never migrated
+async function rerun() {
+  await exec(`DELETE FROM app_settings WHERE key = ${mark(1)}`, [COPIED_MARKER]);
+  await runMigrations();
+}
 
 async function categoryId(name) {
   return (await queryOne(`SELECT id FROM categories WHERE name = ${mark(1)}`, [name])).id;
@@ -98,7 +104,7 @@ test('old rows become entries that keep their id, container, quantity and notes'
   await insert('items', { id: ids.genericPlain, name: 'Plain thing', item_type: 'Gadget', quantity: 1, parameters: '{}' });
   await insert('cables', { id: ids.cable, name: 'Charger', cable_type: 'USB', end_a: 'USB-A', end_b: 'USB-C', length: '1m', gauge: '24AWG', quantity: 5 });
 
-  await runMigrations();
+  await rerun();
 
   const screw = await entryOf(ids.screw);
   assert.equal(screw.category_name, 'Screws');
@@ -161,24 +167,34 @@ test('dropdown options come from the catalog and from the values already stored'
   assert.ok((await CategoryField.listForCategory(await categoryId('RC Parts'))).some((field) => field.key === 'name'));
 });
 
-test('running the migration again keeps one entry per old row and follows changes in the old tables', async () => {
+test('the old rows are copied once: later edits, deletes and old-table changes are not undone or followed', async () => {
   const count = async () => Number((await queryOne('SELECT COUNT(*) AS count FROM entries')).count);
   const before = await count();
   assert.equal(before, 12);
+  assert.ok(await queryOne(`SELECT value FROM app_settings WHERE key = ${mark(1)}`, [COPIED_MARKER]));
   await runMigrations();
   assert.equal(await count(), before);
 
-  await exec(`UPDATE screws SET quantity = 55, color = 'Silver' WHERE id = ${mark(1)}`, [ids.screw]);
+  // Changes in the old tables are not followed
+  await exec(`UPDATE screws SET quantity = 55 WHERE id = ${mark(1)}`, [ids.screw]);
   await exec(`DELETE FROM nuts WHERE id = ${mark(1)}`, [ids.nut]);
   await runMigrations();
-  const screw = await entryOf(ids.screw);
-  assert.deepEqual([screw.quantity, screw.values.color], [55, 'Silver']);
+  assert.equal((await entryOf(ids.screw)).quantity, 40);
+  assert.ok(await entryOf(ids.nut));
+
+  // An entry deleted in the new system does not come back at the next start
+  await Entry.delete(ids.nut);
+  await runMigrations();
   assert.equal(await entryOf(ids.nut), undefined);
   assert.equal(await count(), before - 1);
-  // The new colour is now an option as well
-  const colors = (await CategoryField.listForCategory(await categoryId('Screws'))).find((field) => field.key === 'color');
-  assert.ok(colors.options.some((option) => option.value === 'Silver'));
-  // The old tables are untouched
+
+  // A forced copy brings back only what has no entry yet and keeps what was edited
+  await Entry.update(ids.screw, { quantity: 41 });
+  await Entry.delete(ids.rc);
+  await migrateBuiltInCategories({ force: true });
+  assert.equal(await count(), before - 1); // the rc part is back; the nut's old row is gone
+  assert.ok(await entryOf(ids.rc));
+  assert.equal((await entryOf(ids.screw)).quantity, 41);
   assert.equal(Number((await queryOne('SELECT COUNT(*) AS count FROM screws')).count), 1);
 });
 
@@ -186,7 +202,7 @@ test('fields and options edited after the migration are not changed by it', asyn
   const screws = await categoryId('Screws');
   const field = (await CategoryField.listForCategory(screws)).find((item) => item.key === 'length');
   await exec(`UPDATE category_fields SET label = ${mark(1)}, is_important = ${mark(2)} WHERE id = ${mark(3)}`, ['Length (mm)', isPostgresDB() ? false : 0, field.id]);
-  await runMigrations();
+  await rerun();
   const after = (await CategoryField.listForCategory(screws)).find((item) => item.key === 'length');
   assert.deepEqual([after.label, after.is_important], ['Length (mm)', false]);
 });
@@ -196,7 +212,7 @@ test('a category with the built-in name that holds the user\'s own fields is lef
   await exec(`DELETE FROM categories WHERE legacy_key = ${mark(1)}`, ['cables']);
   const own = await Category.create('Cables', '🧵');
   await CategoryField.create(own.id, { label: 'Thread', type: 'text' });
-  await runMigrations();
+  await rerun();
   const rows = await query(`SELECT id, name, legacy_key FROM categories WHERE name LIKE ${mark(1)} ORDER BY name`, ['Cables%']);
   assert.deepEqual(rows.map((row) => row.name), ['Cables', 'Cables (built-in)']);
   assert.equal(rows.find((row) => row.name === 'Cables').legacy_key, null);
@@ -208,7 +224,7 @@ test('an empty category of the same name is adopted instead of duplicated', asyn
   await exec(`DELETE FROM category_fields WHERE category_id IN (SELECT id FROM categories WHERE legacy_key = ${mark(1)})`, ['nuts']);
   await exec(`UPDATE categories SET legacy_key = NULL, emoji = NULL WHERE name = ${mark(1)}`, ['Nuts']);
   const before = await categoryId('Nuts');
-  await runMigrations();
+  await rerun();
   assert.equal(await categoryId('Nuts'), before);
   assert.equal((await queryOne(`SELECT emoji FROM categories WHERE id = ${mark(1)}`, [before])).emoji, '⚙️');
 });
@@ -217,7 +233,7 @@ test('parameters of a generic item survive when an earlier migration copied it t
   const id = uuid();
   await insert('other_items', { id, item_type: 'Gadget', name: 'Copied thing', quantity: 1 });
   await insert('items', { id, name: 'Copied thing', item_type: 'Other Items', quantity: 1, parameters: JSON.stringify({ voltage: '5V' }) });
-  await runMigrations();
+  await rerun();
   const entry = await entryOf(id);
   assert.equal(entry.values.old_parameters, '{"voltage":"5V"}');
   assert.equal(await queryOne(`SELECT COUNT(*) AS count FROM entries WHERE id = ${mark(1)}`, [id]).then((row) => Number(row.count)), 1);
@@ -227,7 +243,7 @@ test('long old text is kept in full', async () => {
   const id = uuid();
   const long = 'x'.repeat(3000);
   await insert('oil_pastes', { id, company: 'Tamiya', type: 'Grease', characteristic: long, quantity: 1 });
-  await runMigrations();
+  await rerun();
   const value = await queryOne(
     `SELECT v.text_value FROM entry_values v JOIN category_fields f ON f.id = v.field_id WHERE v.entry_id = ${mark(1)} AND f.key = 'characteristic'`,
     [id]
@@ -240,14 +256,14 @@ test('a field whose type was changed does not break the migration', async () => 
   await exec(`DELETE FROM entry_values WHERE field_id = ${mark(1)}`, [sizeField.id]);
   await exec(`UPDATE category_fields SET type = 'integer' WHERE id = ${mark(1)}`, [sizeField.id]);
   await insert('nuts', { id: uuid(), size: 'M3', type: 'Nyloc', quantity: 1 });
-  await runMigrations();
+  await rerun();
   assert.equal(Number((await queryOne(`SELECT COUNT(*) AS count FROM entry_values WHERE field_id = ${mark(1)}`, [sizeField.id])).count), 0);
 });
 
 test('long migrated text can be saved again with the rest of the entry', async () => {
   const id = uuid();
   await insert('oil_pastes', { id, company: 'Tamiya', type: 'Grease', characteristic: 'y'.repeat(3000), quantity: 1 });
-  await runMigrations();
+  await rerun();
   const entry = await entryOf(id);
   const updated = await Entry.update(id, { quantity: 4, values: entry.values });
   assert.equal(updated.quantity, 4);
@@ -266,4 +282,33 @@ test('a failed read of an old table leaves the existing entries intact', async (
     await exec('ALTER TABLE cables_gone RENAME TO cables');
   }
   assert.equal(Number((await queryOne('SELECT COUNT(*) AS count FROM entries')).count), before);
+});
+
+test('the first run rebuilds the entries from the old tables: changes and deletes made there since the last start are kept', async () => {
+  const keep = uuid();
+  const gone = uuid();
+  await insert('screws', { id: keep, size: 'M5', quantity: 1 });
+  await insert('screws', { id: gone, size: 'M6', quantity: 1 });
+  await rerun();
+  assert.equal((await entryOf(keep)).quantity, 1);
+
+  // Edited and deleted in the old screens, while an older beta copied only at start
+  await exec(`UPDATE screws SET quantity = 9, size = 'M7' WHERE id = ${mark(1)}`, [keep]);
+  await exec(`DELETE FROM screws WHERE id = ${mark(1)}`, [gone]);
+  await rerun();
+  const kept = await entryOf(keep);
+  assert.deepEqual([kept.quantity, kept.values.size], [9, 'M7']);
+  assert.equal(await entryOf(gone), undefined);
+});
+
+test('a rebuild brings the entries back in line with the old tables even after the first copy', async () => {
+  const id = uuid();
+  await insert('nuts', { id, size: 'M8', quantity: 3 });
+  await runMigrations(); // the marker is set: the new row is not copied
+  assert.equal(await entryOf(id), undefined);
+  await migrateBuiltInCategories({ rebuild: true });
+  assert.equal((await entryOf(id)).quantity, 3);
+  await exec(`DELETE FROM nuts WHERE id = ${mark(1)}`, [id]);
+  await migrateBuiltInCategories({ rebuild: true });
+  assert.equal(await entryOf(id), undefined);
 });

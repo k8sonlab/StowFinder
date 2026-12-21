@@ -1,10 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import QuantityEditor from '../src/components/QuantityEditor.vue';
-import { itemsService } from '../src/services/api.js';
+import { entriesService } from '../src/services/api.js';
 
 vi.mock('../src/services/api.js', () => ({
-  itemsService: { updateQuantity: vi.fn() }
+  entriesService: { updateQuantity: vi.fn() }
 }));
 
 const item = () => ({ id: 'abc', source_type: 'screw', display_name: 'M3 screw', quantity: 10 });
@@ -32,32 +32,32 @@ describe('QuantityEditor', () => {
   });
 
   it('saves only the quantity with the expected quantity and reports the new value', async () => {
-    itemsService.updateQuantity.mockResolvedValue({ data: { quantity: 25 } });
+    entriesService.updateQuantity.mockResolvedValue({ data: { quantity: 25 } });
     const wrapper = mountEditor();
     const input = await startEditing(wrapper);
     await input.setValue('25');
     await wrapper.get('form').trigger('submit');
     await vi.waitFor(() => expect(wrapper.emitted('updated')).toEqual([[25]]));
-    expect(itemsService.updateQuantity).toHaveBeenCalledTimes(1);
-    expect(itemsService.updateQuantity).toHaveBeenCalledWith('abc', 'screw', 25, 10);
+    expect(entriesService.updateQuantity).toHaveBeenCalledTimes(1);
+    expect(entriesService.updateQuantity).toHaveBeenCalledWith('abc', 25, 10);
     expect(wrapper.find('form').exists()).toBe(false);
   });
 
   it('accepts zero', async () => {
-    itemsService.updateQuantity.mockResolvedValue({ data: { quantity: 0 } });
+    entriesService.updateQuantity.mockResolvedValue({ data: { quantity: 0 } });
     const wrapper = mountEditor();
     const input = await startEditing(wrapper);
     await input.setValue('0');
     await wrapper.get('form').trigger('submit');
     await vi.waitFor(() => expect(wrapper.emitted('updated')).toEqual([[0]]));
-    expect(itemsService.updateQuantity).toHaveBeenCalledWith('abc', 'screw', 0, 10);
+    expect(entriesService.updateQuantity).toHaveBeenCalledWith('abc', 0, 10);
   });
 
   it('does not call the API when the quantity is unchanged', async () => {
     const wrapper = mountEditor();
     await startEditing(wrapper);
     await wrapper.get('form').trigger('submit');
-    expect(itemsService.updateQuantity).not.toHaveBeenCalled();
+    expect(entriesService.updateQuantity).not.toHaveBeenCalled();
     expect(wrapper.find('form').exists()).toBe(false);
   });
 
@@ -66,7 +66,7 @@ describe('QuantityEditor', () => {
     const input = await startEditing(wrapper);
     await input.setValue(value);
     await wrapper.get('form').trigger('submit');
-    expect(itemsService.updateQuantity).not.toHaveBeenCalled();
+    expect(entriesService.updateQuantity).not.toHaveBeenCalled();
     expect(wrapper.get('[role="alert"]').text()).toMatch(/whole-number quantity/);
   });
 
@@ -79,11 +79,11 @@ describe('QuantityEditor', () => {
     await startEditing(wrapper);
     await wrapper.findAll('button').find((button) => button.text() === 'Cancel').trigger('click');
     expect(wrapper.find('form').exists()).toBe(false);
-    expect(itemsService.updateQuantity).not.toHaveBeenCalled();
+    expect(entriesService.updateQuantity).not.toHaveBeenCalled();
   });
 
   it('keeps the draft and shows an error when saving fails', async () => {
-    itemsService.updateQuantity.mockRejectedValue({ response: { status: 500, data: { error: 'Internal server error' } } });
+    entriesService.updateQuantity.mockRejectedValue({ response: { status: 500, data: { error: 'Internal server error' } } });
     const wrapper = mountEditor();
     const input = await startEditing(wrapper);
     await input.setValue('12');
@@ -94,7 +94,7 @@ describe('QuantityEditor', () => {
   });
 
   it('uses a clear message when the server cannot be reached', async () => {
-    itemsService.updateQuantity.mockRejectedValue(new Error('Network Error'));
+    entriesService.updateQuantity.mockRejectedValue(new Error('Network Error'));
     const wrapper = mountEditor();
     const input = await startEditing(wrapper);
     await input.setValue('12');
@@ -103,7 +103,7 @@ describe('QuantityEditor', () => {
   });
 
   it('surfaces a conflict, adopts the current quantity and retries against it', async () => {
-    itemsService.updateQuantity
+    entriesService.updateQuantity
       .mockRejectedValueOnce({ response: { status: 409, data: { error: 'Quantity changed since you started editing.', quantity: 7 } } })
       .mockResolvedValueOnce({ data: { quantity: 8 } });
     const wrapper = mountEditor();
@@ -115,18 +115,18 @@ describe('QuantityEditor', () => {
     await wrapper.get('input').setValue('8');
     await wrapper.get('form').trigger('submit');
     await vi.waitFor(() => expect(wrapper.emitted('updated')).toEqual([[7], [8]]));
-    expect(itemsService.updateQuantity).toHaveBeenLastCalledWith('abc', 'screw', 8, 7);
+    expect(entriesService.updateQuantity).toHaveBeenLastCalledWith('abc', 8, 7);
   });
 
   it('prevents double submission while saving', async () => {
     let resolve;
-    itemsService.updateQuantity.mockReturnValue(new Promise((done) => { resolve = done; }));
+    entriesService.updateQuantity.mockReturnValue(new Promise((done) => { resolve = done; }));
     const wrapper = mountEditor();
     const input = await startEditing(wrapper);
     await input.setValue('20');
     await wrapper.get('form').trigger('submit');
     await wrapper.get('form').trigger('submit');
-    expect(itemsService.updateQuantity).toHaveBeenCalledTimes(1);
+    expect(entriesService.updateQuantity).toHaveBeenCalledTimes(1);
     expect(wrapper.get('input').attributes('disabled')).toBeDefined();
     resolve({ data: { quantity: 20 } });
     await vi.waitFor(() => expect(wrapper.find('form').exists()).toBe(false));

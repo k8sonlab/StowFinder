@@ -7,7 +7,7 @@ import App from '../src/App.vue';
 import { categoriesService } from '../src/services/api.js';
 
 vi.mock('../src/services/api.js', () => ({
-  categoriesService: { getAll: vi.fn() },
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn().mockResolvedValue({ data: [] }) },
   authService: { getSession: () => Promise.resolve({ data: { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null } }) },
   setUnauthorizedHandler: () => {}
 }));
