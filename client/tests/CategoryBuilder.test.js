@@ -1,0 +1,213 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
+import CategoryBuilder from '../src/components/CategoryBuilder.vue';
+import { categoriesService, fieldsService } from '../src/services/api.js';
+import { resetAuth, useAuth } from '../src/composables/useAuth.js';
+import { categoriesVersion } from '../src/composables/categoryChanges.js';
+import { resetNotifications } from '../src/composables/useNotifications.js';
+import { confirmButton, mountWithHost, toastTexts } from './helpers.js';
+
+vi.mock('../src/services/api.js', () => ({
+  categoriesService: { getAll: vi.fn(), getFields: vi.fn(), create: vi.fn(), update: vi.fn(), createField: vi.fn() },
+  fieldsService: { addOption: vi.fn(), update: vi.fn(), remove: vi.fn(), renameOption: vi.fn(), removeOption: vi.fn() }
+}));
+
+const field = (id, label, type, extra = {}) => ({ id, key: label.toLowerCase(), label, type, is_important: false, yellow_days: null, red_days: null, options: [], ...extra });
+const FIELDS = [
+  field('f1', 'Size', 'dropdown', { sort_order: 0, is_important: true, options: [{ id: 'o1', value: 'M3' }, { id: 'o2', value: 'M4' }] }),
+  field('f2', 'Expires', 'expiry', { sort_order: 1, yellow_days: 90, red_days: 0 }),
+  field('f3', 'Notes2', 'text', { sort_order: 2 })
+];
+const conflict = (inUse) => ({ response: { status: 409, data: { error: 'in use', in_use: inUse } } });
+
+let wrapper;
+const buttonNamed = (label) => wrapper.findAll('button').find((button) => button.text() === label);
+const byLabel = (label) => wrapper.get(`[aria-label="${label}"]`);
+
+async function open(role = 'admin') {
+  Object.assign(useAuth().state, { loaded: true, access: role });
+  wrapper = mountWithHost(CategoryBuilder);
+  await flushPromises();
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetAuth();
+  resetNotifications();
+  categoriesService.getAll.mockResolvedValue({ data: [{ id: 'c1', name: 'Screws', emoji: '🔩' }, { id: 'c2', name: 'Cables' }] });
+  categoriesService.getFields.mockResolvedValue({ data: FIELDS });
+  categoriesService.create.mockResolvedValue({ data: { id: 'c3', name: 'Servos', emoji: '🤖' } });
+  categoriesService.update.mockResolvedValue({ data: {} });
+  categoriesService.createField.mockResolvedValue({ data: {} });
+  for (const name of ['addOption', 'update', 'remove', 'renameOption', 'removeOption']) fieldsService[name].mockResolvedValue({ data: {} });
+});
+
+describe('CategoryBuilder', () => {
+  it('lists the categories and shows the fields of the first one', async () => {
+    await open();
+    expect(wrapper.findAll('.category-pick').map((button) => button.text())).toEqual(['🔩 Screws', '📁 Cables']);
+    expect(categoriesService.getFields).toHaveBeenCalledWith('c1');
+    expect(wrapper.findAll('.field-row strong').map((item) => item.text())).toEqual(['Size', 'Expires', 'Notes2']);
+    expect(wrapper.text()).toContain('yellow at 90 days, red at 0 days');
+    expect(wrapper.get('.field-row strong').classes()).toContain('important');
+    expect(wrapper.findAll('.option-row input').map((input) => input.element.value)).toContain('M3');
+  });
+
+  it('creates a category with an emoji, tells the sidebar and opens it', async () => {
+    await open();
+    const before = categoriesVersion.value;
+    await byLabel('New category emoji').setValue('🤖');
+    await byLabel('New category name').setValue('Servos');
+    await buttonNamed('Add category').trigger('click');
+    await flushPromises();
+    expect(categoriesService.create).toHaveBeenCalledWith('Servos', '🤖');
+    expect(categoriesVersion.value).toBe(before + 1);
+    expect(categoriesService.getFields).toHaveBeenLastCalledWith('c3');
+  });
+
+  it('renames a category and changes its emoji only when something changed', async () => {
+    await open();
+    expect(buttonNamed('Save').attributes('disabled')).toBeDefined();
+    await byLabel('Category name').setValue('Screws and bolts');
+    await byLabel('Category emoji').setValue('🪛');
+    await buttonNamed('Save').trigger('click');
+    await flushPromises();
+    expect(categoriesService.update).toHaveBeenCalledWith('c1', { name: 'Screws and bolts', emoji: '🪛' });
+  });
+
+  it('adds a dropdown field with its values, and an expiry field with thresholds', async () => {
+    await open();
+    await buttonNamed('Add field').trigger('click');
+    await byLabel('Field label').setValue('Finish');
+    await byLabel('Field type').setValue('dropdown');
+    await byLabel('Dropdown values').setValue('Zinc\n Black \nZinc\n');
+    await buttonNamed('Add field').trigger('click');
+    await flushPromises();
+    expect(categoriesService.createField).toHaveBeenLastCalledWith('c1', { label: 'Finish', type: 'dropdown', is_important: false, options: ['Zinc', 'Black'] });
+
+    await buttonNamed('Add field').trigger('click');
+    await byLabel('Field label').setValue('Best before');
+    await byLabel('Field type').setValue('expiry');
+    await byLabel('Yellow days').setValue('30');
+    await byLabel('Red days').setValue('');
+    await buttonNamed('Add field').trigger('click');
+    await flushPromises();
+    expect(categoriesService.createField).toHaveBeenLastCalledWith('c1', { label: 'Best before', type: 'expiry', is_important: false, yellow_days: 30, red_days: null });
+  });
+
+  it('edits a field and flips the important flag', async () => {
+    await open();
+    await byLabel('Edit Notes2').trigger('click');
+    await byLabel('Field label').setValue('Remarks');
+    await buttonNamed('Save field').trigger('click');
+    await flushPromises();
+    expect(fieldsService.update).toHaveBeenCalledWith('f3', { label: 'Remarks', type: 'text', is_important: false });
+    await byLabel('Notes2 is important').setValue(true);
+    await flushPromises();
+    expect(fieldsService.update).toHaveBeenLastCalledWith('f3', { is_important: true });
+  });
+
+  it('moves a field by swapping the positions of the two neighbours', async () => {
+    await open();
+    expect(byLabel('Move Size up').attributes('disabled')).toBeDefined();
+    expect(byLabel('Move Notes2 down').attributes('disabled')).toBeDefined();
+    await byLabel('Move Expires up').trigger('click');
+    await flushPromises();
+    expect(fieldsService.update).toHaveBeenCalledWith('f2', { sort_order: 0 });
+    expect(fieldsService.update).toHaveBeenCalledWith('f1', { sort_order: 1 });
+  });
+
+  it('renumbers from the stored positions, so gaps left by deleted fields do not break the order', async () => {
+    categoriesService.getFields.mockResolvedValue({ data: [
+      field('f3', 'Third', 'text', { sort_order: 5 }),
+      field('f4', 'Fourth', 'text', { sort_order: 6 }),
+      field('f5', 'Fifth', 'text', { sort_order: 7 })
+    ] });
+    await open();
+    await byLabel('Move Fifth up').trigger('click');
+    await flushPromises();
+    // Every field gets its place in the new order: Third 0, Fifth 1, Fourth 2
+    expect(fieldsService.update).toHaveBeenCalledWith('f3', { sort_order: 0 });
+    expect(fieldsService.update).toHaveBeenCalledWith('f5', { sort_order: 1 });
+    expect(fieldsService.update).toHaveBeenCalledWith('f4', { sort_order: 2 });
+  });
+
+  it('deletes an unused field at once and asks before deleting one that has values', async () => {
+    await open();
+    await byLabel('Delete field Notes2').trigger('click');
+    await flushPromises();
+    expect(fieldsService.remove).toHaveBeenCalledWith('f3');
+
+    fieldsService.remove.mockRejectedValueOnce(conflict(4));
+    await byLabel('Delete field Expires').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.confirm-box').text()).toContain('4 items have a value for it');
+    await confirmButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(fieldsService.remove).toHaveBeenLastCalledWith('f2', true);
+  });
+
+  it('keeps a field with values when the deletion is not confirmed', async () => {
+    await open();
+    fieldsService.remove.mockRejectedValueOnce(conflict(1));
+    await byLabel('Delete field Expires').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.confirm-box').text()).toContain('1 item has a value');
+    await wrapper.get('.confirm-box .confirm-cancel').trigger('click');
+    await flushPromises();
+    expect(fieldsService.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds, renames and deletes dropdown values', async () => {
+    await open();
+    await byLabel('New value').setValue('M5');
+    await buttonNamed('Add').trigger('click');
+    await flushPromises();
+    expect(fieldsService.addOption).toHaveBeenCalledWith('f1', 'M5');
+
+    const m3 = byLabel('Value M3');
+    m3.element.value = ' M3.5 ';
+    await m3.trigger('change');
+    await flushPromises();
+    expect(fieldsService.renameOption).toHaveBeenCalledWith('o1', 'M3.5');
+
+    await byLabel('Delete value M4').trigger('click');
+    await flushPromises();
+    expect(fieldsService.removeOption).toHaveBeenCalledWith('o2');
+
+    fieldsService.removeOption.mockRejectedValueOnce(conflict(3));
+    await byLabel('Delete value M3').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.confirm-box').text()).toContain('3 items use this value');
+    await confirmButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(fieldsService.removeOption).toHaveBeenLastCalledWith('o1', true);
+  });
+
+  it('shows the server message when something is refused', async () => {
+    await open();
+    fieldsService.update.mockRejectedValueOnce({ response: { status: 409, data: { error: 'This field already has values, so its type cannot be changed' } } });
+    await byLabel('Edit Notes2').trigger('click');
+    await byLabel('Field type').setValue('integer');
+    await buttonNamed('Save field').trigger('click');
+    await flushPromises();
+    expect(toastTexts(wrapper)).toContain('This field already has values, so its type cannot be changed');
+  });
+
+  it('only shows the fields to someone without write access', async () => {
+    await open('read');
+    expect(wrapper.find('.new-category').exists()).toBe(false);
+    expect(wrapper.find('.field-actions').exists()).toBe(false);
+    expect(buttonNamed('Add field')).toBeUndefined();
+    expect(wrapper.find('.option-row input[aria-label="New value"]').exists()).toBe(false);
+  });
+
+  it('says so when there are no categories, and when loading fails', async () => {
+    categoriesService.getAll.mockResolvedValueOnce({ data: [] });
+    await open();
+    expect(wrapper.text()).toContain('No categories');
+    categoriesService.getAll.mockRejectedValueOnce(new Error('down'));
+    await open();
+    expect(toastTexts(wrapper)).toContain('down');
+  });
+});

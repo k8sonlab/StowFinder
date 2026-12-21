@@ -1,0 +1,333 @@
+<template>
+  <div class="category-builder">
+    <h2>📂 Categories</h2>
+
+    <div v-if="canWrite" class="manage-form new-category">
+      <input v-model="newEmoji" class="emoji-input" maxlength="16" placeholder="🙂" aria-label="New category emoji" />
+      <input v-model="newName" placeholder="New category name" aria-label="New category name" @keyup.enter="addCategory" />
+      <button type="button" class="btn-primary" :disabled="!newName.trim()" @click="addCategory">Add category</button>
+    </div>
+
+    <p v-if="categories.length === 0" class="empty-state">No categories</p>
+
+    <div class="builder-body" v-else>
+      <ul class="category-list" aria-label="Categories">
+        <li v-for="cat in categories" :key="cat.id">
+          <button type="button" class="category-pick" :class="{ active: cat.id === selectedId }" :aria-pressed="cat.id === selectedId" @click="select(cat.id)">
+            <span aria-hidden="true">{{ cat.emoji || '📁' }}</span> {{ cat.name }}
+          </button>
+        </li>
+      </ul>
+
+      <section v-if="selected" class="category-panel" :aria-label="`Category ${selected.name}`">
+        <div v-if="canWrite" class="manage-form">
+          <input v-model="editEmoji" class="emoji-input" maxlength="16" aria-label="Category emoji" />
+          <input v-model="editName" maxlength="255" aria-label="Category name" @keyup.enter="saveCategory" />
+          <button type="button" class="btn-primary" :disabled="!editName.trim() || !categoryChanged" @click="saveCategory">Save</button>
+        </div>
+        <p class="hint">Every item also has a quantity, a container and notes. Add the fields that describe this kind of item.</p>
+
+        <ul class="field-list" aria-label="Fields">
+          <li v-for="(field, index) in fields" :key="field.id" class="field-row">
+            <div class="field-summary">
+              <strong :class="{ important: field.is_important }">{{ field.label }}</strong>
+              <span class="type">{{ typeLabel(field.type) }}</span>
+              <span v-if="field.type === 'expiry'" class="type">{{ thresholdText(field) }}</span>
+              <label v-if="canWrite" class="check">
+                <input type="checkbox" :checked="field.is_important" :aria-label="`${field.label} is important`" @change="setImportant(field, $event.target.checked)" />
+                Important
+              </label>
+              <span v-if="canWrite" class="field-actions">
+                <button type="button" class="btn-icon" :disabled="index === 0" :aria-label="`Move ${field.label} up`" @click="move(index, -1)">↑</button>
+                <button type="button" class="btn-icon" :disabled="index === fields.length - 1" :aria-label="`Move ${field.label} down`" @click="move(index, 1)">↓</button>
+                <button type="button" class="btn-secondary" :aria-label="`Edit ${field.label}`" @click="editing = field.id">Edit</button>
+                <button type="button" class="btn-icon" :aria-label="`Delete field ${field.label}`" @click="removeField(field)"><AppIcon name="trash" /></button>
+              </span>
+            </div>
+            <FieldForm v-if="editing === field.id" :field="field" @save="(payload) => saveField(field, payload)" @cancel="editing = ''" />
+            <OptionsEditor v-if="field.type === 'dropdown'" :field-id="field.id" :options="field.options || []" @changed="loadFields" />
+          </li>
+        </ul>
+        <p v-if="fields.length === 0" class="empty-state">No fields yet</p>
+
+        <template v-if="canWrite">
+          <FieldForm v-if="adding" @save="addField" @cancel="adding = false" />
+          <button v-else type="button" class="btn-primary" @click="adding = true">Add field</button>
+        </template>
+      </section>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, ref } from 'vue';
+import AppIcon from './AppIcon.vue';
+import FieldForm from './FieldForm.vue';
+import OptionsEditor from './OptionsEditor.vue';
+import { categoriesService, fieldsService } from '../services/api.js';
+import { useAuth } from '../composables/useAuth.js';
+import { categoriesChanged } from '../composables/categoryChanges.js';
+import { confirmAction, errorMessage, notifyError } from '../composables/useNotifications.js';
+
+const TYPE_LABELS = { text: 'Text', dropdown: 'Dropdown menu', boolean: 'True / false', expiry: 'Expiration date', integer: 'Whole number', decimal: 'Decimal number' };
+const typeLabel = (type) => TYPE_LABELS[type] || type;
+const thresholdText = (field) => {
+  const parts = [];
+  if (field.yellow_days !== null && field.yellow_days !== undefined) parts.push(`yellow at ${field.yellow_days} days`);
+  if (field.red_days !== null && field.red_days !== undefined) parts.push(`red at ${field.red_days} days`);
+  return parts.join(', ');
+};
+
+const { canWrite } = useAuth();
+const categories = ref([]);
+const selectedId = ref('');
+const fields = ref([]);
+const adding = ref(false);
+const editing = ref('');
+const newName = ref('');
+const newEmoji = ref('');
+const editName = ref('');
+const editEmoji = ref('');
+
+const selected = computed(() => categories.value.find((cat) => cat.id === selectedId.value) || null);
+const categoryChanged = computed(() => selected.value && (editName.value.trim() !== selected.value.name || editEmoji.value.trim() !== (selected.value.emoji || '')));
+
+async function loadCategories() {
+  try {
+    categories.value = (await categoriesService.getAll()).data || [];
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not load the categories.'));
+  }
+}
+
+async function loadFields() {
+  if (!selectedId.value) {
+    fields.value = [];
+    return;
+  }
+  const id = selectedId.value;
+  try {
+    const response = await categoriesService.getFields(id);
+    if (id === selectedId.value) fields.value = response.data || [];
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not load the fields.'));
+  }
+}
+
+async function select(id) {
+  selectedId.value = id;
+  adding.value = false;
+  editing.value = '';
+  editName.value = selected.value?.name ?? '';
+  editEmoji.value = selected.value?.emoji ?? '';
+  fields.value = [];
+  await loadFields();
+}
+
+async function addCategory() {
+  const name = newName.value.trim();
+  if (!name) return;
+  try {
+    const { data } = await categoriesService.create(name, newEmoji.value.trim());
+    newName.value = '';
+    newEmoji.value = '';
+    await loadCategories();
+    categoriesChanged();
+    await select(data.id);
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not add the category.'));
+  }
+}
+
+async function saveCategory() {
+  try {
+    await categoriesService.update(selectedId.value, { name: editName.value.trim(), emoji: editEmoji.value.trim() });
+    await loadCategories();
+    categoriesChanged();
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not save the category.'));
+  }
+}
+
+async function addField(payload) {
+  try {
+    await categoriesService.createField(selectedId.value, payload);
+    adding.value = false;
+    await loadFields();
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not add the field.'));
+  }
+}
+
+async function saveField(field, payload) {
+  try {
+    await fieldsService.update(field.id, payload);
+    editing.value = '';
+    await loadFields();
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not save the field.'));
+  }
+}
+
+async function setImportant(field, value) {
+  try {
+    await fieldsService.update(field.id, { is_important: value });
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not change the field.'));
+  }
+  await loadFields();
+}
+
+// The whole list is renumbered 0..n after the swap, so gaps left by deleted fields and equal numbers cannot
+// leave the order unchanged; only the fields whose stored position differs are saved
+async function move(index, step) {
+  const other = index + step;
+  if (other < 0 || other >= fields.value.length) return;
+  const reordered = [...fields.value];
+  [reordered[index], reordered[other]] = [reordered[other], reordered[index]];
+  try {
+    await Promise.all(reordered
+      .map((field, position) => ({ field, position }))
+      .filter(({ field, position }) => field.sort_order !== position)
+      .map(({ field, position }) => fieldsService.update(field.id, { sort_order: position })));
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not move the field.'));
+  }
+  await loadFields();
+}
+
+async function removeField(field) {
+  try {
+    await fieldsService.remove(field.id);
+  } catch (error) {
+    const used = error?.response?.status === 409 ? error.response.data?.in_use : null;
+    if (!used) return notifyError(errorMessage(error, 'Could not delete the field.'));
+    const confirmed = await confirmAction({
+      title: `Delete the field "${field.label}"?`,
+      message: `${used} item${used === 1 ? ' has' : 's have'} a value for it. Those values will be deleted too. This cannot be undone.`
+    });
+    if (!confirmed) return;
+    try {
+      await fieldsService.remove(field.id, true);
+    } catch (second) {
+      return notifyError(errorMessage(second, 'Could not delete the field.'));
+    }
+  }
+  await loadFields();
+}
+
+onMounted(async () => {
+  await loadCategories();
+  if (categories.value.length > 0) await select(categories.value[0].id);
+});
+</script>
+
+<style scoped>
+.new-category,
+.category-panel .manage-form {
+  margin-bottom: 0.8rem;
+}
+
+.emoji-input {
+  width: 4rem;
+  text-align: center;
+}
+
+.builder-body {
+  display: flex;
+  gap: 1.2rem;
+  align-items: flex-start;
+}
+
+.category-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 11rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.category-pick {
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.7rem;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.category-pick.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.category-panel {
+  flex: 1;
+  min-width: 0;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.field-list {
+  list-style: none;
+  margin: 0 0 0.8rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.field-row {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.field-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.field-summary .important {
+  color: var(--accent);
+}
+
+.field-summary .type {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.field-summary .check {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+}
+
+.field-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 0.3rem;
+}
+
+@media (max-width: 768px) {
+  .builder-body {
+    flex-direction: column;
+  }
+
+  .category-list {
+    flex-basis: auto;
+    width: 100%;
+  }
+}
+</style>

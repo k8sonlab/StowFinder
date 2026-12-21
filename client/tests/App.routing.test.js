@@ -5,6 +5,7 @@ import { createMemoryHistory } from 'vue-router';
 import { createAppRouter } from '../src/router.js';
 import App from '../src/App.vue';
 import { categoriesService } from '../src/services/api.js';
+import { categoriesChanged } from '../src/composables/categoryChanges.js';
 
 vi.mock('../src/services/api.js', () => ({
   categoriesService: { getAll: vi.fn(), getFields: vi.fn().mockResolvedValue({ data: [] }) },
@@ -68,7 +69,6 @@ describe('settings menu', () => {
       ['Manage Locations', '/locations'],
       ['Location photos', '/photos'],
       ['Categories', '/manage/categories'],
-      ['Field options', '/manage'],
       ['Backup & restore', '/manage/backup']
     ]);
   });
@@ -96,6 +96,27 @@ describe('settings menu', () => {
     expect(toggle((await mountAt('/items')).wrapper).classes()).not.toContain('active');
     expect(toggle((await mountAt('/locations')).wrapper).classes()).toContain('active');
     expect(toggle((await mountAt('/manage/backup')).wrapper).classes()).toContain('active');
+  });
+});
+
+describe('category list', () => {
+  it('reloads when a category is created, renamed or deleted elsewhere in the app', async () => {
+    const { wrapper } = await mountAt('/items');
+    const before = categoriesService.getAll.mock.calls.length;
+    categoriesService.getAll.mockResolvedValue({ data: [{ id: 'c-new', name: 'Servos' }] });
+    categoriesChanged();
+    await flushPromises();
+    expect(categoriesService.getAll.mock.calls.length).toBeGreaterThan(before);
+    expect(wrapper.findAll('nav a').map(linkName)).toContain('Servos');
+  });
+});
+
+describe('category addresses', () => {
+  it('gives categories whose names look alike their own address', async () => {
+    categoriesService.getAll.mockResolvedValue({ data: [{ id: 'c-a', name: 'RC Parts' }, { id: 'c-b', name: 'RC-Parts' }, { id: 'c-c', name: '🤖' }] });
+    const { wrapper } = await mountAt('/items/rc-parts-2');
+    expect(wrapper.findAll('nav a').map((link) => link.attributes('href'))).toEqual(['/items', '/items/rc-parts', '/items/rc-parts-2', '/items/category']);
+    expect(wrapper.get('.selected').text()).toBe('c-b');
   });
 });
 

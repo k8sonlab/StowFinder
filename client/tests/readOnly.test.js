@@ -93,22 +93,16 @@ describe('with read-only access', () => {
     expect(entriesService.updateQuantity).not.toHaveBeenCalled();
   });
 
-  it('hides the add and delete controls on the Manage page', async () => {
+  it('hides the editing controls of the category builder', async () => {
+    categoriesService.getFields.mockResolvedValue({ data: [{ id: 'f1', key: 'size', label: 'Size', type: 'text', is_important: false }] });
     const wrapper = mount(ManageView);
     await flushPromises();
-    const tab = (label) => wrapper.findAll('.family-bar button').find((b) => b.text().includes(label));
-    await tab('Screw').trigger('click');
-    await wrapper.findAll('.choice').find((b) => b.text() === 'Size').trigger('click');
-    await flushPromises();
-    expect(wrapper.find('.manage-item').exists()).toBe(true);
-    expect(wrapper.find('.manage-form').exists()).toBe(false);
-    expect(wrapper.find('.manage-item button').exists()).toBe(false);
-
-    await tab('Categories').trigger('click');
-    await flushPromises();
+    // The category builder shows the categories and fields but none of the editing controls
     expect(wrapper.text()).toContain('Screws');
-    expect(wrapper.find('.manage-form').exists()).toBe(false);
-    expect(wrapper.find('.manage-item button').exists()).toBe(false);
+    expect(wrapper.find('.new-category').exists()).toBe(false);
+    expect(wrapper.find('.category-panel .manage-form').exists()).toBe(false);
+    expect(wrapper.find('.field-actions').exists()).toBe(false);
+    expect(wrapper.findAll('button').find((button) => button.text() === 'Add field')).toBeUndefined();
   });
 
   it('hides uploading and deleting on the photo list', async () => {
