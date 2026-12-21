@@ -15,6 +15,9 @@ vi.mock('../src/services/api.js', () => ({
 vi.mock('../src/views/ItemsView.vue', () => ({ default: { name: 'ItemsStub', render: () => h('div', { class: 'items-stub' }) } }));
 vi.mock('../src/views/SettingsView.vue', () => ({ default: { name: 'SettingsStub', render: () => h('div', { class: 'settings-stub' }) } }));
 
+// The link text without its leading emoji
+const linkName = (link) => link.text().replace(link.get('.emoji').text(), '');
+
 enableAutoUnmount(afterEach);
 
 const session = (overrides) => ({ data: { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null, ...overrides } });
@@ -66,7 +69,7 @@ describe('App with login', () => {
     expect(wrapper.find('.login-card').exists()).toBe(false);
     expect(wrapper.find('.items-stub').exists()).toBe(true);
     expect(categoriesService.getAll).toHaveBeenCalledTimes(1);
-    expect(wrapper.findAll('nav a').map((link) => link.text())).toEqual(['Items', 'Screws']);
+    expect(wrapper.findAll('nav a').map(linkName)).toEqual(['All', 'Screws']);
   });
 
   it('falls back to the sign-in form when the server ends the session', async () => {
