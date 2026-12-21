@@ -1,6 +1,6 @@
 <template>
   <div class="options-editor">
-    <div v-for="option in options" :key="option.id" class="option-row">
+    <div v-for="option in sortedOptions" :key="option.id" class="option-row">
       <input
         :value="drafts[option.id] ?? option.value"
         :aria-label="`Value ${option.value}`"
@@ -27,9 +27,10 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import AppIcon from './AppIcon.vue';
 import { fieldsService } from '../services/api.js';
+import { sortOptions } from '../config/entryFields.js';
 import { useAuth } from '../composables/useAuth.js';
 import { confirmAction, errorMessage, notifyError } from '../composables/useNotifications.js';
 
@@ -38,6 +39,7 @@ const props = defineProps({
   options: { type: Array, required: true }
 });
 const emit = defineEmits(['changed']);
+const sortedOptions = computed(() => sortOptions(props.options));
 const { canWrite } = useAuth();
 const newValue = ref('');
 // What is typed in a value but not saved yet; saving happens on Enter, when leaving the box, or with the Save button

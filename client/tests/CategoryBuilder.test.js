@@ -48,6 +48,16 @@ beforeEach(() => {
   for (const name of ['addOption', 'update', 'remove', 'renameOption', 'removeOption']) fieldsService[name].mockResolvedValue({ data: {} });
 });
 
+
+describe('dropdown values order', () => {
+  it('lists the values of a dropdown field alphabetically', async () => {
+    categoriesService.getFields.mockResolvedValue({ data: [field('f1', 'Size', 'dropdown', { options: [{ id: 'o1', value: 'zinc' }, { id: 'o2', value: 'Black' }, { id: 'o3', value: 'alu' }] }), field('f2', 'Note', 'text')] });
+    await open();
+    const values = wrapper.findAll('.option-row input:not([aria-label="New value"])').map((input) => input.element.value);
+    expect(values).toEqual(['alu', 'Black', 'zinc']);
+  });
+});
+
 describe('CategoryBuilder', () => {
   it('lists the categories and shows the fields of the first one', async () => {
     await open();

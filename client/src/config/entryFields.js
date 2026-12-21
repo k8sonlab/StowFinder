@@ -121,3 +121,6 @@ export function sortEntries(entries, columns, sortKey, order) {
   const direction = order === 'asc' ? 1 : -1;
   return sorted.sort((a, b) => direction * sortCompare(column.sort(a), column.sort(b)));
 }
+
+// Dropdown values are always listed alphabetically, ignoring case
+export const sortOptions = (options) => [...(options || [])].sort((a, b) => String(a.value).localeCompare(String(b.value), undefined, { sensitivity: 'base', numeric: true }));
