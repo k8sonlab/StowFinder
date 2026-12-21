@@ -14,7 +14,8 @@ const serverDirectory = fileURLToPath(new URL('..', import.meta.url));
 // postgres://inventory_user:password@127.0.0.1:5432/postgres
 for (const [title, testFile] of [
   ['custom categories and items work on PostgreSQL', 'tests/entries.test.js'],
-  ['the command line tool works on PostgreSQL', 'tests/cli.test.js']
+  ['the command line tool works on PostgreSQL', 'tests/cli.test.js'],
+  ['container types work on PostgreSQL', 'tests/container-types.test.js']
 ]) {
   test(title, {
     skip: !process.env.TEST_POSTGRES_URL,

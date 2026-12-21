@@ -2,6 +2,7 @@ import { query, queryOne, exec, execTransaction, isPostgresDB } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 import { ensureNameFields } from '../migrations/nameFields.js';
 import { ApiError, CategoryField, Entry, isValidId, withDefinitionLock } from './customCategories.js';
+import { ContainerType } from './containerTypes.js';
 
 const NOW = () => isPostgresDB() ? 'NOW()' : "datetime('now')";
 
@@ -201,19 +202,23 @@ export class Shelf {
 // The old per-kind tables are no longer written (their rows were copied into entries), so a box holds what its entries say
 const OLD_BOX_ITEM_TABLES = ['items', 'rc_parts', 'screws', 'nuts', 'bearings', 'washers_bearings', 'oil_pastes', 'batteries', 'other_items', 'cables'];
 const BOX_ITEM_COUNT = '(SELECT COUNT(*) FROM entries WHERE container_id = b.id) AS item_count';
+const BOX_TYPE_COLUMNS = 't.code AS type_code, t.name AS type_name';
 
 export class Box {
   static async getAll() {
-    const sql = `SELECT b.*, ${BOX_ITEM_COUNT}, s.shelf_code, s.location FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id ORDER BY b.storage_id`;
+    const sql = `SELECT b.*, ${BOX_ITEM_COUNT}, ${BOX_TYPE_COLUMNS}, s.shelf_code, s.location FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id LEFT JOIN container_types t ON b.type_id = t.id ORDER BY b.storage_id`;
     return await query(sql);
   }
 
   static async getByShelfId(shelf_id) {
-    const sql = `SELECT b.*, ${BOX_ITEM_COUNT}, s.shelf_code FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id WHERE b.shelf_id = ${isPostgresDB() ? '$1' : '?'} ORDER BY b.storage_id`;
+    const sql = `SELECT b.*, ${BOX_ITEM_COUNT}, ${BOX_TYPE_COLUMNS}, s.shelf_code FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id LEFT JOIN container_types t ON b.type_id = t.id WHERE b.shelf_id = ${isPostgresDB() ? '$1' : '?'} ORDER BY b.storage_id`;
     return await query(sql, [shelf_id]);
   }
 
-  static async create(shelf_id, storage_id = null, box_name = '', box_type = '') {
+  static async create(shelf_id, storage_id = null, box_name = '', box_type = '', type_id = null) {
+    // The type decides the letter of a new ID; without one the first type of the list (Boxes) is used
+    const type = type_id ? await ContainerType.getById(type_id) : await ContainerType.getDefault();
+    if (!type) throw new Error('Container type not found');
     // If storage_id not provided, auto-generate based on shelf
     let finalStorageId = storage_id;
     let finalBoxName = box_name;
@@ -223,7 +228,7 @@ export class Box {
       const shelf = await Shelf.getById(shelf_id);
       if (!shelf) throw new Error('Location not found');
       
-      finalStorageId = await Box.nextStorageId(shelf);
+      finalStorageId = await Box.nextStorageId(shelf, type.code);
       finalBoxName = finalBoxName || finalStorageId;
     }
     
@@ -233,9 +238,9 @@ export class Box {
 
     const id = uuidv4();
     const now = NOW();
-    const sql = `INSERT INTO containers (id, shelf_id, storage_id, box_name, box_type, created_at) VALUES (${isPostgresDB() ? '$1, $2, $3, $4, $5' : '?, ?, ?, ?, ?'}, ${now})`;
-    await exec(sql, [id, shelf_id, finalStorageId, finalBoxName, box_type]);
-    return { id, shelf_id, storage_id: finalStorageId, box_name: finalBoxName, box_type };
+    const sql = `INSERT INTO containers (id, shelf_id, storage_id, box_name, box_type, type_id, created_at) VALUES (${isPostgresDB() ? '$1, $2, $3, $4, $5, $6' : '?, ?, ?, ?, ?, ?'}, ${now})`;
+    await exec(sql, [id, shelf_id, finalStorageId, finalBoxName, box_type, type.id]);
+    return { id, shelf_id, storage_id: finalStorageId, box_name: finalBoxName, box_type, type_id: type.id, type_code: type.code, type_name: type.name };
   }
 
   static async getByStorageId(storage_id) {
@@ -243,17 +248,40 @@ export class Box {
     return await queryOne(sql, [storage_id]);
   }
 
-  static async update(id, { box_name = '', box_type = '' }) {
-    const sql = `UPDATE containers SET box_name = ${isPostgresDB() ? '$1' : '?'}, box_type = ${isPostgresDB() ? '$2' : '?'} WHERE id = ${isPostgresDB() ? '$3' : '?'}`;
-    await exec(sql, [box_name, box_type, id]);
-    return await queryOne(`SELECT b.*, s.shelf_code, s.location FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id WHERE b.id = ${isPostgresDB() ? '$1' : '?'}`, [id]);
+  // type_id changes the type. With rename_id the container also gets a new ID with the letter of the new type (its printed
+  // label and sticker must then be redone); without it the ID stays as it is.
+  static async update(id, { box_name = '', box_type = '', type_id = null, rename_id = false }) {
+    if (!isValidId(id)) return null;
+    const ph = (n) => (isPostgresDB() ? `$${n}` : '?');
+    const current = await queryOne(`SELECT * FROM containers WHERE id = ${ph(1)}`, [id]);
+    if (!current) return null;
+    let newType = null;
+    if (type_id && type_id !== current.type_id) {
+      newType = await ContainerType.getById(type_id);
+      if (!newType) throw new Error('Container type not found');
+    }
+    if (newType && rename_id) {
+      const shelf = await Shelf.getById(current.shelf_id);
+      // An ID that already carries the new letter (the type was tagged first, the ID renamed after) stays
+      const storage_id = current.storage_id.startsWith(`${shelf.shelf_code}-${newType.code}`)
+        ? current.storage_id
+        : await Box.nextStorageId(shelf, newType.code);
+      // Keep an automatic name in step with the ID; a name somebody typed is left alone
+      const name = !box_name || box_name === current.storage_id ? storage_id : box_name;
+      await exec(`UPDATE containers SET box_name = ${ph(1)}, box_type = ${ph(2)}, type_id = ${ph(3)}, storage_id = ${ph(4)} WHERE id = ${ph(5)}`, [name, box_type, newType.id, storage_id, id]);
+    } else if (newType) {
+      await exec(`UPDATE containers SET box_name = ${ph(1)}, box_type = ${ph(2)}, type_id = ${ph(3)} WHERE id = ${ph(4)}`, [box_name, box_type, newType.id, id]);
+    } else {
+      await exec(`UPDATE containers SET box_name = ${ph(1)}, box_type = ${ph(2)} WHERE id = ${ph(3)}`, [box_name, box_type, id]);
+    }
+    return await Box.getWithShelf(id);
   }
 
-  // Lowest free box number on a shelf: B01, B03 exist -> B02; B01..B03 exist -> B04
-  static async nextStorageId(shelf) {
+  // Lowest free number on a shelf for a type letter: B01, B03 exist -> B02; B01..B03 exist -> B04
+  static async nextStorageId(shelf, code = 'B') {
     let n = 1;
     for (;;) {
-      const candidate = `${shelf.shelf_code}-B${String(n).padStart(2, '0')}`;
+      const candidate = `${shelf.shelf_code}-${code}${String(n).padStart(2, '0')}`;
       if (!(await Box.getByStorageId(candidate))) return candidate;
       n += 1;
     }
@@ -269,7 +297,8 @@ export class Box {
     if (!shelf) throw new Error('Target location not found');
     if (box.shelf_id === shelf.id) return await Box.getWithShelf(id);
 
-    const storage_id = await Box.nextStorageId(shelf);
+    const type = box.type_id ? await ContainerType.getById(box.type_id) : null;
+    const storage_id = await Box.nextStorageId(shelf, type?.code || 'B');
 
     // Keep auto-generated names in sync with the new number; custom names are left alone
     const box_name = !box.box_name || box.box_name === box.storage_id ? storage_id : box.box_name;
@@ -280,8 +309,17 @@ export class Box {
     return await Box.getWithShelf(id);
   }
 
+  // The ID the next container of this type would get on this location, for the preview in the form
+  static async nextId(shelf_id, type_id = null) {
+    const shelf = isValidId(shelf_id) ? await Shelf.getById(shelf_id) : null;
+    if (!shelf) throw new Error('Location not found');
+    const type = type_id ? await ContainerType.getById(type_id) : await ContainerType.getDefault();
+    if (!type) throw new Error('Container type not found');
+    return { storage_id: await Box.nextStorageId(shelf, type.code) };
+  }
+
   static async getWithShelf(id) {
-    return await queryOne(`SELECT b.*, s.shelf_code, s.location FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id WHERE b.id = ${isPostgresDB() ? '$1' : '?'}`, [id]);
+    return await queryOne(`SELECT b.*, ${BOX_TYPE_COLUMNS}, s.shelf_code, s.location FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id LEFT JOIN container_types t ON b.type_id = t.id WHERE b.id = ${isPostgresDB() ? '$1' : '?'}`, [id]);
   }
 
   static async delete(id) {

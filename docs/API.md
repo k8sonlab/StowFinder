@@ -69,10 +69,23 @@ A location (a shelf, a cupboard, a room) holds containers (boxes, drawers, trays
 | `DELETE /api/locations/shelves/:id` | delete an empty location |
 | `GET /api/locations/boxes` | list containers |
 | `GET /api/locations/boxes/shelf/:shelf_id` | containers of one location |
-| `POST /api/locations/boxes` | create a container; it gets the lowest free number in its location |
-| `PUT /api/locations/boxes/:id` | update a container |
+| `GET /api/locations/shelves/:id/next-container-id?type_id=` | the ID a new container of this type would get in the location |
+| `POST /api/locations/boxes` | create a container (`type_id` optional, default: the first container type); it gets the lowest free number for its type letter in its location, e.g. `S01-T03` |
+| `PUT /api/locations/boxes/:id` | update a container; `type_id` changes its type and `rename_id: true` also gives it an ID with the new letter (otherwise the ID stays) |
 | `PUT /api/locations/boxes/:id/move` | move a container to another location (`{ "shelf_id": … }`); it takes the next free number there |
 | `DELETE /api/locations/boxes/:id` | delete a container |
+
+## Container types
+
+A container type is a single letter plus a name (`B` Boxes, `T` Trays ...). The letter starts the ID of new containers (`S01-T03`) and is numbered separately per letter. Every container has a type; existing containers are Boxes. Changing a letter never renames existing containers.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/container-types` | list types in order, with `container_count` |
+| `POST /api/container-types` | add a type (`code`: one letter A-Z, `name`) |
+| `PUT /api/container-types/:id` | change the letter or name |
+| `PUT /api/container-types/order` | set the order (`{ "ids": [every type id] }`) |
+| `DELETE /api/container-types/:id` | delete a type; refused while containers use it and for the last type |
 
 ## Photos
 
