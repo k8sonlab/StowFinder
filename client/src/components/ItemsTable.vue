@@ -63,6 +63,7 @@
       <li v-for="item in pageItems" :key="item.id" class="item-card" :class="{ open: openId === item.id }" :data-card-id="item.id">
         <button type="button" class="card-main" :aria-expanded="openId === item.id" :aria-label="`${openId === item.id ? 'Close' : 'Open'} ${itemName(item)}`" @click="toggleCard(item)">
           <span v-if="card(item).title" class="card-title">{{ card(item).title }}</span>
+          <span v-else-if="!card(item).summary.length" class="card-empty">No details yet</span>
           <span v-if="card(item).summary.length" class="card-summary">
             <template v-for="(part, index) in card(item).summary" :key="part.key">
               <span v-if="index > 0" aria-hidden="true"> · </span>
@@ -539,6 +540,11 @@ const card = (item) => cardParts(props.fields, item);
   .card-title {
     font-size: 1.1rem;
     font-weight: 700;
+  }
+
+  .card-empty {
+    font-style: italic;
+    color: var(--text-muted);
   }
 
   .card-summary {

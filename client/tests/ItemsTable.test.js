@@ -254,6 +254,9 @@ describe('phone cards', () => {
     expect(first.get('.card-place').text()).toContain('B12');
     expect(first.find('.card-details').exists()).toBe(false);
     expect(second.get('.card-title').text()).toBe('HDMI');
+    const blank = mountTable({ fields: NAMED, items: [{ ...cable, values: {} }] });
+    expect(blank.get('.card-empty').text()).toBe('No details yet');
+    expect(blank.find('.card-title').exists()).toBe(false);
   });
 
   it('opens one card at a time with the rest of the item, notes and the edit and delete buttons', async () => {
