@@ -240,6 +240,12 @@ async function alreadyCopied() {
   return Boolean(await queryOne(`SELECT value FROM app_settings WHERE key = ${mark(1)}`, [COPIED_MARKER]));
 }
 
+// Records that the entries are the source of truth, so the old tables are not copied over them at the next start
+export async function ensureCopiedMarker() {
+  if (await alreadyCopied()) return;
+  await exec(`INSERT INTO app_settings (key, value) VALUES (${mark(1)}, ${mark(2)})`, [COPIED_MARKER, new Date().toISOString()]);
+}
+
 // The first run rebuilds the entries of the built-in categories from the old tables, so changes made in the old screens
 // since the last start (earlier betas copied them on every start) are not lost and deleted items do not come back.
 // force: only copy the old rows that have no entry yet, keeping every entry as it is (a restored 1.x backup)

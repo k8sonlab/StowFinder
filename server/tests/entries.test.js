@@ -395,8 +395,41 @@ test('backups carry categories, fields, options and items, and old backups still
   const old = JSON.parse(JSON.stringify(backup));
   for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) delete old.tables[table];
   old.tables.categories = old.tables.categories.map(({ emoji, legacy_key, ...row }) => row);
-  const restored = await restoreBackup(parseBackup(Buffer.from(JSON.stringify(old))));
-  assert.equal(restored.entries, 0);
+  await restoreBackup(parseBackup(Buffer.from(JSON.stringify(old))));
+  // Restoring a 1.x backup rebuilds the built-in categories and their fields from the old tables (here without items)
+  assert.deepEqual(await query('SELECT id FROM entries'), []);
+  assert.ok((await query('SELECT id FROM category_fields')).length > 0);
+});
+
+test('a 1.x backup restores its old items as entries, and a v2 backup never brings back deleted items', async () => {
+  await runMigrations();
+  const legacy = JSON.parse(JSON.stringify(await createBackup()));
+  assert.equal(legacy.version, 3);
+  for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) delete legacy.tables[table];
+  legacy.version = 1;
+  const batteryId = '11111111-1111-4111-8111-111111111111';
+  legacy.tables.batteries = [{ id: batteryId, size: 'AA', company: 'Duracell', model: 'Plus', mah: 2000, rechargeable: 0, quantity: 4, notes: 'old' }];
+  await restoreBackup(parseBackup(Buffer.from(JSON.stringify(legacy))));
+  const restored = await ok('GET', `/entries/${batteryId}`);
+  assert.equal(restored.quantity, 4);
+  assert.equal(restored.notes, 'old');
+  assert.ok((await query("SELECT value FROM app_settings WHERE key = 'builtin_entries_copied'")).length > 0);
+
+  // The item is deleted, the backup taken afterwards still has the old battery row: restoring it must not resurrect it
+  await ok('DELETE', `/entries/${batteryId}`);
+  const backup = JSON.parse(JSON.stringify(await createBackup()));
+  backup.tables.batteries = legacy.tables.batteries;
+  await exec("DELETE FROM app_settings WHERE key = 'builtin_entries_copied'");
+  await restoreBackup(parseBackup(Buffer.from(JSON.stringify(backup))));
+  assert.equal((await call('GET', `/entries/${batteryId}`)).status, 404);
+  assert.ok((await query("SELECT value FROM app_settings WHERE key = 'builtin_entries_copied'")).length > 0);
+  await runMigrations();
+  assert.equal((await call('GET', `/entries/${batteryId}`)).status, 404);
+
+  // A newer backup whose categories, fields and items were all deleted has empty lists, which is not a 1.x backup
+  const empty = JSON.parse(JSON.stringify(backup));
+  for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) empty.tables[table] = [];
+  await restoreBackup(parseBackup(Buffer.from(JSON.stringify(empty))));
   assert.deepEqual(await query('SELECT id FROM entries'), []);
   assert.deepEqual(await query('SELECT id FROM category_fields'), []);
 });

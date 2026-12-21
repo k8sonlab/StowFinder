@@ -16,7 +16,7 @@
 
     <div v-else-if="selected === 'backup'" class="manage-section">
       <h2>💾 Backup &amp; Restore</h2>
-      <p class="backup-help">Download all inventory data (items, categories, shelves, boxes, field options and location photos) as one file.</p>
+      <p class="backup-help">Download all inventory data (items, categories with their fields and options, shelves, boxes and location photos) as one file.</p>
       <div class="manage-form">
         <label class="backup-option">
           <input v-model="includeAccounts" type="checkbox" :disabled="backupBusy" />
