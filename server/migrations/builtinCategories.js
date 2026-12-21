@@ -243,8 +243,9 @@ async function alreadyCopied() {
 // The first run rebuilds the entries of the built-in categories from the old tables, so changes made in the old screens
 // since the last start (earlier betas copied them on every start) are not lost and deleted items do not come back.
 // force: only copy the old rows that have no entry yet, keeping every entry as it is (a restored 1.x backup)
-export async function migrateBuiltInCategories({ force = false } = {}) {
-  const firstRun = !force && !(await alreadyCopied());
+// rebuild: rebuild the entries of the built-in categories from the old tables again (after the spreadsheet import writes them)
+export async function migrateBuiltInCategories({ force = false, rebuild = false } = {}) {
+  const firstRun = rebuild || (!force && !(await alreadyCopied()));
   const copy = force || firstRun;
   const existingIds = copy && !firstRun ? new Set((await query('SELECT id FROM entries')).map((entry) => entry.id)) : new Set();
   const categoryIds = [];

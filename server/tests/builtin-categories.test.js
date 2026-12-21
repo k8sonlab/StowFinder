@@ -300,3 +300,15 @@ test('the first run rebuilds the entries from the old tables: changes and delete
   assert.deepEqual([kept.quantity, kept.values.size], [9, 'M7']);
   assert.equal(await entryOf(gone), undefined);
 });
+
+test('a rebuild brings the entries back in line with the old tables even after the first copy', async () => {
+  const id = uuid();
+  await insert('nuts', { id, size: 'M8', quantity: 3 });
+  await runMigrations(); // the marker is set: the new row is not copied
+  assert.equal(await entryOf(id), undefined);
+  await migrateBuiltInCategories({ rebuild: true });
+  assert.equal((await entryOf(id)).quantity, 3);
+  await exec(`DELETE FROM nuts WHERE id = ${mark(1)}`, [id]);
+  await migrateBuiltInCategories({ rebuild: true });
+  assert.equal(await entryOf(id), undefined);
+});

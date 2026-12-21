@@ -104,7 +104,7 @@ test('Excel imports round quantities down and preserve decimal dimensions in Pos
     assert.equal((await database.query('SELECT COUNT(*)::int AS count FROM screws')).rows[0].count, 1);
     assert.equal((await database.query('SELECT COUNT(*)::int AS count FROM washers_bearings')).rows[0].count, 2);
     assert.equal((await database.query('SELECT COUNT(*)::int AS count FROM boxes')).rows[0].count, 1);
-    assert.equal((await database.query('SELECT COUNT(*)::int AS count FROM categories')).rows[0].count, 8);
+    assert.equal((await database.query('SELECT COUNT(*)::int AS count FROM categories')).rows[0].count, 10); // the 8 of the sheets plus the built-in Washers and Bearings
   }
   assert.notEqual((await database.query('SELECT id FROM boxes')).rows[0].id, before);
 });

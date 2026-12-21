@@ -1,6 +1,7 @@
 import { readWorkbook } from './readWorkbook.js';
 import { initializeDatabase, closeDatabase, clearApplicationData, isPostgresDB, query, queryOne, exec } from '../db.js';
 import { runMigrations } from '../migrations/run.js';
+import { migrateBuiltInCategories } from '../migrations/builtinCategories.js';
 import { Shelf, Box, Category, Item, RCPart, Screw, Nut, Bearing, OilPaste, Battery, CatalogEnum, OtherItem, WasherBearing } from '../models/index.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -629,6 +630,9 @@ async function importExcelData(filePath, { clean = false, empty = false } = {}) 
       }
       console.log(`  ✓ Imported ${batteriesData.length} battery entries`);
     }
+
+    // The screens show entries, so the rows just imported (and the cleared ones after --clean/--empty) are carried over
+    await migrateBuiltInCategories({ rebuild: true });
 
     console.log('\n✅ All data imported successfully!\n');
     console.log('Summary:');

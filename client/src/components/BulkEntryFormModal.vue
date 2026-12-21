@@ -112,26 +112,33 @@ const onOptionAdded = (field, value) => {
 };
 
 watch(chosenCategory, async (categoryId) => {
-  if (!categoryId || fieldsByCategory.value[categoryId]) return;
-  try {
-    const response = await categoriesService.getFields(categoryId);
-    fieldsByCategory.value[categoryId] = response.data || [];
-  } catch (failure) {
-    console.error('Error loading fields:', failure);
-    notifyError(errorMessage(failure, 'Could not load the fields of this category.'));
-    chosenCategory.value = '';
-    return;
+  if (!categoryId) return;
+  if (!fieldsByCategory.value[categoryId]) {
+    try {
+      const response = await categoriesService.getFields(categoryId);
+      fieldsByCategory.value[categoryId] = response.data || [];
+    } catch (failure) {
+      console.error('Error loading fields:', failure);
+      notifyError(errorMessage(failure, 'Could not load the fields of this category.'));
+      // A failure for a category that is no longer chosen must not undo the current choice
+      if (chosenCategory.value === categoryId) chosenCategory.value = '';
+      return;
+    }
   }
-  if (!drafts.value[categoryId]) drafts.value[categoryId] = [newRow(), newRow()];
+  // A category whose rows were all saved starts again with fresh rows when it is chosen again
+  if (chosenCategory.value === categoryId && !drafts.value[categoryId]) drafts.value[categoryId] = [newRow(), newRow()];
 }, { immediate: true });
 
 const saveAll = async () => {
   if (saving.value || !chosenCategory.value || !rows.value.length || !form.value.reportValidity()) return;
   saving.value = true;
   const categoryId = chosenCategory.value;
+  // The save belongs to the category and fields it started with, whatever happens to the choice meanwhile
+  const categoryFields = fields.value;
+  const categoryRows = [...rows.value];
   let saved = 0;
   try {
-    for (const row of [...rows.value]) {
+    for (const row of categoryRows) {
       row.error = '';
       try {
         await entriesService.create({
@@ -139,9 +146,9 @@ const saveAll = async () => {
           container_id: row.containerId || defaultBox.value || null,
           quantity: Number.isFinite(row.quantity) ? row.quantity : 0,
           notes: row.notes || '',
-          values: valuesPayload(fields.value, row.values)
+          values: valuesPayload(categoryFields, row.values)
         });
-        removeRow(row);
+        drafts.value[categoryId] = (drafts.value[categoryId] ?? []).filter((candidate) => candidate.id !== row.id);
         saved++;
       } catch (failure) {
         row.error = errorMessage(failure, 'Could not save this item.');

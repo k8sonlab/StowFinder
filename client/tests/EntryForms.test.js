@@ -356,3 +356,56 @@ describe('EntryFormModal while fields load', () => {
     expect(wrapper.findComponent(EntryFormModal).emitted('option-added')).toEqual([[FIELDS[0], 'Energizer']]);
   });
 });
+
+describe('BulkEntryFormModal while categories change', () => {
+  const mountBulk = async (props = {}) => {
+    const wrapper = mountWithHost(BulkEntryFormModal, { categories: CATEGORIES, boxes: BOXES, categoryId: '', ...props });
+    await flushPromises();
+    return wrapper;
+  };
+
+  it('keeps the current category when an earlier category’s fields fail late', async () => {
+    let fail;
+    categoriesService.getFields.mockImplementationOnce(() => new Promise((resolve, reject) => { fail = reject; }));
+    const wrapper = await mountBulk();
+    await wrapper.get('[aria-label="Category"]').setValue('c1');
+    await wrapper.get('[aria-label="Category"]').setValue('c2');
+    await flushPromises();
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toContain('Length');
+    fail({ response: { data: { error: 'Late failure' } } });
+    await flushPromises();
+    expect(wrapper.get('[aria-label="Category"]').element.value).toBe('c2');
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2);
+    expect(toastTexts(wrapper)).toEqual(['Late failure']);
+  });
+
+  it('starts with fresh rows when a category whose rows were all saved is chosen again', async () => {
+    const wrapper = await mountBulk();
+    await wrapper.get('[aria-label="Category"]').setValue('c2');
+    await flushPromises();
+    await wrapper.get('button.add-row').trigger('click');
+    await wrapper.get('[aria-label="Category"]').setValue('c1');
+    await flushPromises();
+    await wrapper.get('[aria-label="Shared Container"]').setValue('b1');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    // c1 is done; c2 still has its three rows and is now shown
+    expect(wrapper.get('[aria-label="Category"]').element.value).toBe('c2');
+    expect(wrapper.findAll('tbody tr')).toHaveLength(3);
+    await wrapper.get('[aria-label="Category"]').setValue('c1');
+    await flushPromises();
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2);
+    await wrapper.get('button.add-row').trigger('click');
+    expect(wrapper.findAll('tbody tr')).toHaveLength(3);
+  });
+
+  it('saves the rows of the category it started with', async () => {
+    const wrapper = await mountBulk({ categoryId: 'c1' });
+    await wrapper.get('[aria-label="Shared Container"]').setValue('b1');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    for (const [body] of entriesService.create.mock.calls) {
+      expect(Object.keys(body.values)).toEqual(['company', 'model', 'mah', 'voltage', 'rechargeable', 'expiry']);
+    }
+  });
+});
