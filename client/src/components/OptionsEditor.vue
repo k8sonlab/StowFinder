@@ -5,8 +5,17 @@
         :value="option.value"
         :aria-label="`Value ${option.value}`"
         :disabled="!canWrite"
+        @input="drafts[option.id] = $event.target.value"
         @change="rename(option, $event.target.value)"
       />
+      <button
+        v-if="canWrite && isEdited(option)"
+        type="button"
+        class="btn-icon option-save"
+        :aria-label="`Save value ${option.value}`"
+        title="Save"
+        @click="rename(option, drafts[option.id])"
+      ><AppIcon name="check" /></button>
       <button v-if="canWrite" type="button" class="btn-icon" :aria-label="`Delete value ${option.value}`" @click="remove(option)"><AppIcon name="trash" /></button>
     </div>
     <p v-if="options.length === 0" class="empty-state">No values yet</p>
@@ -18,7 +27,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { reactive, ref } from 'vue';
 import AppIcon from './AppIcon.vue';
 import { fieldsService } from '../services/api.js';
 import { useAuth } from '../composables/useAuth.js';
@@ -31,6 +40,9 @@ const props = defineProps({
 const emit = defineEmits(['changed']);
 const { canWrite } = useAuth();
 const newValue = ref('');
+// What is typed in a value but not saved yet; saving happens on Enter, when leaving the box, or with the Save button
+const drafts = reactive({});
+const isEdited = (option) => drafts[option.id] !== undefined && drafts[option.id].trim() !== option.value;
 
 const add = async () => {
   const value = newValue.value.trim();
@@ -46,6 +58,7 @@ const add = async () => {
 
 const rename = async (option, value) => {
   const clean = value.trim();
+  delete drafts[option.id];
   if (!clean || clean === option.value) return emit('changed');
   try {
     await fieldsService.renameOption(option.id, clean);
@@ -80,16 +93,35 @@ const remove = async (option) => {
 .options-editor {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  margin: 0.4rem 0 0 1.2rem;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0.25rem 1.2rem;
+  padding: 0.6rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .option-row {
   display: flex;
+  align-items: center;
   gap: 0.4rem;
 }
 
 .option-row input {
   flex: 1;
+  min-width: 0;
+  background: var(--surface);
+}
+
+.option-save {
+  color: var(--success);
+  background: var(--success-soft);
+  border-radius: var(--radius-sm);
+}
+
+.empty-state {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
 }
 </style>
