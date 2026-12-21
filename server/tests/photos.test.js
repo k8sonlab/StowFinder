@@ -81,7 +81,7 @@ test('backup carries photos and squares, and version 1 backups still parse', asy
   const photo = await Photo.create({ caption: 'Backup me', mime_type: 'image/jpeg', data: JPEG });
   await Hotspot.replaceForPhoto(photo.id, [{ x: 0, y: 0, w: 0.5, h: 0.5, label: 'x' }]);
   const backup = JSON.parse(JSON.stringify(await createBackup()));
-  assert.equal(backup.version, 2);
+  assert.equal(backup.version, 3);
   const row = backup.tables.photos.find((p) => p.id === photo.id);
   assert.equal(typeof row.data.$base64, 'string');
 
