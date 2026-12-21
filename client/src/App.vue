@@ -57,7 +57,11 @@
             <span class="emoji" aria-hidden="true">{{ cat.emoji || '📁' }}</span>{{ cat.name }}
           </router-link>
         </nav>
-        <p class="app-version">{{ appVersion }}</p>
+        <div class="sidebar-about">
+          <span class="app-version">{{ appVersion }}</span>
+          <p class="app-credit">StowFinder · © K8s OnLab</p>
+          <a class="app-license" href="https://github.com/k8sonlab/StowFinder" target="_blank" rel="noopener">AGPL-3.0</a>
+        </div>
       </div>
 
       <main v-if="ready && needsLogin">
@@ -73,7 +77,8 @@
       </main>
     </div>
 
-    <footer class="app-footer">
+    <!-- The sidebar carries the credit; the sign-in screen has no sidebar, so it keeps a footer -->
+    <footer v-if="needsLogin" class="app-footer">
       StowFinder · © K8s OnLab ·
       <a href="https://github.com/k8sonlab/StowFinder" target="_blank" rel="noopener">AGPL-3.0</a>
     </footer>
@@ -274,6 +279,8 @@ header h1 {
 }
 
 .sidebar {
+  display: flex;
+  flex-direction: column;
   flex: 0 0 13rem;
   position: sticky;
   top: 0;
@@ -288,11 +295,41 @@ header h1 {
   display: none;
 }
 
-.app-version {
-  margin: 0;
-  padding: 0.5rem 1rem 0.8rem;
+.sidebar-about {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0.5rem 1rem 0;
+  padding: 0.8rem 0 1rem;
+  border-top: 1px solid var(--border);
+  text-align: center;
   font-size: 0.75rem;
   color: var(--text-muted);
+}
+
+.app-version {
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.app-credit {
+  margin: 0.2rem 0 0;
+}
+
+.app-license {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.app-license:hover {
+  color: var(--accent);
 }
 
 nav {
