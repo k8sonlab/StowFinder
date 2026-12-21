@@ -556,7 +556,11 @@ export class Entry {
       sets.push(`container_id = ${p.add(containerId)}`);
     }
     const fields = await CategoryField.listForCategory(existing.category_id);
-    const values = parseValues(fields, body.values, { partial: true });
+    // A text value sent back unchanged is kept as it is, so long text migrated from the old tables can still be saved with the rest
+    const sent = body.values && typeof body.values === 'object' && !Array.isArray(body.values)
+      ? Object.fromEntries(Object.entries(body.values).filter(([key, value]) => !(typeof value === 'string' && value === existing.values?.[key])))
+      : body.values;
+    const values = parseValues(fields, sent, { partial: true });
 
     const statements = [];
     sets.push(`updated_at = ${NOW()}`);

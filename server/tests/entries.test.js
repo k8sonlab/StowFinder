@@ -95,7 +95,8 @@ test('migrations add the custom category tables and columns', async () => {
       : 'PRAGMA table_info(categories)'
   )).map((column) => column.name);
   assert.ok(columns.includes('emoji') && columns.includes('legacy_key'));
-  for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) {
+  // The built-in categories bring their own fields and options (see builtin-categories.test.js); there are no items yet
+  for (const table of ['entries', 'entry_values']) {
     assert.deepEqual(await query(`SELECT * FROM ${table}`), [], table);
   }
 });
@@ -376,7 +377,8 @@ test('backups carry categories, fields, options and items, and old backups still
   const before = await ok('GET', `/entries/${entry.id}`);
 
   const backup = JSON.parse(JSON.stringify(await createBackup()));
-  for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) {
+  // The built-in categories bring their own fields and options (see builtin-categories.test.js); there are no items yet
+  for (const table of ['entries', 'entry_values']) {
     assert.ok(backup.tables[table].length > 0, table);
   }
   assert.equal(backup.tables.categories.find((row) => row.id === category.id).emoji, '🔋');
@@ -399,23 +401,25 @@ test('backups carry categories, fields, options and items, and old backups still
   assert.deepEqual(await query('SELECT id FROM category_fields'), []);
 });
 
-test('the legacy Bearings cleanup leaves a category the user built with that name alone', async () => {
-  const category = await ok('POST', '/categories', { name: 'Bearings' }, 201);
-  // An empty one, and one with fields, both survive a restart (migrations run on every start)
+test('the legacy Bearings cleanup never removes the built-in Bearings category', async () => {
+  await runMigrations(); // brings back the built-in categories an earlier test removed
+  const builtIn = await ok('POST', '/categories', { name: 'Bearings' }, 201);
+  const fieldCount = async () => (await ok('GET', `/categories/${builtIn.id}/fields`)).length;
+  assert.equal(await fieldCount(), 7);
   await runMigrations();
-  assert.equal((await ok('GET', '/categories')).some((row) => row.id === category.id), true);
-  await ok('POST', `/categories/${category.id}/fields`, { label: 'Size', type: 'text' }, 201);
-  await runMigrations();
-  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).length, 1);
-  assert.equal((await ok('GET', '/categories')).some((row) => row.id === category.id), true);
+  assert.equal((await ok('GET', '/categories')).some((row) => row.id === builtIn.id), true);
+  assert.equal(await fieldCount(), 7);
 
-  // The old Bearings category (it holds old bearing items and no custom fields) is still cleaned up
-  await ok('DELETE', `/categories/${category.id}`);
+  // An old install: a plain Bearings category that holds old bearing items and no fields is still cleaned up
+  await ok('DELETE', `/categories/${builtIn.id}?force=true`);
   const legacy = await ok('POST', '/categories', { name: 'Bearings' }, 201);
   const marks = process.env.DB_TYPE === 'postgres' ? ['$1', '$2', '$3'] : ['?', '?', '?'];
   await exec(`INSERT INTO items (id, name, item_type, category_id) VALUES (${marks[0]}, ${marks[1]}, 'Bearings', ${marks[2]})`, ['11111111-1111-4111-8111-111111111111', 'Old bearing', legacy.id]);
   await runMigrations();
-  assert.equal((await ok('GET', '/categories')).some((row) => row.id === legacy.id), false);
+  const categories = await ok('GET', '/categories');
+  assert.equal(categories.some((row) => row.id === legacy.id), false);
+  // ... and the built-in one is created in its place
+  assert.equal(categories.filter((row) => row.name === 'Bearings').length, 1);
 });
 
 test('a field key such as "constructor" never reads an inherited property', async () => {
