@@ -58,6 +58,13 @@ describe('App with login', () => {
     expect(categoriesService.getAll).not.toHaveBeenCalled();
   });
 
+  it('keeps the credit visible on the sign-in screen, which has no sidebar', async () => {
+    authService.getSession.mockResolvedValue(SIGNED_OUT);
+    const { wrapper } = await mountApp('/items');
+    expect(wrapper.find('.sidebar').exists()).toBe(false);
+    expect(wrapper.get('footer.app-footer').text()).toMatch(/^StowFinder · © K8s OnLab · AGPL-3.0/);
+  });
+
   it('opens the app, with the categories, right after signing in', async () => {
     authService.getSession.mockResolvedValueOnce(SIGNED_OUT).mockResolvedValue(WRITER);
     authService.login.mockResolvedValue({});
@@ -98,14 +105,15 @@ describe('App with login', () => {
     expect(wrapper.find('header h1 svg.brand-logo').exists()).toBe(true);
   });
 
-  it('shows the app version under the category menu and the credit in the footer', async () => {
+  it('shows the version and the credit together under the category menu', async () => {
     authService.getSession.mockResolvedValue(session({}));
     const { wrapper } = await mountApp();
-    const footer = wrapper.get('footer.app-footer');
-    expect(wrapper.get('.sidebar .app-version').text()).toMatch(/^(dev|v\d+\.\d+\.\d+)/);
-    expect(footer.text()).toMatch(/^StowFinder · © K8s OnLab/);
-    expect(footer.text()).not.toMatch(/v\d+\.\d+\.\d+/);
-    expect(footer.get('a').attributes('href')).toBe('https://github.com/k8sonlab/StowFinder');
+    const about = wrapper.get('.sidebar .sidebar-about');
+    expect(about.get('.app-version').text()).toMatch(/^(dev|v\d+\.\d+\.\d+)/);
+    expect(about.get('.app-credit').text()).toBe('StowFinder · © K8s OnLab');
+    expect(about.get('a.app-license').text()).toBe('AGPL-3.0');
+    expect(about.get('a.app-license').attributes('href')).toBe('https://github.com/k8sonlab/StowFinder');
+    expect(wrapper.find('footer.app-footer').exists()).toBe(false);
     await wrapper.get('.settings-toggle').trigger('click');
     expect(wrapper.get('.settings-panel').text()).not.toContain('StowFinder');
   });
