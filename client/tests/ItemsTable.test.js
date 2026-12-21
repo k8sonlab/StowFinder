@@ -41,6 +41,13 @@ describe('layout', () => {
     expect(headers(mountTable({ fields: [field('name', 'Name')] }))).toEqual(['Name', 'Container', 'Qty', 'Notes', 'Actions']);
   });
 
+  it('leaves a hidden Name field out of the columns and sorts by the first one that is shown', () => {
+    const hidden = field('name', 'Name', 'text', { is_important: true, is_hidden: true });
+    const wrapper = mountTable({ fields: [hidden, field('size', 'Size'), field('color', 'Color')] });
+    expect(headers(wrapper)).toEqual(['Size', 'Color', 'Container', 'Qty', 'Notes', 'Actions']);
+    expect(wrapper.find('th.active').text()).toContain('Size');
+  });
+
   it('shows one cell per header in every row', () => {
     const wrapper = mountTable();
     for (const row of wrapper.findAll('tbody tr')) expect(row.findAll('td')).toHaveLength(headers(wrapper).length);

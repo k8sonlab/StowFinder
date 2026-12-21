@@ -10,7 +10,7 @@
       </div>
 
       <template v-if="fields.length || categoryChosen">
-        <div v-for="field in fields" :key="field.id" class="form-group" :class="{ 'checkbox-group': field.type === 'boolean' }">
+        <div v-for="field in shownFields" :key="field.id" class="form-group" :class="{ 'checkbox-group': field.type === 'boolean' }">
           <label v-if="field.type !== 'boolean'">{{ field.label }}{{ field.is_required ? ' *' : '' }}</label>
           <FieldInput v-model="values[field.key]" :field="field" :allow-empty="wasEmpty(field)" @option-added="onOptionAdded" />
         </div>
@@ -50,7 +50,7 @@ import ModalShell from './ModalShell.vue';
 import FieldInput from './FieldInput.vue';
 import { categoriesService, entriesService } from '../services/api.js';
 import { errorMessage, notifyError } from '../composables/useNotifications.js';
-import { blankValues, valuesFromEntry, valuesPayload } from '../config/entryFields.js';
+import { blankValues, valuesFromEntry, valuesPayload, visibleFields } from '../config/entryFields.js';
 
 const props = defineProps({
   // The item being edited, or null to add a new one
@@ -68,6 +68,7 @@ const editing = computed(() => Boolean(props.item));
 const chosenCategory = ref(props.item?.category_id || props.categoryId || '');
 const categoryChosen = computed(() => Boolean(chosenCategory.value));
 const fields = ref(props.categoryFields && chosenCategory.value === props.categoryId ? props.categoryFields.map((field) => ({ ...field })) : []);
+const shownFields = computed(() => visibleFields(fields.value));
 const values = ref(blankValues(fields.value));
 // Saving waits until the fields of the chosen category are known, so no value is left out or saved under the wrong fields
 const fieldsReady = ref(fields.value.length > 0 || (Boolean(props.categoryFields) && chosenCategory.value === props.categoryId));

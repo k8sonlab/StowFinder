@@ -58,6 +58,9 @@ function sortValue(field, value) {
   }
 }
 
+// The fields shown in forms and in the table: the Name field can be hidden for a category
+export const visibleFields = (fields) => (fields || []).filter((field) => !field.is_hidden);
+
 // One table column per field. `value`/`sort` read from the entry's values, `statusClass` colours expiry dates,
 // and an important field gets the `important` class (the blue text)
 export function columnsForFields(fields) {

@@ -25,7 +25,7 @@
           <thead>
             <tr>
               <th scope="col">#</th>
-              <th v-for="field in fields" :key="field.id" scope="col">{{ field.label }}</th>
+              <th v-for="field in shownFields" :key="field.id" scope="col">{{ field.label }}</th>
               <th scope="col">Container *</th>
               <th scope="col">Quantity</th>
               <th scope="col">Notes</th>
@@ -35,7 +35,7 @@
           <tbody>
             <tr v-for="(row, index) in rows" :key="row.id">
               <th scope="row">{{ index + 1 }}</th>
-              <td v-for="field in fields" :key="field.id" :data-label="field.is_required ? `${field.label} *` : field.label">
+              <td v-for="field in shownFields" :key="field.id" :data-label="field.is_required ? `${field.label} *` : field.label">
                 <FieldInput v-model="row.values[field.key]" :field="field" compact @option-added="onOptionAdded" />
               </td>
               <td data-label="Container *">
@@ -77,7 +77,7 @@ import ModalShell from './ModalShell.vue';
 import FieldInput from './FieldInput.vue';
 import { categoriesService, entriesService } from '../services/api.js';
 import { errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
-import { blankValues, valuesPayload } from '../config/entryFields.js';
+import { blankValues, valuesPayload, visibleFields } from '../config/entryFields.js';
 
 const props = defineProps({
   categories: { type: Array, default: () => [] },
@@ -96,6 +96,7 @@ let nextId = 1;
 
 const categoryLabel = (category) => `${category.emoji ? `${category.emoji} ` : ''}${category.name}`;
 const fields = computed(() => fieldsByCategory.value[chosenCategory.value] ?? []);
+const shownFields = computed(() => visibleFields(fields.value));
 const rows = computed(() => drafts.value[chosenCategory.value] ?? []);
 
 const newRow = () => ({ id: nextId++, values: blankValues(fields.value), containerId: '', quantity: 0, notes: '', error: '' });

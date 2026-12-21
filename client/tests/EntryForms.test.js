@@ -52,6 +52,30 @@ describe('required fields', () => {
   });
 });
 
+describe('a hidden Name field', () => {
+  const withHiddenName = FIELDS.map((item) => ({ ...item }));
+  withHiddenName.unshift(field('name', 'text', { label: 'Name', is_important: true, is_core: true, is_hidden: true }));
+
+  it('is not in the item form, and an existing name is kept when the item is saved', async () => {
+    categoriesService.getFields.mockResolvedValue({ data: withHiddenName });
+    const wrapper = mountWithHost(EntryFormModal, { categories: CATEGORIES, boxes: BOXES, categoryId: 'c1', item: { id: 'e9', category_id: 'c1', quantity: 1, notes: '', container_id: 'b1', values: { name: 'Keep me', company: 'Duracell' } } });
+    await flushPromises();
+    expect(wrapper.find('[aria-label="Name"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Company"]').exists()).toBe(true);
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(entriesService.update.mock.calls[0][1].values.name).toBe('Keep me');
+  });
+
+  it('is not a column of the bulk form', async () => {
+    categoriesService.getFields.mockResolvedValue({ data: withHiddenName });
+    const wrapper = mountWithHost(BulkEntryFormModal, { categories: CATEGORIES, boxes: BOXES, categoryId: 'c1' });
+    await flushPromises();
+    expect(wrapper.findAll('thead th').map((th) => th.text())).not.toContain('Name');
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toContain('Company');
+  });
+});
+
 describe('FieldInput', () => {
   const mountField = (item, modelValue = '', props = {}) => mount(FieldInput, { props: { field: item, modelValue, ...props } });
 

@@ -36,7 +36,7 @@ Who counts as which level depends on the login settings, see [Accounts](../READM
 
 A category defines its own fields. Every item also has a quantity, notes and an optional container. Items are called `entries` in the API. The 1.x item routes (`/api/items`) and the field option lists (`/api/enums`) are gone: dropdown values are the options of a dropdown field.
 
-A field has a `type` of `text`, `dropdown`, `boolean`, `expiry`, `integer` or `decimal`; a stable `key` (made from the label, never changes when you rename it); `is_important` (shown highlighted in lists); `is_required` (an item cannot be created without a value, or have it cleared); `is_core` (the category's Name field: always important, always text, cannot be deleted); and, for `expiry` fields, `yellow_days` and `red_days`. Dropdown fields have `options`.
+A field has a `type` of `text`, `dropdown`, `boolean`, `expiry`, `integer` or `decimal`; a stable `key` (made from the label, never changes when you rename it); `is_important` (shown highlighted in lists); `is_required` (an item cannot be created without a value, or have it cleared); `is_core` (the category's Name field: always important, always text, cannot be deleted); `is_hidden` (only the core Name field, and not while it is required: left out of lists and forms); and, for `expiry` fields, `yellow_days` and `red_days`. Dropdown fields have `options`.
 
 | Method and path | Purpose |
 | --- | --- |

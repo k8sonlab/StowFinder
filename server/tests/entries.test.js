@@ -787,6 +787,27 @@ test('the fields of a category are put in a new order with one request', async (
   assert.equal((await call('PUT', '/categories/not-an-id/fields/order', { field_ids: [] })).status, 404);
 });
 
+test('the Name field can be hidden unless it is required, and no other field can be hidden', async () => {
+  const category = await ok('POST', '/categories', { name: 'Hide name tests' }, 201);
+  const [name] = await ok('GET', `/categories/${category.id}/fields`);
+  const other = await ok('POST', `/categories/${category.id}/fields`, { label: 'Other', type: 'text' }, 201);
+  assert.equal(name.is_hidden, false);
+  assert.equal((await call('PUT', `/fields/${other.id}`, { is_hidden: true })).status, 400);
+  assert.equal((await ok('PUT', `/fields/${other.id}`, { is_hidden: false })).is_hidden, false);
+
+  assert.equal((await ok('PUT', `/fields/${name.id}`, { is_hidden: true })).is_hidden, true);
+  // Hidden and required exclude each other, whichever is set second
+  assert.equal((await call('PUT', `/fields/${name.id}`, { is_required: true })).status, 400);
+  assert.equal((await ok('PUT', `/fields/${name.id}`, { is_hidden: false, is_required: true })).is_required, true);
+  assert.equal((await call('PUT', `/fields/${name.id}`, { is_hidden: true })).status, 400);
+  assert.equal((await ok('PUT', `/fields/${name.id}`, { is_required: false, is_hidden: true })).is_hidden, true);
+
+  // Items still save without it, and an existing name is kept
+  const entry = await ok('POST', '/entries', { category_id: category.id, values: { name: 'Kept', other: 'x' } }, 201);
+  assert.equal((await ok('PUT', `/entries/${entry.id}`, { values: { other: 'y' } })).values.name, 'Kept');
+  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).find((field) => field.id === name.id).is_hidden, true);
+});
+
 test('a field is deleted after its values move to another field or into the notes', async () => {
   const { category, company, model, expiry, mah, rechargeable } = await makeBatteries('Field migration');
   const text = await ok('POST', `/categories/${category.id}/fields`, { label: 'Remarks', type: 'text' }, 201);

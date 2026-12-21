@@ -140,6 +140,28 @@ describe('CategoryBuilder', () => {
     expect(byLabel('Field type').attributes('disabled')).toBeDefined();
   });
 
+  it('lets the Name field be hidden unless it is required, and a required field not be hidden', async () => {
+    const core = (extra = {}) => field('n1', 'Name', 'text', { key: 'name', sort_order: 0, is_important: true, is_core: true, ...extra });
+    categoriesService.getFields.mockResolvedValue({ data: [core(), FIELDS[0]] });
+    await open();
+    expect(wrapper.find('[aria-label="Size is hidden"]').exists()).toBe(false);
+    await byLabel('Name is hidden').setValue(true);
+    await flushPromises();
+    expect(fieldsService.update).toHaveBeenLastCalledWith('n1', { is_hidden: true });
+  });
+
+  it('shows Hidden as a status, and disables Required while hidden and Hidden while required', async () => {
+    const core = (extra = {}) => field('n1', 'Name', 'text', { key: 'name', sort_order: 0, is_important: true, is_core: true, ...extra });
+    categoriesService.getFields.mockResolvedValue({ data: [core({ is_hidden: true }), FIELDS[0]] });
+    await open();
+    expect(wrapper.text()).toContain('hidden');
+    expect(byLabel('Name is required').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+    categoriesService.getFields.mockResolvedValue({ data: [core({ is_required: true }), FIELDS[0]] });
+    await open();
+    expect(byLabel('Name is hidden').attributes('disabled')).toBeDefined();
+  });
+
   it('shows the fields collapsed, and opens one or all of them', async () => {
     await open('admin', { collapsed: true });
     expect(wrapper.findAll('.field-row strong').map((item) => item.text())).toEqual(['Size', 'Expires', 'Notes2']);

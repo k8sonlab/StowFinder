@@ -82,6 +82,7 @@ function fieldFromRow(row, options = []) {
     is_important: toBoolean(row.is_important),
     is_required: toBoolean(row.is_required),
     is_core: toBoolean(row.is_core),
+    is_hidden: toBoolean(row.is_hidden),
     yellow_days: row.yellow_days ?? null,
     red_days: row.red_days ?? null,
     sort_order: row.sort_order,
@@ -216,6 +217,14 @@ export class CategoryField {
     if (field.is_core && body.type !== undefined && body.type !== field.type) throw bad('The Name field is always text');
     if (body.is_important !== undefined && !field.is_core) sets.push(`is_important = ${p.add(Boolean(body.is_important))}`);
     if (body.is_required !== undefined) sets.push(`is_required = ${p.add(Boolean(body.is_required))}`);
+    // Only the Name field can be left out of the forms and the table, and only while nothing requires it
+    if (body.is_hidden !== undefined) {
+      if (Boolean(body.is_hidden) && !field.is_core) throw bad('Only the Name field can be hidden');
+      sets.push(`is_hidden = ${p.add(Boolean(body.is_hidden))}`);
+    }
+    const willBeRequired = body.is_required !== undefined ? Boolean(body.is_required) : field.is_required;
+    const willBeHidden = body.is_hidden !== undefined ? Boolean(body.is_hidden) : field.is_hidden;
+    if (willBeRequired && willBeHidden) throw bad('A required field cannot be hidden');
     if (body.sort_order !== undefined) sets.push(`sort_order = ${p.add(wholeNumber(body.sort_order, 'sort_order', { min: -1000000, max: 1000000 }))}`);
 
     let type = field.type;
