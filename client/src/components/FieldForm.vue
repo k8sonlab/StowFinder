@@ -107,6 +107,25 @@ const submit = () => {
   color: var(--text);
 }
 
+.field-form input:not([type='checkbox']),
+.field-form select,
+.field-form textarea {
+  padding: 0.5rem 0.65rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: none;
+  font: inherit;
+}
+
+.field-form input:not([type='checkbox']):focus,
+.field-form select:focus,
+.field-form textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .thresholds {
   display: flex;
   flex-wrap: wrap;

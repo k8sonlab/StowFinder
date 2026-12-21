@@ -390,6 +390,23 @@ onMounted(async () => {
   margin-bottom: 0.8rem;
 }
 
+.category-panel input:not([type='checkbox']),
+.new-category input {
+  padding: 0.5rem 0.65rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: none;
+  font: inherit;
+}
+
+.category-panel input:not([type='checkbox']):focus,
+.new-category input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .emoji-input {
   width: 4rem;
   text-align: center;
