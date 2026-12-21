@@ -80,6 +80,8 @@ function fieldFromRow(row, options = []) {
     label: row.label,
     type: row.type,
     is_important: toBoolean(row.is_important),
+    is_required: toBoolean(row.is_required),
+    is_core: toBoolean(row.is_core),
     yellow_days: row.yellow_days ?? null,
     red_days: row.red_days ?? null,
     sort_order: row.sort_order,
@@ -179,8 +181,8 @@ export class CategoryField {
     {
       const p = params();
       statements.push({
-        sql: `INSERT INTO category_fields (id, category_id, key, label, type, is_important, yellow_days, red_days, sort_order)
-              VALUES (${[id, categoryId, key, label, body.type, important, yellow_days, red_days, sortOrder].map((v) => p.add(v)).join(', ')})`,
+        sql: `INSERT INTO category_fields (id, category_id, key, label, type, is_important, is_required, yellow_days, red_days, sort_order)
+              VALUES (${[id, categoryId, key, label, body.type, important, Boolean(body.is_required), yellow_days, red_days, sortOrder].map((v) => p.add(v)).join(', ')})`,
         params: p.values
       });
     }
@@ -210,7 +212,10 @@ export class CategoryField {
     const sets = [];
     const p = params();
     if (body.label !== undefined) sets.push(`label = ${p.add(shortText(body.label, 'Label', 255))}`);
-    if (body.is_important !== undefined) sets.push(`is_important = ${p.add(Boolean(body.is_important))}`);
+    if (field.is_core && body.is_important === false) throw bad('The Name field is always important');
+    if (field.is_core && body.type !== undefined && body.type !== field.type) throw bad('The Name field is always text');
+    if (body.is_important !== undefined && !field.is_core) sets.push(`is_important = ${p.add(Boolean(body.is_important))}`);
+    if (body.is_required !== undefined) sets.push(`is_required = ${p.add(Boolean(body.is_required))}`);
     if (body.sort_order !== undefined) sets.push(`sort_order = ${p.add(wholeNumber(body.sort_order, 'sort_order', { min: -1000000, max: 1000000 }))}`);
 
     let type = field.type;
@@ -241,6 +246,7 @@ export class CategoryField {
   static async delete(id, { force = false } = {}) {
     const field = await CategoryField.getById(id);
     if (!field) return null;
+    if (field.is_core) throw bad('The Name field cannot be removed');
     const used = await CategoryField.countValues(id);
     if (used > 0 && !force) return { inUse: used };
     await execTransaction(CategoryField.deleteStatements([id]));
@@ -527,6 +533,9 @@ export class Entry {
     if (containerId !== null && !(await containerExists(containerId))) throw bad('Container not found');
     const fields = await CategoryField.listForCategory(body.category_id);
     const values = parseValues(fields, body.values, { partial: false });
+    for (const field of fields.filter((item) => item.is_required)) {
+      if (!values.some((entry) => entry.field.id === field.id)) throw bad(`${field.label} is required`);
+    }
 
     const id = uuidv4();
     const p = params();
@@ -562,6 +571,10 @@ export class Entry {
       ? Object.fromEntries(Object.entries(body.values).filter(([key, value]) => !(typeof value === 'string' && value === existing.values?.[key])))
       : body.values;
     const values = parseValues(fields, sent, { partial: true });
+    // A required field can be changed but never emptied; an item that never had a value is not blocked from saving other changes
+    for (const { field, stored } of values) {
+      if (field.is_required && stored === null && !isBlank(existing.values?.[field.key])) throw bad(`${field.label} is required`);
+    }
 
     const statements = [];
     sets.push(`updated_at = ${NOW()}`);

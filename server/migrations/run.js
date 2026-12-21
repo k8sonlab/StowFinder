@@ -4,6 +4,7 @@ import { createCustomCategorySchema } from './customCategories.js';
 import { addUserDisplayName } from './userDisplayName.js';
 import { renameLocationTables } from './renameLocationTables.js';
 import { migrateBuiltInCategories } from './builtinCategories.js';
+import { ensureNameFields } from './nameFields.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -676,7 +677,7 @@ async function runMigrations() {
         const bearingsCatId = bearingsResult[0].id;
         // A category of the same name that was built with custom fields is the user's own: leave it alone
         const mark = isPostgresDB() ? '$1' : '?';
-        const ownFields = await queryOne(`SELECT COUNT(*) AS count FROM category_fields WHERE category_id = ${mark}`, [bearingsCatId]);
+        const ownFields = await queryOne(`SELECT COUNT(*) AS count FROM category_fields WHERE category_id = ${mark} AND is_core = ${isPostgresDB() ? '$2' : '?'}`, [bearingsCatId, isPostgresDB() ? false : 0]);
         const ownEntries = await queryOne(`SELECT COUNT(*) AS count FROM entries WHERE category_id = ${mark}`, [bearingsCatId]);
         // Only a category that still holds old bearing items is the legacy one; an empty one may be the user's new category
         const legacyItems = await queryOne(`SELECT COUNT(*) AS count FROM items WHERE category_id = ${mark} AND item_type = 'Bearings'`, [bearingsCatId]);
@@ -694,6 +695,8 @@ async function runMigrations() {
 
     // Built-in categories become custom categories (fields, options, entries); one replica at a time
     await withDatabaseLock(() => migrateBuiltInCategories());
+    // Every category has its core Name field
+    await withDatabaseLock(() => ensureNameFields());
 
     console.log('✅ Database migrations completed successfully\n');
     // Don't close database here - let the caller (index.js) manage database lifecycle

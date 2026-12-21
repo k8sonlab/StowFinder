@@ -1,4 +1,5 @@
 import { query, execTransaction, isPostgresDB } from '../db.js';
+import { ensureNameFields } from '../migrations/nameFields.js';
 
 const lower = (value) => String(value ?? '').trim().toLowerCase();
 
@@ -77,7 +78,7 @@ export async function mergeBackup(backup, { dryRun = false } = {}) {
     fieldMap.set(row.id, { id: row.id, type: row.type });
     fieldByKey.set(`${categoryId}/${row.key}`, { id: row.id, type: row.type });
     statements.push(insert('category_fields', {
-      id: row.id, category_id: categoryId, key: row.key, label: row.label, type: row.type, is_important: row.is_important,
+      id: row.id, category_id: categoryId, key: row.key, label: row.label, type: row.type, is_important: row.is_important, is_required: row.is_required ?? (isPostgresDB() ? false : 0), is_core: row.is_core ?? (isPostgresDB() ? false : 0),
       yellow_days: row.yellow_days, red_days: row.red_days, sort_order: row.sort_order
     }));
     summary.fields += 1;
@@ -113,6 +114,9 @@ export async function mergeBackup(backup, { dryRun = false } = {}) {
     }));
   }
 
-  if (!dryRun && statements.length > 0) await execTransaction(statements);
+  if (!dryRun && statements.length > 0) {
+    await execTransaction(statements);
+    await ensureNameFields();
+  }
   return summary;
 }

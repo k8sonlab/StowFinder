@@ -133,8 +133,8 @@ test('fields are created with stable keys, thresholds and an important flag', as
   assert.deepEqual([renamed.key, renamed.label, renamed.is_important, renamed.sort_order], ['company', 'Brand', false, 9]);
   assert.equal((await ok('GET', `/fields/${company.id}`)).label, 'Brand');
   const listed = await ok('GET', `/categories/${category.id}/fields`);
-  assert.equal(listed.length, 7);
-  assert.deepEqual(listed.slice(0, 3).map((field) => field.key), ['model', 'expiration', 'capacity_mah']);
+  assert.equal(listed.length, 8);
+  assert.deepEqual(listed.slice(0, 4).map((field) => field.key), ['name', 'model', 'expiration', 'capacity_mah']);
 
   // An explicit key is checked and must be unique
   assert.equal((await ok('POST', `/categories/${category.id}/fields`, { key: 'sku', label: 'SKU', type: 'text' }, 201)).key, 'sku');
@@ -238,7 +238,7 @@ test('entries store every field type and give the important fields as the displa
   }, 201);
   assert.equal(created.quantity, 4);
   assert.equal(created.notes, 'Kitchen drawer');
-  assert.deepEqual(created.values, { company: 'Duracell', model: 'Ultra', expiration: '2030-05-17', capacity_mah: 2000, voltage: 1.5, rechargeable: false });
+  assert.deepEqual(created.values, { name: null, company: 'Duracell', model: 'Ultra', expiration: '2030-05-17', capacity_mah: 2000, voltage: 1.5, rechargeable: false });
   assert.equal(created.display_name, 'Duracell Ultra');
   assert.equal(created.category_name, 'Entry types');
 
@@ -402,7 +402,7 @@ test('backups carry categories, fields, options and items, and old backups still
   await restoreBackup(parseBackup(Buffer.from(JSON.stringify(backup))));
   const after = await ok('GET', `/entries/${entry.id}`);
   assert.deepEqual({ ...after, created_at: null, updated_at: null }, { ...before, created_at: null, updated_at: null });
-  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).length, 6);
+  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).length, 7);
 
   // A backup made before custom categories existed has none of these tables; restoring it empties them
   const old = JSON.parse(JSON.stringify(backup));
@@ -444,7 +444,8 @@ test('a 1.x backup restores its old items as entries, and a v2 backup never brin
   for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) empty.tables[table] = [];
   await restoreBackup(parseBackup(Buffer.from(JSON.stringify(empty))));
   assert.deepEqual(await query('SELECT id FROM entries'), []);
-  assert.deepEqual(await query('SELECT id FROM category_fields'), []);
+  // only each category's own Name field is left
+  assert.equal((await query('SELECT id FROM category_fields')).length, (await query('SELECT id FROM categories')).length);
 });
 
 test('the legacy Bearings cleanup never removes the built-in Bearings category', async () => {
@@ -620,7 +621,7 @@ test('merging a category previews the move, converts compatible fields and drops
   assert.equal(after.id, entry.id);
   assert.equal(after.category_id, target.id);
   assert.deepEqual([after.quantity, after.notes, after.container_id], [7, 'keep me', container.id]);
-  assert.deepEqual(after.values, { brand: 'Energizer', name: 'Max', capacity: 2000, info: 'Yes', notes_text: '2031-02-03' });
+  assert.deepEqual(after.values, { brand: 'Energizer', name: null, name_2: 'Max', capacity: 2000, info: 'Yes', notes_text: '2031-02-03' });
   assert.ok((await ok('GET', `/fields/${brand.id}`)).options.some((option) => option.value === 'Energizer'));
   // The old category and its definitions are gone, and no value of it is left behind
   assert.equal((await ok('GET', '/categories')).some((category) => category.id === source.category.id), false);
@@ -660,7 +661,7 @@ test('deleting a category with items needs force and then deletes the items too'
   const entry = await ok('POST', '/entries', { category_id: category.id, values: { model: 'x' } }, 201);
   assert.equal((await call('DELETE', `/categories/${category.id}`)).status, 409);
   const deleted = await ok('DELETE', `/categories/${category.id}?force=true`);
-  assert.deepEqual([deleted.deleted_items, deleted.deleted_fields], [1, 6]);
+  assert.deepEqual([deleted.deleted_items, deleted.deleted_fields], [1, 7]);
   assert.equal((await call('GET', `/entries/${entry.id}`)).status, 404);
   assert.equal((await call('GET', `/fields/${model.id}`)).status, 404);
   assert.deepEqual(await query(`SELECT * FROM entry_values WHERE entry_id = '${entry.id}'`), []);
