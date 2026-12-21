@@ -112,7 +112,9 @@ describe('App with login', () => {
   it('tells a read-only visitor, and offers to sign in', async () => {
     authService.getSession.mockResolvedValue(session({ access: 'read' }));
     const { wrapper } = await mountApp('/items');
-    expect(wrapper.get('.offline-banner').text()).toContain('read-only access');
+    expect(wrapper.get('.status-badge.read-only').text()).toBe('RO');
+    expect(wrapper.get('.status-badge.read-only').attributes('title')).toContain('read-only access');
+    expect(wrapper.find('.offline-banner').exists()).toBe(false);
     expect(await openUserMenu(wrapper)).toEqual(['Sign in']);
     expect(wrapper.get('.user-panel').text()).toContain('Visitors have read access');
   });
@@ -120,7 +122,7 @@ describe('App with login', () => {
   it('shows who is signed in with their level, in a circle with their initial', async () => {
     authService.getSession.mockResolvedValue(WRITER);
     const { wrapper } = await mountApp('/items');
-    expect(wrapper.find('.offline-banner').exists()).toBe(false);
+    expect(wrapper.find('.status-badge').exists()).toBe(false);
     expect(wrapper.get('.user-toggle .initial').text()).toBe('A');
     expect(wrapper.get('.user-toggle').attributes('aria-label')).toBe('Account of ann');
     expect(await openUserMenu(wrapper)).toEqual(['My account', 'Sign out']);
