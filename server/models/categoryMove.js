@@ -181,6 +181,7 @@ async function applyFieldMigration(fieldId, body) {
   const field = isValidId(fieldId) ? await CategoryField.getById(fieldId) : null;
   if (!field) throw notFound('Field not found');
   const statements = [];
+  let keptInNotes = 0;
   const toNotes = body?.to_notes === true;
   const targetId = body?.target_field_id;
   if (toNotes === (targetId !== undefined && targetId !== null)) throw bad('Choose either another field or the notes to move the values to');
@@ -205,7 +206,22 @@ async function applyFieldMigration(fieldId, body) {
     if (target.id === field.id) throw bad('Choose a different field to move the values to');
     const how = conversion(field.type, target.type);
     if (!how) throw bad(`${field.label} (${field.type}) cannot be moved into ${target.label} (${target.type})`);
-    // The target may already have values; an item's existing value there is kept and the old one is dropped
+    // An item that already has a value in the target keeps it; the old value is added to that item's notes, not lost
+    const clash = params();
+    const clashing = await query(
+      `SELECT e.id, e.notes, v.text_value, v.number_value, CAST(v.date_value AS TEXT) AS date_value, v.bool_value
+       FROM entry_values v JOIN entries e ON e.id = v.entry_id
+       WHERE v.field_id = ${clash.add(field.id)}
+         AND EXISTS (SELECT 1 FROM entry_values t WHERE t.entry_id = v.entry_id AND t.field_id = ${clash.add(target.id)})`, clash.values);
+    keptInNotes = clashing.length;
+    for (const row of clashing) {
+      const line = `${field.label}: ${field.type === 'text' || field.type === 'dropdown' ? row.text_value : asText(field, row)}`;
+      const set = params();
+      statements.push({
+        sql: `UPDATE entries SET notes = ${set.add(row.notes ? `${row.notes}\n${line}` : line)}, updated_at = ${NOW()} WHERE id = ${set.add(row.id)}`,
+        params: set.values
+      });
+    }
     const keep = params();
     statements.push({
       sql: `DELETE FROM entry_values WHERE field_id = ${keep.add(field.id)} AND entry_id IN (SELECT entry_id FROM (SELECT entry_id FROM entry_values WHERE field_id = ${keep.add(target.id)}) kept)`,
@@ -239,7 +255,7 @@ async function applyFieldMigration(fieldId, body) {
   }
   statements.push(...CategoryField.deleteStatements([field.id]));
   await execTransaction(statements);
-  return { id: field.id, migrated: true };
+  return { id: field.id, migrated: true, kept_in_notes: keptInNotes };
 }
 
 export const migrateAndDeleteField = (fieldId, body) => withDefinitionLock(() => applyFieldMigration(fieldId, body));

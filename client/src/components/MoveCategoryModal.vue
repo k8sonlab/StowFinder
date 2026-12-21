@@ -172,7 +172,11 @@ async function runDelete() {
 }
 
 watch(targetId, loadTarget);
-watch([mapping, deleteSource, action], refreshPreview, { deep: true });
+// The old preview no longer describes the new choice, so Move stays off until the new one has arrived
+watch([mapping, deleteSource, action], () => {
+  preview.value = null;
+  refreshPreview();
+}, { deep: true });
 onMounted(loadTarget);
 </script>
 

@@ -86,6 +86,21 @@ describe('MoveCategoryModal', () => {
     expect(wrapper.findComponent(MoveCategoryModal).emitted('done')).toHaveLength(1);
   });
 
+  it('turns Move off while a changed mapping is being checked, and ignores an older answer', async () => {
+    await open();
+    expect(button('Move 5 items').attributes('disabled')).toBeUndefined();
+    let answer;
+    categoriesService.movePreview.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    await wrapper.get('[aria-label="Where Voltage goes"]').setValue('t2');
+    await flushPromises();
+    expect(wrapper.find('.preview').exists()).toBe(false);
+    expect(button('Move 5 items').attributes('disabled')).toBeDefined();
+    answer({ data: { entries: 5, target: 'New', dropped: [], new_options: [] } });
+    await flushPromises();
+    expect(button('Move 5 items').attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('.preview').exists()).toBe(true);
+  });
+
   it('deletes the items too only after the category name is typed', async () => {
     await open({ count: 1 });
     await wrapper.findAll('input[type="radio"]')[1].setValue(true);

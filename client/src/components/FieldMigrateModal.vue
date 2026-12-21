@@ -17,7 +17,7 @@
         <option v-for="target in targets" :key="target.id" :value="target.id">{{ target.label }} ({{ target.type }})</option>
       </select>
       <p v-if="choice === 'field' && field.type !== 'text' && selected?.type === 'text'" class="hint">The values are written as text.</p>
-      <p v-if="choice === 'field'" class="hint">An item that already has a value in that field keeps it.</p>
+      <p v-if="choice === 'field'" class="hint">An item that already has a value in that field keeps it; its other value is added to its notes.</p>
       <label class="choice-row">
         <input v-model="choice" type="radio" value="drop" />
         Delete the values

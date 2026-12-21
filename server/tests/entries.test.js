@@ -643,7 +643,8 @@ test('a field is deleted after its values move to another field or into the note
   await ok('POST', url(expiry), { to_notes: true });
   await ok('POST', url(rechargeable), { to_notes: true });
   assert.equal((await ok('GET', `/entries/${first.id}`)).notes, 'old\nExpiration: 2030-01-02\nRechargeable: No');
-  assert.equal((await ok('GET', `/entries/${second.id}`)).notes, '');
+  // The second item already had text, so its brand went into the notes when the field moved
+  assert.equal((await ok('GET', `/entries/${second.id}`)).notes, 'Company: Duracell');
 
   const refuse = async (field, body, status, message) => {
     const result = await call('POST', url(field), body);
@@ -675,9 +676,13 @@ test('moving non-text values into a text field writes them as text and keeps wha
   const { category, rechargeable, voltage, model } = await makeBatteries('Values to text');
   const first = await ok('POST', '/entries', { category_id: category.id, values: { rechargeable: true, voltage: 1.5 } }, 201);
   const second = await ok('POST', '/entries', { category_id: category.id, values: { rechargeable: false, model: 'Own text' } }, 201);
-  await ok('POST', `/fields/${rechargeable.id}/migrate-delete`, { target_field_id: model.id });
+  const result = await ok('POST', `/fields/${rechargeable.id}/migrate-delete`, { target_field_id: model.id });
+  assert.equal(result.kept_in_notes, 1);
   assert.equal((await ok('GET', `/entries/${first.id}`)).values.model, 'Yes');
-  assert.equal((await ok('GET', `/entries/${second.id}`)).values.model, 'Own text');
+  // The item that already had text keeps it, and the value it would have lost goes into its notes
+  const kept = await ok('GET', `/entries/${second.id}`);
+  assert.equal(kept.values.model, 'Own text');
+  assert.equal(kept.notes, 'Rechargeable: No');
   await ok('POST', `/fields/${voltage.id}/migrate-delete`, { target_field_id: (await ok('POST', `/categories/${category.id}/fields`, { label: 'Volts text', type: 'text' }, 201)).id });
   assert.equal((await ok('GET', `/entries/${first.id}`)).values.volts_text, '1.5');
   assert.deepEqual(await query(`SELECT * FROM entry_values WHERE field_id = '${rechargeable.id}'`), []);
