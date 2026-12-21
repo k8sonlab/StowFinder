@@ -101,6 +101,27 @@ describe('MoveCategoryModal', () => {
     expect(wrapper.find('.preview').exists()).toBe(true);
   });
 
+  it('ignores a preview of the old target that arrives after the target was changed', async () => {
+    await open({ categories: [...categories, { id: 'c3', name: 'Third' }] });
+    let late;
+    categoriesService.movePreview.mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }));
+    await wrapper.get('[aria-label="Where Voltage goes"]').setValue('t2');
+    await flushPromises();
+    // The target changes while its fields load; the answer for the old one then arrives
+    let fields;
+    categoriesService.getFields.mockImplementationOnce(() => new Promise((resolve) => { fields = resolve; }));
+    await wrapper.get('select[aria-label="Move items to"]').setValue('c3');
+    await flushPromises();
+    late({ data: { entries: 5, target: 'New', dropped: [], new_options: [] } });
+    await flushPromises();
+    expect(wrapper.find('.preview').exists()).toBe(false);
+    expect(button('Move 5 items').attributes('disabled')).toBeDefined();
+    fields({ data: targetFields });
+    await flushPromises();
+    expect(wrapper.find('.preview').exists()).toBe(true);
+    expect(button('Move 5 items').attributes('disabled')).toBeUndefined();
+  });
+
   it('deletes the items too only after the category name is typed', async () => {
     await open({ count: 1 });
     await wrapper.findAll('input[type="radio"]')[1].setValue(true);

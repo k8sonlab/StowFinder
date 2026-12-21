@@ -109,6 +109,8 @@ const targetsFor = (field) => targetFields.value.filter((target) => canMove(fiel
   && (mapping.value[field.id] === target.id || !Object.values(mapping.value).includes(target.id)));
 
 async function loadTarget() {
+  // A check of the old target still in flight must not be shown for the new one
+  latest += 1;
   preview.value = null;
   targetLoaded.value = false;
   targetFields.value = [];
