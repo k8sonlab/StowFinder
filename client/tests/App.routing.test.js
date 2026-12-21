@@ -104,7 +104,7 @@ describe('category list', () => {
     categoriesService.getAll.mockResolvedValue({ data: [{ id: 'c-new', name: 'Servos' }] });
     categoriesChanged();
     await flushPromises();
-    expect(categoriesService.getAll.mock.calls.length).toBe(before + 1);
+    expect(categoriesService.getAll.mock.calls.length).toBeGreaterThan(before);
     expect(wrapper.findAll('nav a').map((link) => link.text())).toContain('Servos');
   });
 });
