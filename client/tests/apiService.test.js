@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { api, authService, backupService, categoriesService, entriesService, enumsService, fieldsService, locationsService, photosService, settingsService, setUnauthorizedHandler, usersService } from '../src/services/api.js';
+import { api, authService, backupService, categoriesService, entriesService, fieldsService, locationsService, photosService, settingsService, setUnauthorizedHandler, usersService } from '../src/services/api.js';
 
 let calls;
 beforeEach(() => {
@@ -41,14 +41,6 @@ describe('API service', () => {
     expect(last().url).toBe('/categories/c1/fields');
     await categoriesService.delete('c1');
     expect(last()).toMatchObject({ method: 'delete', url: '/categories/c1' });
-    await enumsService.getTypes();
-    expect(last().url).toBe('/enums/types');
-    await enumsService.getValues('screw_material');
-    expect(last().url).toBe('/enums/type/screw_material');
-    await enumsService.createValue('screw_material', 'Brass');
-    expect(last()).toMatchObject({ method: 'post', url: '/enums/type/screw_material/value' });
-    await enumsService.deleteValue('screw_material', 'Brass');
-    expect(last()).toMatchObject({ method: 'delete', url: '/enums/type/screw_material/value/Brass' });
   });
 
   it('locations', async () => {

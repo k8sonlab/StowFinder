@@ -127,21 +127,6 @@ export const backupService = {
   }
 };
 
-export const enumsService = {
-  getTypes() {
-    return api.get('/enums/types');
-  },
-  getValues(enum_type) {
-    return api.get(`/enums/type/${enum_type}`);
-  },
-  createValue(enum_type, value) {
-    return api.post(`/enums/type/${enum_type}/value`, { value });
-  },
-  deleteValue(enum_type, value) {
-    return api.delete(`/enums/type/${enum_type}/value/${value}`);
-  }
-};
-
 export const photosService = {
   getAll() {
     return api.get('/photos');

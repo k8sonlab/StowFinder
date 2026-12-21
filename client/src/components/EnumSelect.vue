@@ -33,7 +33,6 @@
 
 <script setup>
 import { nextTick, ref } from 'vue';
-import { enumsService } from '../services/api.js';
 import { errorMessage, notifyError } from '../composables/useNotifications.js';
 
 defineOptions({ inheritAttrs: false });
@@ -42,7 +41,6 @@ const props = defineProps({
   modelValue: { type: [String, Number], default: '' },
   options: { type: Array, default: () => [] },
   // The field option list the new value is saved to (the same lists as Manage → Field options)
-  enumType: { type: String, default: '' },
   // Saves a new value instead of the field option list above (the custom category fields use their own options)
   create: { type: Function, default: null },
   label: { type: String, default: 'value' },
@@ -87,8 +85,7 @@ async function add() {
   }
   busy.value = true;
   try {
-    if (props.create) await props.create(value);
-    else await enumsService.createValue(props.enumType, value);
+    await props.create(value);
     emit('created', value);
     emit('update:modelValue', value);
     cancel();

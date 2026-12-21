@@ -7,14 +7,13 @@ import ItemsView from '../src/views/ItemsView.vue';
 import ItemsTable from '../src/components/ItemsTable.vue';
 import QuantityEditor from '../src/components/QuantityEditor.vue';
 import ManageView from '../src/views/ManageView.vue';
-import { categoriesService, enumsService, entriesService, locationsService, photosService } from '../src/services/api.js';
+import { categoriesService, entriesService, locationsService, photosService } from '../src/services/api.js';
 import { resetAuth, useAuth } from '../src/composables/useAuth.js';
 import { resetNotifications } from '../src/composables/useNotifications.js';
 
 vi.mock('../src/services/api.js', () => ({
   entriesService: { getAll: vi.fn(), updateQuantity: vi.fn() },
   categoriesService: { getAll: vi.fn(), getFields: vi.fn().mockResolvedValue({ data: [] }) },
-  enumsService: { getValues: vi.fn() },
   locationsService: { getBoxes: vi.fn(), getShelves: vi.fn() },
   photosService: { getAll: vi.fn(), getById: vi.fn(), getLocator: vi.fn(), imageUrl: (id) => `/img/${id}` }
 }));
@@ -42,7 +41,6 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   entriesService.getAll.mockResolvedValue({ data: [screw] });
   categoriesService.getAll.mockResolvedValue({ data: [{ id: 'c-screw', name: 'Screws' }] });
-  enumsService.getValues.mockResolvedValue({ data: ['M3'] });
   locationsService.getBoxes.mockResolvedValue({ data: [] });
   locationsService.getShelves.mockResolvedValue({ data: [] });
   photosService.getAll.mockResolvedValue({ data: [{ id: 'p1', caption: 'Wall', version: 1, hotspot_count: 1 }] });

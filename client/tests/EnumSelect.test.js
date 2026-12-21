@@ -3,18 +3,17 @@ import { defineComponent, h, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import EnumSelect from '../src/components/EnumSelect.vue';
 import NotificationHost from '../src/components/NotificationHost.vue';
-import { enumsService } from '../src/services/api.js';
 import { resetNotifications } from '../src/composables/useNotifications.js';
 import { mountWithHost, toastTexts } from './helpers.js';
 
-vi.mock('../src/services/api.js', () => ({ enumsService: { createValue: vi.fn() } }));
+const createValue = vi.fn();
 
 enableAutoUnmount(afterEach);
 
 beforeEach(() => {
   vi.clearAllMocks();
   resetNotifications();
-  enumsService.createValue.mockResolvedValue({ data: {} });
+  createValue.mockResolvedValue({ data: {} });
 });
 
 // A form around the select, so Enter would submit it if the component did not stop that
@@ -31,7 +30,7 @@ function mountInForm(props = {}) {
             'onUpdate:modelValue': (next) => { value.value = next; },
             onCreated: created,
             options: props.options ?? ['Acme', 'Zed'],
-            enumType: 'battery_company',
+            create: createValue,
             label: 'Company',
             placeholder: '-- Select Company --',
             'aria-label': 'Company'
@@ -79,7 +78,7 @@ describe('EnumSelect', () => {
     await type(wrapper, '  Energizer ');
     await wrapper.get('.add-confirm').trigger('click');
     await flushPromises();
-    expect(enumsService.createValue).toHaveBeenCalledWith('battery_company', 'Energizer');
+    expect(createValue).toHaveBeenCalledWith('Energizer');
     expect(created).toHaveBeenCalledWith('Energizer');
     expect(wrapper.find('input').exists()).toBe(false);
     expect(wrapper.getComponent(EnumSelect).props('modelValue')).toBe('Energizer');
@@ -91,7 +90,7 @@ describe('EnumSelect', () => {
     await type(wrapper, 'Energizer');
     await wrapper.get('input').trigger('keydown.enter');
     await flushPromises();
-    expect(enumsService.createValue).toHaveBeenCalledTimes(1);
+    expect(createValue).toHaveBeenCalledTimes(1);
     expect(submitted).not.toHaveBeenCalled();
   });
 
@@ -112,7 +111,7 @@ describe('EnumSelect', () => {
     expect(closeDialog).not.toHaveBeenCalled();
     await choose(wrapper, '__add_new__');
     expect(wrapper.get('input').element.value).toBe('');
-    expect(enumsService.createValue).not.toHaveBeenCalled();
+    expect(createValue).not.toHaveBeenCalled();
   });
 
   it('uses the existing value when the name is already there, whatever its case', async () => {
@@ -121,7 +120,7 @@ describe('EnumSelect', () => {
     await type(wrapper, 'zED');
     await wrapper.get('.add-confirm').trigger('click');
     await flushPromises();
-    expect(enumsService.createValue).not.toHaveBeenCalled();
+    expect(createValue).not.toHaveBeenCalled();
     expect(created).not.toHaveBeenCalled();
     expect(wrapper.getComponent(EnumSelect).props('modelValue')).toBe('Zed');
   });
@@ -133,12 +132,12 @@ describe('EnumSelect', () => {
     await type(wrapper, '   ');
     await wrapper.get('input').trigger('keydown.enter');
     await flushPromises();
-    expect(enumsService.createValue).not.toHaveBeenCalled();
+    expect(createValue).not.toHaveBeenCalled();
     expect(wrapper.find('input').exists()).toBe(true);
   });
 
   it('keeps the text box open and explains when the server refuses', async () => {
-    enumsService.createValue.mockRejectedValue({ response: { status: 500, data: { error: 'Internal server error' } } });
+    createValue.mockRejectedValue({ response: { status: 500, data: { error: 'Internal server error' } } });
     const { wrapper, created } = mountInForm();
     await choose(wrapper, '__add_new__');
     await type(wrapper, 'Energizer');
@@ -151,13 +150,13 @@ describe('EnumSelect', () => {
 
   it('ignores a second press while the first is being saved', async () => {
     let finish;
-    enumsService.createValue.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    createValue.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     const { wrapper } = mountInForm();
     await choose(wrapper, '__add_new__');
     await type(wrapper, 'Energizer');
     await wrapper.get('input').trigger('keydown.enter');
     await wrapper.get('input').trigger('keydown.enter');
-    expect(enumsService.createValue).toHaveBeenCalledTimes(1);
+    expect(createValue).toHaveBeenCalledTimes(1);
     finish({ data: {} });
     await flushPromises();
   });
@@ -173,7 +172,7 @@ describe('with its own way of saving a value', () => {
     await wrapper.get('.add-confirm').trigger('click');
     await flushPromises();
     expect(create).toHaveBeenCalledWith('B');
-    expect(enumsService.createValue).not.toHaveBeenCalled();
+    expect(createValue).not.toHaveBeenCalled();
     expect(wrapper.find('input').exists()).toBe(false);
 
     await select.setValue(select.findAll('option')[1].element.value);

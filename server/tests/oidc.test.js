@@ -187,13 +187,13 @@ test('a signed-in user links a Google account, then signs in with it', async () 
   await AppSettings.set('login_enabled', true);
   await makeUser('boss', 'admin');
   const phone = browser();
-  assert.equal((await phone('GET', '/api/items')).status, 401);
+  assert.equal((await phone('GET', '/api/entries')).status, 401);
   const login = await viaGoogle(phone, 'login', ANN);
   assert.equal(login.location, '/#/items');
   const session = (await phone('GET', '/api/auth/session')).json;
   assert.equal(session.user.username, 'ann');
   assert.equal(session.access, 'write');
-  assert.equal((await phone('GET', '/api/items')).status, 200);
+  assert.equal((await phone('GET', '/api/entries')).status, 200);
 
   assert.ok(audits.some((line) => line.action === 'auth.oidc_link' && line.actor.username === 'ann' && line.details.email === 'ann@gmail.com'));
   assert.ok(audits.some((line) => line.action === 'auth.oidc_login' && line.actor.username === 'ann'));
@@ -222,7 +222,7 @@ test('a Google account nobody linked cannot sign in, and nothing is created', as
   const stranger = browser();
   const result = await viaGoogle(stranger, 'login', { sub: 'who', email: 'stranger@gmail.com' });
   assert.equal(result.location, '/#/login?error=google_not_linked');
-  assert.equal((await stranger('GET', '/api/items')).status, 401);
+  assert.equal((await stranger('GET', '/api/entries')).status, 401);
   assert.equal((await User.getAll()).length, 1);
   const entry = audits.find((line) => line.action === 'auth.oidc_login');
   assert.equal(entry.outcome, 'failure');
@@ -302,7 +302,7 @@ test('a code works once, and a token for another nonce is rejected', async () =>
   const replay = browser();
   replay.jar.set(oidc.STATE_COOKIE, cookie);
   assert.equal((await replay('GET', `/api/auth/oidc/callback?code=${code}&state=${state}`)).location, '/#/login?error=google_failed', 'the code was used up');
-  assert.equal((await replay('GET', '/api/items')).status, 200, 'an open site still lets visitors look');
+  assert.equal((await replay('GET', '/api/entries')).status, 200, 'an open site still lets visitors look');
 
   const swapped = browser();
   const second = await swapped('GET', '/api/auth/oidc/start?mode=login');

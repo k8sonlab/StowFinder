@@ -14,10 +14,8 @@ const { initializeDatabase, closeDatabase } = await import('../db.js');
 const { runMigrations } = await import('../migrations/run.js');
 const { errorHandler } = await import('../utils/httpErrors.js');
 const routes = {
-  items: (await import('../routes/items.js')).default,
   categories: (await import('../routes/categories.js')).default,
   locations: (await import('../routes/locations.js')).default,
-  enums: (await import('../routes/enums.js')).default,
   photos: (await import('../routes/photos.js')).default
 };
 
@@ -63,14 +61,6 @@ test('categories can be created, listed and deleted', async () => {
   assert.equal((await call('GET', '/categories')).json.some((c) => c.name === 'Fasteners'), false);
 });
 
-test('field options can be listed, added and removed', async () => {
-  assert.equal((await call('GET', '/enums/types')).status, 200);
-  assert.equal((await call('POST', '/enums/type/screw_material/value', {})).status, 400);
-  assert.equal((await call('POST', '/enums/type/screw_material/value', { value: 'Brass' })).status, 200);
-  assert.equal((await call('GET', '/enums/type/screw_material')).json.some((v) => v.value === 'Brass' || v === 'Brass'), true);
-  assert.equal((await call('DELETE', '/enums/type/screw_material/value/Brass')).status, 200);
-});
-
 test('shelves and boxes: create, edit, move, delete', async () => {
   const a = await call('POST', '/locations/shelves', { shelf_code: 'RA', location: 'Garage', notes: 'n' });
   const b = await call('POST', '/locations/shelves', { shelf_code: 'RB', location: 'Shed' });
@@ -96,54 +86,6 @@ test('shelves and boxes: create, edit, move, delete', async () => {
 
   assert.equal((await call('DELETE', `/locations/boxes/${box.json.id}`)).status, 200);
   assert.equal((await call('GET', '/locations/boxes')).json.some((x) => x.id === box.json.id), false);
-});
-
-const KINDS = [
-  { source_type: 'screw', create: { name: 'M3 bolt', size: 'M3', length: '10' }, change: { name: 'M4 bolt' } },
-  { source_type: 'nut', create: { name: 'M3 nut', size: 'M3', has_washer: true }, change: { name: 'M4 nut' } },
-  { source_type: 'bearing', create: { name: '608', type: 'Ball', flanged: true }, change: { name: '609' } },
-  { source_type: 'washer_bearing', create: { name: 'Washer', category: 'Washer', inner_diameter: '3' }, change: { name: 'Washer 2' } },
-  { source_type: 'oil_paste', create: { name: 'Grease', company: 'Acme' }, change: { name: 'Oil' } },
-  { source_type: 'battery', create: { size: 'AA', company: 'Acme', rechargeable: true, expiration_date: '2030-01-01' }, change: { size: 'AAA' } },
-  { source_type: 'other_item', create: { item_type: 'Tool', name: 'Pliers' }, change: { name: 'Wrench' } },
-  { source_type: 'rc_part', create: { name: 'Servo', company: 'Acme', model: 'S1' }, change: { name: 'Servo 2' } },
-  { source_type: 'cable', create: { name: 'USB-C' }, change: { name: 'USB-A' } }
-];
-
-for (const kind of KINDS) {
-  test(`${kind.source_type}: create, list, edit, change quantity and delete`, async () => {
-    const created = await call('POST', '/items', { ...kind.create, source_type: kind.source_type, quantity: 5 });
-    assert.equal(created.status, 201, created.text);
-    const id = created.json.id;
-
-    assert.equal((await call('GET', '/items')).json.some((item) => item.id === id), true);
-    const updated = await call('PUT', `/items/${id}`, { ...kind.create, ...kind.change, source_type: kind.source_type, quantity: 7 });
-    assert.equal(updated.status, 200, updated.text);
-    assert.equal((await call('PUT', '/items/missing', { ...kind.change, source_type: kind.source_type })).status, 404);
-
-    const patched = await call('PATCH', `/items/${id}/quantity`, { source_type: kind.source_type, quantity: 9, expected_quantity: 7 });
-    assert.equal(patched.status, 200, patched.text);
-    const conflict = await call('PATCH', `/items/${id}/quantity`, { source_type: kind.source_type, quantity: 1, expected_quantity: 7 });
-    assert.equal(conflict.status, 409);
-
-    assert.equal((await call('DELETE', `/items/${id}?source_type=${kind.source_type}`)).status, 200);
-    assert.equal((await call('GET', '/items')).json.some((item) => item.id === id), false);
-  });
-}
-
-test('generic items can be read by id and filtered; bad input is rejected', async () => {
-  const created = await call('POST', '/items', { name: 'Thing', item_type: 'Misc', category_id: null, box_id: null, quantity: 2 });
-  assert.equal(created.status, 201, created.text);
-  assert.equal((await call('GET', `/items/${created.json.id}`)).json.name, 'Thing');
-  assert.equal((await call('GET', '/items/nope')).status, 404);
-  assert.equal((await call('GET', '/items?search=Thing')).json.length >= 1, true);
-  assert.equal((await call('POST', '/items', { name: 'x', quantity: -1 })).status, 400);
-  assert.equal((await call('POST', '/items', { name: 'x', quantity: 1.5 })).status, 400);
-  assert.equal((await call('PATCH', `/items/${created.json.id}/quantity`, { source_type: 'bogus', quantity: 1, expected_quantity: 2 })).status, 400);
-  assert.equal((await call('PATCH', '/items/nope/quantity', { source_type: 'screw', quantity: 1, expected_quantity: 0 })).status, 404);
-  assert.equal((await call('PUT', `/items/${created.json.id}`, { name: 'Renamed', item_type: 'Misc', category_id: null, box_id: null, quantity: 3 })).status, 200);
-  assert.equal((await call('GET', `/items/${created.json.id}`)).json.quantity, 3);
-  assert.equal((await call('DELETE', `/items/${created.json.id}`)).status, 200);
 });
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5]);

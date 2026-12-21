@@ -91,7 +91,7 @@ test('without login but with read-only access, visitors can look but not change 
   await AppSettings.set('anonymous_access', 'read');
   const anonymous = client();
   assert.equal((await anonymous('GET', '/api/auth/session')).json.access, 'read');
-  assert.equal((await anonymous('GET', '/api/items')).status, 200);
+  assert.equal((await anonymous('GET', '/api/entries')).status, 200);
   const refused = await anonymous('POST', '/api/categories', { name: 'Nope' });
   assert.equal(refused.status, 403);
   assert.equal(refused.json.code, 'forbidden');
@@ -105,7 +105,7 @@ test('without login but with write access, visitors change inventory but cannot 
   const anonymous = client();
   assert.equal((await anonymous('GET', '/api/auth/session')).json.access, 'write');
   assert.equal((await anonymous('POST', '/api/categories', { name: 'Editable' })).status, 201);
-  assert.equal((await anonymous('GET', '/api/items')).status, 200);
+  assert.equal((await anonymous('GET', '/api/entries')).status, 200);
   assert.equal((await anonymous('GET', '/api/backup')).status, 403);
   assert.equal((await anonymous('GET', '/api/users')).status, 403);
   assert.equal((await anonymous('PUT', '/api/settings', { anonymous_access: 'admin' })).status, 403);
@@ -160,7 +160,7 @@ test('with login on, requests without a session are refused but the sign-in rout
   await makeUser('boss', 'admin');
   await turnLoginOn();
   const anonymous = client();
-  const refused = await anonymous('GET', '/api/items');
+  const refused = await anonymous('GET', '/api/entries');
   assert.equal(refused.status, 401);
   assert.equal(refused.json.code, 'login_required');
   assert.equal((await anonymous('GET', '/api/photos')).status, 401);
@@ -184,7 +184,7 @@ test('signing in sets a long-lived, httpOnly, same-site cookie that keeps you si
   assert.match(login.setCookie, /SameSite=Lax/);
   assert.match(login.setCookie, /Max-Age=7776000/);
   assert.doesNotMatch(login.setCookie, /Secure/);
-  assert.equal((await browser('GET', '/api/items')).status, 200);
+  assert.equal((await browser('GET', '/api/entries')).status, 200);
   assert.equal((await browser('GET', '/api/auth/session')).json.user.username, 'boss');
   // The database keeps only a hash of the token
   const stored = (await Session.find(auth.currentSessionHash({ headers: { cookie: browser.cookie() } })));
@@ -237,7 +237,7 @@ test('signing out ends the session on the server', async () => {
   const stolen = browser.cookie();
   assert.equal((await browser('POST', '/api/auth/logout', {})).status, 200);
   assert.equal(browser.cookie(), '');
-  const replay = await fetch(`${base}/api/items`, { headers: { cookie: stolen } });
+  const replay = await fetch(`${base}/api/entries`, { headers: { cookie: stolen } });
   assert.equal(replay.status, 401);
 });
 
@@ -248,7 +248,7 @@ test('access levels: read can only look, write can change data, only admins mana
   const admin = await loginAs('admin2', 'admin');
   await turnLoginOn();
 
-  assert.equal((await reader('GET', '/api/items')).status, 200);
+  assert.equal((await reader('GET', '/api/entries')).status, 200);
   const readerWrite = await reader('POST', '/api/categories', { name: 'R' });
   assert.equal(readerWrite.status, 403);
   assert.equal(readerWrite.json.error, 'Your account is read-only.');
@@ -301,16 +301,16 @@ test('resetting a password or switching an account off signs it out everywhere',
   const phone = client();
   await phone('POST', '/api/auth/login', { username: 'worker', password: PASSWORD });
   await turnLoginOn();
-  assert.equal((await phone('GET', '/api/items')).status, 200);
+  assert.equal((await phone('GET', '/api/entries')).status, 200);
 
   assert.equal((await admin('PUT', `/api/users/${user.id}`, { password: 'a brand new password' })).status, 200);
-  assert.equal((await phone('GET', '/api/items')).status, 401);
+  assert.equal((await phone('GET', '/api/entries')).status, 401);
   assert.equal((await client()('POST', '/api/auth/login', { username: 'worker', password: PASSWORD })).status, 401);
   const again = client();
   assert.equal((await again('POST', '/api/auth/login', { username: 'worker', password: 'a brand new password' })).status, 200);
 
   assert.equal((await admin('PUT', `/api/users/${user.id}`, { disabled: true })).json.disabled, true);
-  assert.equal((await again('GET', '/api/items')).status, 401);
+  assert.equal((await again('GET', '/api/entries')).status, 401);
   assert.equal((await admin('PUT', `/api/users/${user.id}`, { password: 'short' })).status, 400);
   assert.equal((await admin('PUT', `/api/users/${user.id}`, { role: 'nope' })).status, 400);
   assert.equal((await admin('PUT', '/api/users/00000000-0000-0000-0000-000000000000', { role: 'read' })).status, 404);
@@ -348,8 +348,8 @@ test('people change their own password, which signs out their other devices', as
   assert.equal((await laptop('POST', '/api/auth/password', { current_password: 'wrong wrong wrong', new_password: 'a brand new password' })).status, 400);
   assert.equal((await laptop('POST', '/api/auth/password', { current_password: PASSWORD, new_password: 'short' })).status, 400);
   assert.equal((await laptop('POST', '/api/auth/password', { current_password: PASSWORD, new_password: 'a brand new password' })).status, 200);
-  assert.equal((await laptop('GET', '/api/items')).status, 200, 'this device stays signed in');
-  assert.equal((await phone('GET', '/api/items')).status, 401, 'the other one does not');
+  assert.equal((await laptop('GET', '/api/entries')).status, 200, 'this device stays signed in');
+  assert.equal((await phone('GET', '/api/entries')).status, 401, 'the other one does not');
   assert.equal((await client()('POST', '/api/auth/password', { current_password: PASSWORD, new_password: 'a brand new password' })).status, 401);
 });
 
@@ -359,18 +359,18 @@ test('sessions expire, slide forward, and are cleaned up', async () => {
   const hash = auth.currentSessionHash({ headers: { cookie: browser.cookie() } });
 
   await Session.extend(hash, Date.now() - 1000);
-  assert.equal((await browser('GET', '/api/items')).status, 401, 'expired');
+  assert.equal((await browser('GET', '/api/entries')).status, 401, 'expired');
   assert.equal(await Session.find(hash), null, 'and removed');
 
   const fresh = await loginAs('other', 'write');
   const freshHash = auth.currentSessionHash({ headers: { cookie: fresh.cookie() } });
   const almost = Date.now() + 5 * 24 * 60 * 60 * 1000;
   await Session.extend(freshHash, almost);
-  assert.equal((await fresh('GET', '/api/items')).status, 200);
+  assert.equal((await fresh('GET', '/api/entries')).status, 200);
   assert.ok((await Session.find(freshHash)).expires_at > almost + 80 * 24 * 60 * 60 * 1000, 'using the app pushes the expiry out again');
 
   const unchanged = (await Session.find(freshHash)).expires_at;
-  await fresh('GET', '/api/items');
+  await fresh('GET', '/api/entries');
   assert.equal((await Session.find(freshHash)).expires_at, unchanged, 'but not on every request');
 
   await Session.extend(freshHash, Date.now() - 1);
@@ -381,7 +381,7 @@ test('sessions expire, slide forward, and are cleaned up', async () => {
 test('garbage cookies are just anonymous', async () => {
   await makeUser('boss', 'admin');
   await turnLoginOn();
-  const response = await fetch(`${base}/api/items`, { headers: { cookie: `${auth.COOKIE_NAME}=nonsense; other=1` } });
+  const response = await fetch(`${base}/api/entries`, { headers: { cookie: `${auth.COOKIE_NAME}=nonsense; other=1` } });
   assert.equal(response.status, 401);
   assert.equal(auth.readCookie({ headers: {} }), null);
   assert.equal(auth.readCookie({ headers: { cookie: 'a=b; inventory_session=xyz' } }), 'xyz');
@@ -422,9 +422,9 @@ test('password hashing is salted, verifiable and tolerant of junk', async () => 
   assert.equal(await auth.verifyPassword('same password', 'plain-text'), false);
   assert.match(auth.validatePassword('x'), /at least/);
   assert.equal(auth.validatePassword('long enough password'), null);
-  assert.equal(auth.requiredLevel('GET', '/api/items'), 'read');
+  assert.equal(auth.requiredLevel('GET', '/api/entries'), 'read');
   assert.equal(auth.requiredLevel('HEAD', '/api/photos/1/image'), 'read');
-  assert.equal(auth.requiredLevel('DELETE', '/api/items/1'), 'write');
+  assert.equal(auth.requiredLevel('DELETE', '/api/entries/1'), 'write');
   assert.equal(auth.requiredLevel('GET', '/api/backup'), 'admin');
   assert.equal(auth.requiredLevel('GET', '/api/settings'), 'admin');
 });
