@@ -1,5 +1,5 @@
 import { onBeforeUnmount, ref, watch } from 'vue';
-import { itemsService } from '../services/api.js';
+import { entriesService } from '../services/api.js';
 
 const SEARCH_DELAY_MS = 350;
 
@@ -25,7 +25,7 @@ export function useItemsSearch(categoryId, { onQueryChange } = {}) {
     loading.value = true;
     if (!preserveItems) items.value = [];
     try {
-      const response = await itemsService.getAll({ search: query.value, category_id: categoryId.value });
+      const response = await entriesService.getAll({ search: query.value, category_id: categoryId.value });
       if (request !== latestRequest) return;
       items.value = response.data || [];
     } catch (failure) {

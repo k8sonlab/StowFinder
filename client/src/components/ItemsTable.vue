@@ -22,7 +22,7 @@
             {{ column.label }} {{ indicator(column.key) }}
           </th>
           <th class="sortable" :class="{ active: sortBy === 'storage' }" @click="toggleSort('storage')">
-            Storage {{ indicator('storage') }}
+            Container {{ indicator('storage') }}
           </th>
           <th class="sortable" :class="{ active: sortBy === 'quantity' }" @click="toggleSort('quantity')">
             Qty {{ indicator('quantity') }}
@@ -32,18 +32,18 @@
         </tr>
       </thead>
       <tbody>
-        <tr v-for="item in pageItems" :key="item.id" class="item-row" :class="ROW_CLASSES[item.source_type]">
+        <tr v-for="item in pageItems" :key="item.id" class="item-row">
           <td v-for="column in columns" :key="column.key" :data-label="column.label" :class="[column.cellClass, column.statusClass?.(item), { empty: isBlank(column.value(item)) }]">
             {{ column.value(item) }}
           </td>
-          <td class="storage" data-label="Storage">
+          <td class="storage" data-label="Container">
             <router-link v-if="photoLink(item)" :to="photoLink(item)" class="photo-link" :title="`Show ${item.storage_id} on the location photo`">
-              <AppIcon name="image" />{{ STORAGE_COLUMN.value(item) }}
+              <AppIcon name="image" />{{ storageText(item) }}
             </router-link>
-            <template v-else>{{ STORAGE_COLUMN.value(item) }}</template>
+            <template v-else>{{ storageText(item) }}</template>
           </td>
           <td class="quantity" data-label="Qty">
-            <QuantityEditor :key="`${item.source_type}:${item.id}`" :item="item" @updated="emit('quantity-updated', item, $event)" />
+            <QuantityEditor :key="item.id" :item="item" @updated="emit('quantity-updated', item, $event)" />
           </td>
           <td class="details">
             <div class="details-cell">
@@ -88,7 +88,7 @@ import { computed, ref, watch } from 'vue';
 import QuantityEditor from './QuantityEditor.vue';
 import { useAuth } from '../composables/useAuth.js';
 import { loadLocationPhotos, photoLinkFor } from '../composables/useLocationPhotos.js';
-import { STORAGE_COLUMN, defaultSortKey, resolveTableKind, sortItems } from '../config/tableColumns.js';
+import { columnsForFields, entryName, sortEntries } from '../config/entryFields.js';
 
 const PAGE_SIZE = 20;
 const { canWrite } = useAuth();
@@ -96,14 +96,11 @@ const { canWrite } = useAuth();
 // The storage number links to the location photo when its box (or shelf) has a square on one
 loadLocationPhotos();
 const photoLink = (item) => photoLinkFor(item.storage_id);
-const ROW_CLASSES = {
-  rc_part: 'rc-part', screw: 'screw', nut: 'nut', bearing: 'bearing', oil_paste: 'oil-paste', battery: 'battery'
-};
-
 const props = defineProps({
   items: { type: Array, required: true },
   categoryId: { type: [Number, String], default: '' },
-  categoryName: { type: String, default: '' },
+  // The category's field definitions: they decide the columns
+  fields: { type: Array, default: () => [] },
   searchQuery: { type: String, default: '' },
   // The current page (1-based); use as v-model
   modelValue: { type: Number, default: 1 }
@@ -113,15 +110,15 @@ const emit = defineEmits(['update:modelValue', 'edit', 'delete', 'view-notes', '
 const page = computed(() => props.modelValue);
 const goToPage = (number) => emit('update:modelValue', number);
 
-const kind = computed(() => resolveTableKind({
-  categoryId: props.categoryId, categoryName: props.categoryName, items: props.items
-}));
-const columns = computed(() => kind.value.columns);
+const columns = computed(() => columnsForFields(props.fields));
+const storageText = (item) => item.storage_id || item.box_name || '-';
 
 // Until the user picks a column, each layout sorts by its own default
 const chosenSort = ref(null);
 const sortOrder = ref('asc');
-const sortBy = computed(() => chosenSort.value ?? defaultSortKey(kind.value));
+// The first important field, else the first field
+const defaultSortKey = computed(() => (props.fields.find((field) => field.is_important) ?? props.fields[0])?.key ?? 'quantity');
+const sortBy = computed(() => chosenSort.value ?? defaultSortKey.value);
 
 watch(() => props.categoryId, () => {
   chosenSort.value = null;
@@ -130,7 +127,7 @@ watch(() => props.categoryId, () => {
 
 const sortOptions = computed(() => [
   ...columns.value.map((column) => ({ key: column.key, label: column.label })),
-  { key: 'storage', label: 'Storage' },
+  { key: 'storage', label: 'Container' },
   { key: 'quantity', label: 'Qty' }
 ]);
 
@@ -151,7 +148,7 @@ const indicator = (key) => (sortBy.value === key ? (sortOrder.value === 'asc' ? 
 
 const totalPages = computed(() => Math.ceil(props.items.length / PAGE_SIZE));
 const pageItems = computed(() => {
-  const sorted = sortItems(props.items, columns.value, sortBy.value, sortOrder.value);
+  const sorted = sortEntries(props.items, columns.value, sortBy.value, sortOrder.value);
   return sorted.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE);
 });
 
@@ -165,7 +162,7 @@ const notesMatchSearch = (item) =>
 
 const isBlank = (value) => value === '-' || value === '' || value === null || value === undefined;
 
-const itemName = (item) => item.display_name || item.name || item.item_code || item.size || 'item';
+const itemName = entryName;
 </script>
 
 <style scoped>
@@ -293,7 +290,7 @@ const itemName = (item) => item.display_name || item.name || item.item_code || i
   word-break: break-word;
 }
 
-.company, .model, .code {
+.important {
   color: var(--accent);
   font-weight: 500;
 }

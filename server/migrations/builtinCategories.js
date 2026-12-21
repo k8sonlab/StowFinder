@@ -4,12 +4,11 @@ import { query, queryOne, exec, execTransaction, isPostgresDB } from '../db.js';
 // Moves the built-in categories (screws, nuts, ...) into the custom category structure: one category per built-in kind
 // with its fields and dropdown options, and every old row as an entry that keeps its id.
 //
-// Until the screens write entries directly (PR 4), the old tables stay the source of truth, so this runs on every start:
-// field definitions are only added when missing (never changed), and the entries of the built-in categories are rebuilt
-// from the old tables. The old tables are not modified or deleted.
+// The screens now read and write entries, so the old rows are copied once (a marker in app_settings records it) and
+// never again: later edits and deletes are not undone by a restart. The old tables are not modified or deleted.
+// Field definitions are only added when missing and never changed.
 
-// Switch off in PR 4, when the screens write entries directly
-export const SYNC_FROM_OLD_TABLES = true;
+export const COPIED_MARKER = 'builtin_entries_copied';
 
 const mark = (index) => (isPostgresDB() ? `$${index}` : '?');
 
@@ -237,11 +236,17 @@ async function ensureOptions(fieldId, values) {
 
 const VALUE_COLUMN = { text: 'text_value', dropdown: 'text_value', boolean: 'bool_value', expiry: 'date_value', integer: 'number_value', decimal: 'number_value' };
 
-export async function migrateBuiltInCategories() {
+async function alreadyCopied() {
+  return Boolean(await queryOne(`SELECT value FROM app_settings WHERE key = ${mark(1)}`, [COPIED_MARKER]));
+}
+
+// force: copy the old rows that have no entry yet even if that was done before (a restored 1.x backup)
+export async function migrateBuiltInCategories({ force = false } = {}) {
+  const copy = force || !(await alreadyCopied());
+  const existingIds = copy ? new Set((await query('SELECT id FROM entries')).map((entry) => entry.id)) : new Set();
   const boxIds = new Set((await query('SELECT id FROM boxes')).map((box) => box.id));
   const seen = new Set();
   const statements = [];
-  const categoryIds = [];
   const summary = {};
 
   for (const spec of BUILT_IN_CATEGORIES) {
@@ -269,21 +274,21 @@ export async function migrateBuiltInCategories() {
     }
 
     const categoryId = await ensureCategory(spec);
-    categoryIds.push(categoryId);
     const fields = await ensureFields(categoryId, spec, rowsByField);
 
     for (const field of spec.fields) {
       const stored = fields.get(field.key);
       if (field.type !== 'dropdown' || stored?.type !== 'dropdown') continue;
-      // Until the screens write entries directly, values added to the old catalog lists must show up here too
-      const catalog = SYNC_FROM_OLD_TABLES ? await enumValues(field.enumType) : [];
+      // While the old rows are being copied, the old catalog lists also provide options
+      const catalog = copy ? await enumValues(field.enumType) : [];
       await ensureOptions(stored.id, [...catalog, ...rows.map((row) => field.get(row)).filter((value) => value !== null)]);
     }
 
     summary[spec.legacy_key] = rows.length;
-    if (!SYNC_FROM_OLD_TABLES) continue;
+    if (!copy) continue;
 
     for (const row of rows) {
+      if (existingIds.has(row.id)) continue;
       const containerId = row.box_id && boxIds.has(row.box_id) ? row.box_id : null;
       const quantity = Math.max(0, Math.trunc(Number(row.quantity) || 0));
       const now = isPostgresDB() ? 'NOW()' : "datetime('now')";
@@ -307,13 +312,12 @@ export async function migrateBuiltInCategories() {
     }
   }
 
-  if (SYNC_FROM_OLD_TABLES) {
-    const marks = categoryIds.map((_, index) => mark(index + 1)).join(', ');
-    const rebuilt = [
-      { sql: `DELETE FROM entry_values WHERE entry_id IN (SELECT id FROM entries WHERE category_id IN (${marks}))`, params: categoryIds },
-      { sql: `DELETE FROM entries WHERE category_id IN (${marks})`, params: categoryIds }
-    ];
-    await execTransaction([...rebuilt, ...statements]);
+  if (copy) {
+    await execTransaction([
+      ...statements,
+      { sql: `DELETE FROM app_settings WHERE key = ${mark(1)}`, params: [COPIED_MARKER] },
+      { sql: `INSERT INTO app_settings (key, value) VALUES (${mark(1)}, ${mark(2)})`, params: [COPIED_MARKER, new Date().toISOString()] }
+    ]);
   }
   return summary;
 }

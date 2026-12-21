@@ -4,16 +4,16 @@
       <fieldset :disabled="saving">
         <div class="bulk-settings">
           <label>
-            Item Type *
-            <select v-model="typeKey" aria-label="Item Type" required>
-              <option value="">Select Item Type</option>
-              <option v-for="option in FORM_TYPES" :key="option.key" :value="option.key">{{ option.label }}</option>
+            Category *
+            <select v-model="chosenCategory" aria-label="Category" required>
+              <option value="">Select Category</option>
+              <option v-for="category in categories" :key="category.id" :value="category.id">{{ categoryLabel(category) }}</option>
             </select>
           </label>
           <label>
-            Shared Storage Box
-            <select v-model="defaultBox" aria-label="Shared Storage Box">
-              <option value="">-- Select Storage Box --</option>
+            Shared Container
+            <select v-model="defaultBox" aria-label="Shared Container">
+              <option value="">-- Select Container --</option>
               <option v-for="box in boxes" :key="box.id" :value="box.id">
                 {{ box.storage_id }} - {{ box.box_name }} ({{ box.shelf_code }})
               </option>
@@ -21,12 +21,12 @@
           </label>
         </div>
 
-        <table v-if="type" class="bulk-table">
+        <table v-if="chosenCategory" class="bulk-table">
           <thead>
             <tr>
               <th scope="col">#</th>
-              <th v-for="field in type.fields" :key="field.key" scope="col">{{ field.label }}{{ field.required ? ' *' : '' }}</th>
-              <th scope="col">Storage Box *</th>
+              <th v-for="field in fields" :key="field.id" scope="col">{{ field.label }}</th>
+              <th scope="col">Container *</th>
               <th scope="col">Quantity</th>
               <th scope="col">Notes</th>
               <th scope="col">Actions</th>
@@ -35,59 +35,20 @@
           <tbody>
             <tr v-for="(row, index) in rows" :key="row.id">
               <th scope="row">{{ index + 1 }}</th>
-              <td v-for="field in type.fields" :key="field.key" :data-label="field.label">
-                <EnumSelect
-                  v-if="field.kind === 'select'"
-                  v-model="valuesFor(row, field)[field.key]"
-                  :options="enumOptions[field.enumType] || []"
-                  :enum-type="field.enumType"
-                  :label="field.label"
-                  :aria-label="field.label"
-                  :required="field.required"
-                  compact
-                  @created="addEnumOption(field.enumType, $event)"
-                />
-                <select
-                  v-else-if="field.kind === 'choice'"
-                  v-model="valuesFor(row, field)[field.key]"
-                  :aria-label="field.label"
-                  :required="field.required"
-                >
-                  <option v-for="value in field.options" :key="value" :value="value">{{ value }}</option>
-                </select>
-                <input
-                  v-else-if="field.kind === 'checkbox'"
-                  v-model="valuesFor(row, field)[field.key]"
-                  type="checkbox"
-                  :aria-label="field.label"
-                />
-                <input
-                  v-else-if="field.kind === 'number'"
-                  v-model.number="valuesFor(row, field)[field.key]"
-                  type="number"
-                  :step="field.step"
-                  :aria-label="field.label"
-                  :required="field.required"
-                />
-                <input
-                  v-else
-                  v-model="valuesFor(row, field)[field.key]"
-                  :type="field.kind === 'date' ? 'date' : 'text'"
-                  :aria-label="field.label"
-                  :required="field.required"
-                />
+              <td v-for="field in fields" :key="field.id" :data-label="field.label">
+                <FieldInput v-model="row.values[field.key]" :field="field" compact @option-added="onOptionAdded" />
               </td>
-              <td data-label="Storage Box *">
-                <select v-model="row.common.box_id" aria-label="Storage Box" :required="!defaultBox">
-                  <option value="">{{ defaultBox ? 'Shared box' : '-- Select --' }}</option>
+              <td data-label="Container *">
+                <select v-model="row.containerId" aria-label="Container" :required="!defaultBox">
+                  <option value="">{{ defaultBox ? 'Shared container' : '-- Select --' }}</option>
                   <option v-for="box in boxes" :key="box.id" :value="box.id">{{ box.storage_id }} - {{ box.box_name }}</option>
                 </select>
               </td>
               <td data-label="Quantity">
-                <input v-model.number="row.common.quantity" aria-label="Quantity" type="number" min="0" max="2147483647" step="1" />
+                <input v-model.number="row.quantity" aria-label="Quantity" type="number" min="0" max="2147483647" step="1" />
               </td>
               <td data-label="Notes">
-                <input v-model="row.common.notes" aria-label="Notes" type="text" />
+                <input v-model="row.notes" aria-label="Notes" type="text" />
               </td>
               <td class="row-actions" data-label="Actions">
                 <button type="button" :aria-label="`Duplicate row ${index + 1}`" :title="`Duplicate row ${index + 1}`" @click="duplicateRow(row)"><Copy :size="16" /></button>
@@ -97,13 +58,12 @@
             </tr>
           </tbody>
         </table>
-
-        <button v-if="type" type="button" class="add-row" @click="addRow"><Plus :size="16" /> Add Row</button>
+        <button v-if="chosenCategory" type="button" class="add-row" @click="addRow"><Plus :size="16" /> Add Row</button>
       </fieldset>
 
       <div class="bulk-footer">
         <span role="status">{{ saving ? 'Saving items...' : `${rows.length} items` }}</span>
-        <button type="submit" class="save-button" :disabled="saving || !type || !rows.length">Save All</button>
+        <button type="submit" class="save-button" :disabled="saving || !chosenCategory || !rows.length">Save All</button>
         <button type="button" :disabled="saving" @click="close">Cancel</button>
       </div>
     </form>
@@ -114,57 +74,72 @@
 import { computed, ref, watch } from 'vue';
 import { Copy, Plus, Trash2 } from '@lucide/vue';
 import ModalShell from './ModalShell.vue';
-import { FORM_TYPES, blankCommon, buildPayload, enumTypesOf, formTypeByKey } from '../config/itemForms.js';
-import { itemsService } from '../services/api.js';
-import EnumSelect from './EnumSelect.vue';
-import { useEnumOptions } from '../composables/useEnumOptions.js';
-import { errorMessage, notifyInfo } from '../composables/useNotifications.js';
+import FieldInput from './FieldInput.vue';
+import { categoriesService, entriesService } from '../services/api.js';
+import { errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
+import { blankValues, valuesPayload } from '../config/entryFields.js';
 
 const props = defineProps({
   categories: { type: Array, default: () => [] },
   boxes: { type: Array, default: () => [] },
-  categoryName: { type: String, default: '' }
+  // The category the list is showing; rows start in it
+  categoryId: { type: String, default: '' }
 });
 const emit = defineEmits(['saved', 'close']);
 const form = ref(null);
-const typeKey = ref(FORM_TYPES.find((option) => option.belongsTo(props.categoryName))?.key ?? '');
-const type = computed(() => formTypeByKey(typeKey.value));
+const chosenCategory = ref(props.categoryId || '');
+const fieldsByCategory = ref({});
 const defaultBox = ref('');
 const drafts = ref({});
-const rows = computed(() => drafts.value[typeKey.value] ?? []);
 const saving = ref(false);
 let nextId = 1;
 
-const newRow = () => ({ id: nextId++, common: blankCommon(), fields: type.value.blank(), error: '' });
+const categoryLabel = (category) => `${category.emoji ? `${category.emoji} ` : ''}${category.name}`;
+const fields = computed(() => fieldsByCategory.value[chosenCategory.value] ?? []);
+const rows = computed(() => drafts.value[chosenCategory.value] ?? []);
+
+const newRow = () => ({ id: nextId++, values: blankValues(fields.value), containerId: '', quantity: 0, notes: '', error: '' });
 const addRow = () => rows.value.push(newRow());
-const duplicateRow = (row) => rows.value.push({ id: nextId++, common: { ...row.common }, fields: { ...row.fields }, error: '' });
-const removeRow = (row) => { drafts.value[typeKey.value] = rows.value.filter((candidate) => candidate.id !== row.id); };
-const valuesFor = (row, field) => field.target === 'common' ? row.common : row.fields;
+const duplicateRow = (row) => rows.value.push({ ...row, id: nextId++, values: { ...row.values }, error: '' });
+const removeRow = (row) => { drafts.value[chosenCategory.value] = rows.value.filter((candidate) => candidate.id !== row.id); };
 const close = () => { if (!saving.value) emit('close'); };
 
-watch(() => props.categoryName, (categoryName) => {
-  if (!typeKey.value) typeKey.value = FORM_TYPES.find((option) => option.belongsTo(categoryName))?.key ?? '';
-});
+// A dropdown value just added joins the list at once
+const onOptionAdded = (field, value) => {
+  const target = fields.value.find((candidate) => candidate.id === field.id);
+  if (target && !(target.options || []).some((option) => option.value === value)) target.options = [...(target.options || []), { value }];
+};
 
-const { options: enumOptions, load: loadEnumOptions, add: addEnumOption } = useEnumOptions();
-watch(type, (current) => {
-  if (!current) return;
-  if (!drafts.value[current.key]) drafts.value[current.key] = [newRow(), newRow()];
-  loadEnumOptions(enumTypesOf(current));
+watch(chosenCategory, async (categoryId) => {
+  if (!categoryId || fieldsByCategory.value[categoryId]) return;
+  try {
+    const response = await categoriesService.getFields(categoryId);
+    fieldsByCategory.value[categoryId] = response.data || [];
+  } catch (failure) {
+    console.error('Error loading fields:', failure);
+    notifyError(errorMessage(failure, 'Could not load the fields of this category.'));
+    chosenCategory.value = '';
+    return;
+  }
+  if (!drafts.value[categoryId]) drafts.value[categoryId] = [newRow(), newRow()];
 }, { immediate: true });
 
 const saveAll = async () => {
-  if (saving.value || !type.value || !rows.value.length || !form.value.reportValidity()) return;
+  if (saving.value || !chosenCategory.value || !rows.value.length || !form.value.reportValidity()) return;
   saving.value = true;
+  const categoryId = chosenCategory.value;
   let saved = 0;
   try {
     for (const row of [...rows.value]) {
       row.error = '';
       try {
-        await itemsService.create(buildPayload(type.value, {
-          common: { ...row.common, box_id: row.common.box_id || defaultBox.value },
-          fields: row.fields
-        }, props.categories));
+        await entriesService.create({
+          category_id: categoryId,
+          container_id: row.containerId || defaultBox.value || null,
+          quantity: Number.isFinite(row.quantity) ? row.quantity : 0,
+          notes: row.notes || '',
+          values: valuesPayload(fields.value, row.values)
+        });
         removeRow(row);
         saved++;
       } catch (failure) {
@@ -177,10 +152,10 @@ const saveAll = async () => {
       emit('saved');
       notifyInfo(`${saved} ${saved === 1 ? 'item' : 'items'} added.`);
     }
-    if (!rows.value.length) {
-      delete drafts.value[typeKey.value];
-      const remainingType = Object.keys(drafts.value).find((key) => drafts.value[key].length);
-      if (remainingType) typeKey.value = remainingType;
+    if (!drafts.value[categoryId]?.length) {
+      delete drafts.value[categoryId];
+      const remaining = Object.keys(drafts.value).find((key) => drafts.value[key].length);
+      if (remaining) chosenCategory.value = remaining;
       else emit('close');
     }
   }

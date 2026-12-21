@@ -10,24 +10,27 @@ export const api = axios.create({
   }
 });
 
-export const itemsService = {
+export const entriesService = {
   getAll(filters = {}) {
-    return api.get('/items', { params: filters });
+    return api.get('/entries', { params: filters });
   },
-  getById(id) {
-    return api.get(`/items/${id}`);
+  create(entry) {
+    return api.post('/entries', entry);
   },
-  create(item) {
-    return api.post('/items', item);
+  update(id, entry) {
+    return api.put(`/entries/${id}`, entry);
   },
-  update(id, item) {
-    return api.put(`/items/${id}`, item);
+  updateQuantity(id, quantity, expected_quantity) {
+    return api.patch(`/entries/${id}/quantity`, { quantity, expected_quantity });
   },
-  updateQuantity(id, source_type, quantity, expected_quantity) {
-    return api.patch(`/items/${id}/quantity`, { source_type, quantity, expected_quantity });
-  },
-  delete(id, sourceType) {
-    return api.delete(`/items/${id}`, { params: { source_type: sourceType } });
+  delete(id) {
+    return api.delete(`/entries/${id}`);
+  }
+};
+
+export const fieldsService = {
+  addOption(fieldId, value) {
+    return api.post(`/fields/${fieldId}/options`, { value });
   }
 };
 
@@ -35,8 +38,11 @@ export const categoriesService = {
   getAll() {
     return api.get('/categories');
   },
-  create(name) {
-    return api.post('/categories', { name });
+  getFields(id) {
+    return api.get(`/categories/${id}/fields`);
+  },
+  create(name, emoji) {
+    return api.post('/categories', { name, emoji });
   },
   delete(id) {
     return api.delete(`/categories/${id}`);

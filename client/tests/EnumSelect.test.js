@@ -5,7 +5,7 @@ import EnumSelect from '../src/components/EnumSelect.vue';
 import NotificationHost from '../src/components/NotificationHost.vue';
 import { enumsService } from '../src/services/api.js';
 import { resetNotifications } from '../src/composables/useNotifications.js';
-import { toastTexts } from './helpers.js';
+import { mountWithHost, toastTexts } from './helpers.js';
 
 vi.mock('../src/services/api.js', () => ({ enumsService: { createValue: vi.fn() } }));
 
@@ -160,5 +160,27 @@ describe('EnumSelect', () => {
     expect(enumsService.createValue).toHaveBeenCalledTimes(1);
     finish({ data: {} });
     await flushPromises();
+  });
+});
+
+describe('with its own way of saving a value', () => {
+  it('uses the given function instead of the field option list, and keeps the dialog open when it fails', async () => {
+    const create = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce({ response: { data: { error: 'Nope' } } });
+    const wrapper = mountWithHost(EnumSelect, { modelValue: '', options: ['A'], create, label: 'Size' });
+    const select = wrapper.get('select');
+    await select.setValue(select.findAll('option')[1].element.value);
+    await wrapper.get('input').setValue('B');
+    await wrapper.get('.add-confirm').trigger('click');
+    await flushPromises();
+    expect(create).toHaveBeenCalledWith('B');
+    expect(enumsService.createValue).not.toHaveBeenCalled();
+    expect(wrapper.find('input').exists()).toBe(false);
+
+    await select.setValue(select.findAll('option')[1].element.value);
+    await wrapper.get('input').setValue('C');
+    await wrapper.get('.add-confirm').trigger('click');
+    await flushPromises();
+    expect(toastTexts(wrapper)).toEqual(['Nope']);
+    expect(wrapper.find('input').exists()).toBe(true);
   });
 });
