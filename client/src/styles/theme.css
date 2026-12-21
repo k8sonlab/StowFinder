@@ -154,6 +154,52 @@ textarea::placeholder {
   outline-offset: 2px;
 }
 
+/* Default look of the classed buttons for screens that do not style their own (a component's own rules still win) */
+.btn-primary,
+.btn-secondary,
+.btn-danger {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--accent-solid);
+  color: white;
+}
+
+:where(.btn-primary):hover:not(:disabled) {
+  background: var(--accent-solid-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+:where(.btn-secondary):hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.btn-danger {
+  background: var(--danger-solid);
+  color: white;
+}
+
+:where(.btn-danger):hover:not(:disabled) {
+  background: var(--danger-hover);
+}
+
+.btn-primary:disabled,
+.btn-secondary:disabled,
+.btn-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Icon buttons (edit, delete, move...): quiet until hovered; delete turns red */
 .btn-icon,
 .notes-btn {
