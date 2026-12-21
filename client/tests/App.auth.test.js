@@ -98,12 +98,13 @@ describe('App with login', () => {
     expect(wrapper.find('header h1 svg.brand-logo').exists()).toBe(true);
   });
 
-  it('shows the app version in the page footer and not inside the settings menu', async () => {
+  it('shows the app version under the category menu and the credit in the footer', async () => {
     authService.getSession.mockResolvedValue(session({}));
     const { wrapper } = await mountApp();
     const footer = wrapper.get('footer.app-footer');
-    expect(footer.text()).toMatch(/^StowFinder · (dev|v\d+\.\d+\.\d+)/);
-    expect(footer.text()).toContain('© V. Aretakis');
+    expect(wrapper.get('.sidebar .app-version').text()).toMatch(/^(dev|v\d+\.\d+\.\d+)/);
+    expect(footer.text()).toMatch(/^StowFinder · © K8s OnLab/);
+    expect(footer.text()).not.toMatch(/v\d+\.\d+\.\d+/);
     expect(footer.get('a').attributes('href')).toBe('https://github.com/k8sonlab/StowFinder');
     await wrapper.get('.settings-toggle').trigger('click');
     expect(wrapper.get('.settings-panel').text()).not.toContain('StowFinder');

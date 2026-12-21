@@ -50,6 +50,7 @@
             <span class="emoji" aria-hidden="true">{{ cat.emoji || '📁' }}</span>{{ cat.name }}
           </router-link>
         </nav>
+        <p class="app-version">{{ appVersion }}</p>
       </div>
 
       <main v-if="ready && needsLogin">
@@ -66,7 +67,7 @@
     </div>
 
     <footer class="app-footer">
-      StowFinder · {{ appVersion }} · © V. Aretakis ·
+      StowFinder · © K8s OnLab ·
       <a href="https://github.com/k8sonlab/StowFinder" target="_blank" rel="noopener">AGPL-3.0</a>
     </footer>
 
@@ -246,6 +247,13 @@ header h1 {
 
 .sidebar-toggle {
   display: none;
+}
+
+.app-version {
+  margin: 0;
+  padding: 0.5rem 1rem 0.8rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
 }
 
 nav {
