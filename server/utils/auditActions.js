@@ -55,6 +55,7 @@ export const AUDIT_ACTIONS = [
   // Accounts and access. Passwords are never recorded, only that a field was changed.
   ['POST', /^\/api\/auth\/login$/, 'auth.login', 'session', (req) => ({ username: text(object(req.body).username, 64) })],
   ['POST', /^\/api\/auth\/logout$/, 'auth.logout', 'session', () => ({})],
+  ['PUT', /^\/api\/auth\/profile$/, 'auth.profile_change', 'user', () => ({})],
   ['POST', /^\/api\/auth\/password$/, 'auth.password_change', 'user', () => ({})],
   ['POST', /^\/api\/users$/, 'user.create', 'user', (req) => ({ username: text(object(req.body).username, 64), role: text(object(req.body).role, 10) })],
   ['PUT', /^\/api\/users\/([^/]+)$/, 'user.update', 'user', (req) => ({ changed_fields: fieldNames(req.body), role: text(object(req.body).role, 10), disabled: object(req.body).disabled })],

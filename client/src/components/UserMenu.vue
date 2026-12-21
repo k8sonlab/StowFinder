@@ -5,7 +5,7 @@
       type="button"
       class="user-toggle"
       :class="{ open, active, signed: Boolean(auth.user) }"
-      :aria-label="auth.user ? `Account of ${auth.user.username}` : 'Account'"
+      :aria-label="auth.user ? `Account of ${shownName}` : 'Account'"
       aria-haspopup="true"
       :aria-expanded="open"
       aria-controls="user-panel"
@@ -18,8 +18,9 @@
     <div v-if="open" id="user-panel" class="user-panel">
       <div class="user-info">
         <template v-if="auth.user">
-          <p class="user-name">{{ auth.user.username }}</p>
-          <p class="user-level">{{ LEVEL_LABELS[auth.user.role] }} access</p>
+          <p class="user-name">{{ shownName }}</p>
+          <p v-if="auth.user.display_name" class="user-level">{{ auth.user.username }} · {{ LEVEL_LABELS[auth.user.role] }} access</p>
+          <p v-else class="user-level">{{ LEVEL_LABELS[auth.user.role] }} access</p>
         </template>
         <template v-else>
           <p class="user-name">Not signed in</p>
@@ -28,9 +29,13 @@
       </div>
 
       <hr />
-      <router-link v-if="auth.user || isAdmin" :to="{ name: 'settings' }" class="user-link" exact-active-class="current" @click="close()">
+      <router-link v-if="auth.user" :to="{ name: 'account' }" class="user-link" exact-active-class="current" @click="close()">
+        <AppIcon name="user" />
+        My account
+      </router-link>
+      <router-link v-if="isAdmin" :to="{ name: 'settings' }" class="user-link" exact-active-class="current" @click="close()">
         <AppIcon name="sliders" />
-        {{ isAdmin ? 'Settings & accounts' : 'My account' }}
+        Settings
       </router-link>
       <router-link v-if="!auth.user" :to="{ name: 'login' }" class="user-link" exact-active-class="current" @click="close()">
         <AppIcon name="move" />
@@ -63,7 +68,8 @@ const route = useRoute();
 const open = ref(false);
 const root = ref(null);
 const toggle = ref(null);
-const initial = computed(() => (auth.user?.username || '?').slice(0, 1).toUpperCase());
+const shownName = computed(() => auth.user?.display_name || auth.user?.username || '');
+const initial = computed(() => (shownName.value || '?').slice(0, 1).toUpperCase());
 
 const close = (returnFocus = false) => {
   open.value = false;

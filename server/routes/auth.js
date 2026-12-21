@@ -12,6 +12,7 @@ const router = express.Router();
 // A JSON body forces a CORS preflight, so another website cannot sign someone in or out through a hidden form
 const jsonOnly = requireContentType(['application/json']);
 
+const DISPLAY_NAME_MAX = 100;
 const normalize = (username) => String(username ?? '').trim().toLowerCase();
 
 // First run: no account exists yet, and whoever is asking already has administrator rights (login is off), so the
@@ -55,7 +56,7 @@ router.post('/login', jsonOnly, async (req, res) => {
     await startSession(req, res, user.id);
     await User.touchLogin(user.id);
     req.actor = { type: 'user', id: user.id, username: user.username, role: user.role };
-    res.json({ user: { id: user.id, username: user.username, role: user.role } });
+    res.json({ user: { id: user.id, username: user.username, display_name: user.display_name || '', role: user.role } });
   } catch (error) {
     sendError(res, error);
   }
@@ -74,7 +75,7 @@ router.post('/setup', jsonOnly, async (req, res) => {
     await AppSettings.set('login_enabled', 'true');
     await startSession(req, res, user.id);
     req.actor = { type: 'user', id: user.id, username: user.username, role: user.role };
-    res.status(201).json({ user: { id: user.id, username: user.username, role: user.role } });
+    res.status(201).json({ user: { id: user.id, username: user.username, display_name: user.display_name || '', role: user.role } });
   } catch (error) {
     sendError(res, error);
   }
@@ -84,6 +85,19 @@ router.post('/logout', async (req, res) => {
   try {
     await endSession(req, res);
     res.json({ message: 'Signed out' });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// Change the name shown for your own account
+router.put('/profile', jsonOnly, async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Sign in to continue.', code: 'login_required' });
+    const name = String(req.body?.display_name ?? '').trim();
+    if (name.length > DISPLAY_NAME_MAX) return res.status(400).json({ error: `The name can have at most ${DISPLAY_NAME_MAX} characters.` });
+    const user = await User.update(req.user.id, { display_name: name });
+    res.json({ user: { id: user.id, username: user.username, display_name: user.display_name || '', role: user.role } });
   } catch (error) {
     sendError(res, error);
   }

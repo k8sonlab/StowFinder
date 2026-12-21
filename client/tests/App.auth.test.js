@@ -86,7 +86,7 @@ describe('App with login', () => {
     const { wrapper } = await mountApp('/items');
     expect(wrapper.find('.items-stub').exists()).toBe(true);
     expect(wrapper.text()).not.toContain('read-only');
-    expect(await openUserMenu(wrapper)).toEqual(['Settings & accounts', 'Sign in']);
+    expect(await openUserMenu(wrapper)).toEqual(['Settings', 'Sign in']);
     expect(wrapper.get('.user-panel').text()).toContain('Not signed in');
     expect(wrapper.get('.user-panel').text()).toContain('Visitors have admin access');
   });
@@ -135,7 +135,7 @@ describe('App with login', () => {
   it('shows administrators the settings and accounts page', async () => {
     authService.getSession.mockResolvedValue(session({ login_enabled: true, access: 'admin', user: { id: 'b', username: 'boss', role: 'admin' } }));
     const { wrapper } = await mountApp('/items');
-    expect(await openUserMenu(wrapper)).toEqual(['Settings & accounts', 'Sign out']);
+    expect(await openUserMenu(wrapper)).toEqual(['My account', 'Settings', 'Sign out']);
   });
 
   it('signs out from the circle and shows the sign-in form', async () => {
@@ -193,6 +193,11 @@ describe('App with login', () => {
     authService.getSession.mockResolvedValue(session());
     const admin = await mountApp('/items');
     expect(await menuLinks(admin.wrapper)).toContain('Backup & restore');
+    // The admin group sits below a divider, under its own heading
+    const panel = admin.wrapper.get('.settings-panel');
+    expect(panel.find('hr.admin-divider').exists()).toBe(true);
+    expect(panel.text()).toContain('Admin');
+    expect(panel.get('hr.admin-divider ~ .settings-link').text()).toBe('Backup & restore');
 
     resetAuth();
     authService.getSession.mockResolvedValue(WRITER);
@@ -200,5 +205,18 @@ describe('App with login', () => {
     const links = await menuLinks(writer.wrapper);
     expect(links).not.toContain('Backup & restore');
     expect(links).toContain('Categories');
+    // Without admin items there is no divider and no Admin heading
+    expect(writer.wrapper.find('hr.admin-divider').exists()).toBe(false);
+    expect(writer.wrapper.get('.settings-panel').text()).not.toContain('Admin');
+  });
+
+  it('shows the display name in the user menu, with the login name below it', async () => {
+    authService.getSession.mockResolvedValue(session({ login_enabled: true, access: 'write', user: { id: 'a', username: 'ann', display_name: 'Anna', role: 'write' } }));
+    const { wrapper } = await mountApp('/items');
+    expect(wrapper.get('.user-toggle .initial').text()).toBe('A');
+    expect(wrapper.get('.user-toggle').attributes('aria-label')).toBe('Account of Anna');
+    await openUserMenu(wrapper);
+    expect(wrapper.get('.user-name').text()).toBe('Anna');
+    expect(wrapper.get('.user-level').text()).toContain('ann · Write access');
   });
 });

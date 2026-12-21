@@ -135,7 +135,7 @@ const slugs = computed(() => {
 const categoryRoute = (category) => ({ name: 'items', params: { category: slugs.value.get(category.id) ?? slugify(category.name) } });
 
 const isManagePage = computed(() => route.name === 'locations' || route.name === 'manage');
-const isAccountPage = computed(() => route.name === 'settings' || route.name === 'login');
+const isAccountPage = computed(() => route.name === 'settings' || route.name === 'account' || route.name === 'login');
 
 const selectedCategory = computed(() => {
   const slug = route.params.category;

@@ -1,6 +1,7 @@
 import { initializeDatabase, isPostgresDB, closeDatabase, query, queryOne, exec, execMultiple, getDatabase, withDatabaseLock } from '../db.js';
 import { randomUUID } from 'crypto';
 import { createCustomCategorySchema } from './customCategories.js';
+import { addUserDisplayName } from './userDisplayName.js';
 import { migrateBuiltInCategories } from './builtinCategories.js';
 import dotenv from 'dotenv';
 
@@ -655,6 +656,7 @@ async function runMigrations() {
     }
 
     await createCustomCategorySchema();
+    await addUserDisplayName();
 
     // Cables has no old table, so its category is created here
     if (!(await queryOne(`SELECT id FROM categories WHERE name = ${isPostgresDB() ? '$1' : '?'}`, ['Cables']))) {

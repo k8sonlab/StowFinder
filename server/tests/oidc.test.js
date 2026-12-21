@@ -180,7 +180,7 @@ test('a signed-in user links a Google account, then signs in with it', async () 
   const ann = await signedIn('ann');
   const linked = await viaGoogle(ann, 'link', ANN);
   assert.equal(linked.status, 302);
-  assert.equal(linked.location, '/#/settings?oidc=linked');
+  assert.equal(linked.location, '/#/account?oidc=linked');
   assert.equal((await ann('GET', '/api/auth/session')).json.oidc.linked_email, 'ann@gmail.com');
   assert.ok(await Identity.find(issuer, ANN.sub));
 
@@ -246,7 +246,7 @@ test('linking needs a signed-in user, and a Google account can belong to only on
   await viaGoogle(ann, 'link', ANN);
   const bob = await signedIn('bob');
   const taken = await viaGoogle(bob, 'link', ANN);
-  assert.equal(taken.location, '/#/settings?oidc_error=google_taken');
+  assert.equal(taken.location, '/#/account?oidc_error=google_taken');
   assert.equal(await Identity.forUser((await User.getByUsername('bob')).id, issuer), null);
 
   // Linking a different Google account replaces the earlier link
@@ -261,7 +261,7 @@ test('the link only completes in the session that started it', async () => {
   const { code, state } = approve(start.location, ANN);
   await ann('POST', '/api/auth/logout', {});
   const result = await ann('GET', `/api/auth/oidc/callback?code=${code}&state=${state}`);
-  assert.equal(result.location, '/#/settings?oidc_error=login_first');
+  assert.equal(result.location, '/#/account?oidc_error=login_first');
   assert.equal(await Identity.find(issuer, ANN.sub), null);
 });
 
@@ -327,7 +327,7 @@ test('cancelling at Google, or Google being unreachable, ends back on the sign-i
     const start = await person('GET', '/api/auth/oidc/start?mode=login');
     assert.equal(start.location, '/#/login?error=google_failed');
     const link = await (await signedIn('ann'))('GET', '/api/auth/oidc/start?mode=link');
-    assert.equal(link.location, '/#/settings?oidc_error=google_failed');
+    assert.equal(link.location, '/#/account?oidc_error=google_failed');
   } finally {
     console.error = quiet;
   }

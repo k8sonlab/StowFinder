@@ -21,6 +21,15 @@
         {{ link.label }}
       </router-link>
 
+      <template v-if="adminLinks.length">
+        <hr class="admin-divider" />
+        <p class="settings-heading">Admin</p>
+        <router-link v-for="link in adminLinks" :key="link.label" :to="link.to" class="settings-link" exact-active-class="current" @click="close()">
+          <AppIcon :name="link.icon" />
+          {{ link.label }}
+        </router-link>
+      </template>
+
       <button v-if="canInstall" type="button" class="settings-link install" @click="install">
         <AppIcon name="download" />
         Install app
@@ -60,7 +69,10 @@ defineProps({
 const LINKS = [
   { label: 'Manage Locations', icon: 'pin', to: { name: 'locations' } },
   { label: 'Location photos', icon: 'image', to: { name: 'photos' } },
-  { label: 'Categories', icon: 'list', to: { name: 'manage', params: { section: 'categories' } } },
+  { label: 'Categories', icon: 'list', to: { name: 'manage', params: { section: 'categories' } } }
+];
+// Only for administrators: a backup hands out the whole database
+const ADMIN_LINKS = [
   { label: 'Backup & restore', icon: 'download', to: { name: 'manage', params: { section: 'backup' } } }
 ];
 const THEME_OPTIONS = [
@@ -70,8 +82,8 @@ const THEME_OPTIONS = [
 ];
 
 const { isAdmin } = useAuth();
-// Backups hand out the whole database, so only administrators get the link
-const links = computed(() => LINKS.filter((link) => isAdmin.value || link.to.params?.section !== 'backup'));
+const links = LINKS;
+const adminLinks = computed(() => (isAdmin.value ? ADMIN_LINKS : []));
 const { theme, setTheme } = useTheme();
 const { canInstall, promptInstall } = useInstallPrompt();
 const install = async () => {
