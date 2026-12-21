@@ -16,14 +16,16 @@ StowFinder 2.0 replaces the fixed item types with **categories you define yourse
 
 ### Upgrading a running PostgreSQL deployment
 
-The new version renames two tables, and a 1.x pod does not know the new names. With PostgreSQL the chart uses a rolling update, so for the moments before the old pods are replaced they answer requests with errors. For a clean switch, upgrade to zero backend pods first and then to your normal values:
+The new version renames two tables, and a 1.x pod does not know the new names. With PostgreSQL the chart uses a rolling update, so for the moments before the old pods are replaced they answer requests with errors. For a clean switch, first upgrade to zero backend pods and wait until the old ones are gone, then upgrade to your normal values:
 
 ```bash
-helm upgrade <release> oci://ghcr.io/k8sonlab/stowfinder --version <2.0 version> -f values.yaml --set backend.replicaCount=0
+helm upgrade <release> oci://ghcr.io/k8sonlab/stowfinder --version <2.0 version> -f values.yaml \
+  --set backend.replicaCount=0 --set backend.autoscaling.enabled=false --wait
+kubectl get pods   # no backend pod may be left, wait until they are all gone
 helm upgrade <release> oci://ghcr.io/k8sonlab/stowfinder --version <2.0 version> -f values.yaml
 ```
 
-(If you use the autoscaler, pause it for the first step.) If you skip this, the errors stop as soon as the new pods are ready. With several replicas starting together, only one runs the migration and the others wait for it.
+Turning the autoscaler off in the first step matters: with it on, the replica count you set is ignored. The second command brings it back with your normal values. If you skip this, the errors stop as soon as the new pods are ready. With several replicas starting together, only one runs the migration and the others wait for it.
 
 ## What changes in the app
 
