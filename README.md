@@ -19,6 +19,7 @@ A full-stack inventory management application with Node.js backend, PostgreSQL d
 | Document | For |
 | --- | --- |
 | [Installation guide](docs/INSTALL.md) | local, Docker Compose and Helm, configuration reference |
+| [Getting started](docs/GETTING-STARTED.md) | for everyone at home, no technical knowledge needed: finding and adding items, creating your own categories and fields |
 | [User guide](docs/USER-GUIDE.md) | using the app every day: adding items, categories and fields, locations and containers, photos, accounts, backups |
 | [Upgrading to 2.0](docs/UPGRADE-2.0.md) | what changes from 1.x, and what to do before you upgrade |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | running it on Kubernetes with Helm, Envoy Gateway, PostgreSQL |
