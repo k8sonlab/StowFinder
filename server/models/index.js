@@ -51,8 +51,8 @@ export class Item {
       SELECT i.*, c.name as category_name, b.box_name, b.storage_id, s.location, 'item' as source_type
       FROM items i
       LEFT JOIN categories c ON i.category_id = c.id
-      LEFT JOIN boxes b ON i.box_id = b.id
-      LEFT JOIN shelves s ON b.shelf_id = s.id
+      LEFT JOIN containers b ON i.box_id = b.id
+      LEFT JOIN locations s ON b.shelf_id = s.id
       WHERE i.item_type NOT IN ('RC Parts', 'Screws', 'Nuts', 'Bearings', 'Oils/Pastes') AND i.item_type != 'Other Items'
     `;
     const params = [];
@@ -89,8 +89,8 @@ export class Item {
     const sql = `SELECT i.*, c.name as category_name, b.box_name, b.storage_id, s.location
        FROM items i
        LEFT JOIN categories c ON i.category_id = c.id
-       LEFT JOIN boxes b ON i.box_id = b.id
-       LEFT JOIN shelves s ON b.shelf_id = s.id
+       LEFT JOIN containers b ON i.box_id = b.id
+       LEFT JOIN locations s ON b.shelf_id = s.id
        WHERE i.id = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [id]);
   }
@@ -228,7 +228,7 @@ export class Category {
 
 export class Shelf {
   static async getAll() {
-    return await query('SELECT * FROM shelves ORDER BY shelf_code');
+    return await query('SELECT * FROM locations ORDER BY shelf_code');
   }
 
   static async create(shelf_code, location, notes = '') {
@@ -238,23 +238,23 @@ export class Shelf {
 
     const id = uuidv4();
     const now = NOW();
-    const sql = `INSERT INTO shelves (id, shelf_code, location, notes, created_at) VALUES (${isPostgresDB() ? '$1, $2, $3, $4' : '?, ?, ?, ?'}, ${now})`;
+    const sql = `INSERT INTO locations (id, shelf_code, location, notes, created_at) VALUES (${isPostgresDB() ? '$1, $2, $3, $4' : '?, ?, ?, ?'}, ${now})`;
     await exec(sql, [id, shelf_code, location, notes]);
     return { id, shelf_code, location, notes };
   }
 
   static async getById(id) {
-    const sql = `SELECT * FROM shelves WHERE id = ${isPostgresDB() ? '$1' : '?'}`;
+    const sql = `SELECT * FROM locations WHERE id = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [id]);
   }
 
   static async getByCode(shelf_code) {
-    const sql = `SELECT * FROM shelves WHERE shelf_code = ${isPostgresDB() ? '$1' : '?'}`;
+    const sql = `SELECT * FROM locations WHERE shelf_code = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [shelf_code]);
   }
 
   static async update(id, { location = '', notes = '' }) {
-    const sql = `UPDATE shelves SET location = ${isPostgresDB() ? '$1' : '?'}, notes = ${isPostgresDB() ? '$2' : '?'} WHERE id = ${isPostgresDB() ? '$3' : '?'}`;
+    const sql = `UPDATE locations SET location = ${isPostgresDB() ? '$1' : '?'}, notes = ${isPostgresDB() ? '$2' : '?'} WHERE id = ${isPostgresDB() ? '$3' : '?'}`;
     await exec(sql, [location, notes, id]);
     return await Shelf.getById(id);
   }
@@ -266,13 +266,13 @@ export class Shelf {
     const shelf = await Shelf.getById(id);
     if (!shelf) return null;
     const code = String(new_code ?? '').trim();
-    if (!code) throw new Error('Shelf code is required');
+    if (!code) throw new Error('Location code is required');
     if (code === shelf.shelf_code) return { shelf, changes: [] };
 
     const clash = await Shelf.getByCode(code);
-    if (clash && clash.id !== id) throw new Error(`Shelf ${code} already exists`);
+    if (clash && clash.id !== id) throw new Error(`Location ${code} already exists`);
 
-    const boxes = await query(`SELECT * FROM boxes WHERE shelf_id = ${ph(1)}`, [id]);
+    const boxes = await query(`SELECT * FROM containers WHERE shelf_id = ${ph(1)}`, [id]);
     const renamed = boxes.map((box) => {
       const storage_id = box.storage_id && box.storage_id.startsWith(`${shelf.shelf_code}-`)
         ? code + box.storage_id.slice(shelf.shelf_code.length)
@@ -282,14 +282,14 @@ export class Shelf {
     });
     for (const box of renamed) {
       const taken = await Box.getByStorageId(box.storage_id);
-      if (taken && taken.shelf_id !== id) throw new Error(`Box ${box.storage_id} already exists`);
+      if (taken && taken.shelf_id !== id) throw new Error(`Container ${box.storage_id} already exists`);
     }
 
     // Two steps in a transaction-free store: rename the boxes first, then the shelf
     for (const box of renamed) {
-      await exec(`UPDATE boxes SET storage_id = ${ph(1)}, box_name = ${ph(2)} WHERE id = ${ph(3)}`, [box.storage_id, box.box_name, box.id]);
+      await exec(`UPDATE containers SET storage_id = ${ph(1)}, box_name = ${ph(2)} WHERE id = ${ph(3)}`, [box.storage_id, box.box_name, box.id]);
     }
-    await exec(`UPDATE shelves SET shelf_code = ${ph(1)} WHERE id = ${ph(2)}`, [code, id]);
+    await exec(`UPDATE locations SET shelf_code = ${ph(1)} WHERE id = ${ph(2)}`, [code, id]);
     const changes = boxes
       .map((box, i) => ({ old_storage_id: box.storage_id, new_storage_id: renamed[i].storage_id, box_name: renamed[i].box_name }))
       .sort((x, y) => x.old_storage_id.localeCompare(y.old_storage_id));
@@ -299,10 +299,10 @@ export class Shelf {
   // Move every box of a shelf to another shelf. Each box takes the next free number on the target;
   // the source shelf stays (empty). Returns the old -> new labels so the boxes can be relabelled.
   static async moveBoxes(from_id, to_id) {
-    if (from_id === to_id) throw new Error('Choose a different shelf');
+    if (from_id === to_id) throw new Error('Choose a different location');
     const from = await Shelf.getById(from_id);
     if (!from) return null;
-    if (!(await Shelf.getById(to_id))) throw new Error('Target shelf not found');
+    if (!(await Shelf.getById(to_id))) throw new Error('Target location not found');
     const changes = [];
     for (const box of await Box.getByShelfId(from_id)) {
       const moved = await Box.move(box.id, to_id);
@@ -316,9 +316,9 @@ export class Shelf {
     const ph = isPostgresDB() ? '$1' : '?';
     const shelf = await Shelf.getById(id);
     if (!shelf) return null;
-    const row = await queryOne(`SELECT COUNT(*) AS count FROM boxes WHERE shelf_id = ${ph}`, [id]);
-    if (Number(row?.count) > 0) throw new Error('Cannot delete a shelf that still has boxes. Delete or move its boxes first.');
-    await exec(`DELETE FROM shelves WHERE id = ${ph}`, [id]);
+    const row = await queryOne(`SELECT COUNT(*) AS count FROM containers WHERE shelf_id = ${ph}`, [id]);
+    if (Number(row?.count) > 0) throw new Error('Cannot delete a location that still has containers. Delete or move its containers first.');
+    await exec(`DELETE FROM locations WHERE id = ${ph}`, [id]);
     return { id };
   }
 }
@@ -329,12 +329,12 @@ const BOX_ITEM_COUNT = '(SELECT COUNT(*) FROM entries WHERE container_id = b.id)
 
 export class Box {
   static async getAll() {
-    const sql = `SELECT b.*, ${BOX_ITEM_COUNT}, s.shelf_code, s.location FROM boxes b LEFT JOIN shelves s ON b.shelf_id = s.id ORDER BY b.storage_id`;
+    const sql = `SELECT b.*, ${BOX_ITEM_COUNT}, s.shelf_code, s.location FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id ORDER BY b.storage_id`;
     return await query(sql);
   }
 
   static async getByShelfId(shelf_id) {
-    const sql = `SELECT b.*, ${BOX_ITEM_COUNT}, s.shelf_code FROM boxes b LEFT JOIN shelves s ON b.shelf_id = s.id WHERE b.shelf_id = ${isPostgresDB() ? '$1' : '?'} ORDER BY b.storage_id`;
+    const sql = `SELECT b.*, ${BOX_ITEM_COUNT}, s.shelf_code FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id WHERE b.shelf_id = ${isPostgresDB() ? '$1' : '?'} ORDER BY b.storage_id`;
     return await query(sql, [shelf_id]);
   }
 
@@ -346,7 +346,7 @@ export class Box {
     if (!finalStorageId) {
       // Get shelf info
       const shelf = await Shelf.getById(shelf_id);
-      if (!shelf) throw new Error('Shelf not found');
+      if (!shelf) throw new Error('Location not found');
       
       finalStorageId = await Box.nextStorageId(shelf);
       finalBoxName = finalBoxName || finalStorageId;
@@ -358,20 +358,20 @@ export class Box {
 
     const id = uuidv4();
     const now = NOW();
-    const sql = `INSERT INTO boxes (id, shelf_id, storage_id, box_name, box_type, created_at) VALUES (${isPostgresDB() ? '$1, $2, $3, $4, $5' : '?, ?, ?, ?, ?'}, ${now})`;
+    const sql = `INSERT INTO containers (id, shelf_id, storage_id, box_name, box_type, created_at) VALUES (${isPostgresDB() ? '$1, $2, $3, $4, $5' : '?, ?, ?, ?, ?'}, ${now})`;
     await exec(sql, [id, shelf_id, finalStorageId, finalBoxName, box_type]);
     return { id, shelf_id, storage_id: finalStorageId, box_name: finalBoxName, box_type };
   }
 
   static async getByStorageId(storage_id) {
-    const sql = `SELECT * FROM boxes WHERE storage_id = ${isPostgresDB() ? '$1' : '?'}`;
+    const sql = `SELECT * FROM containers WHERE storage_id = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [storage_id]);
   }
 
   static async update(id, { box_name = '', box_type = '' }) {
-    const sql = `UPDATE boxes SET box_name = ${isPostgresDB() ? '$1' : '?'}, box_type = ${isPostgresDB() ? '$2' : '?'} WHERE id = ${isPostgresDB() ? '$3' : '?'}`;
+    const sql = `UPDATE containers SET box_name = ${isPostgresDB() ? '$1' : '?'}, box_type = ${isPostgresDB() ? '$2' : '?'} WHERE id = ${isPostgresDB() ? '$3' : '?'}`;
     await exec(sql, [box_name, box_type, id]);
-    return await queryOne(`SELECT b.*, s.shelf_code, s.location FROM boxes b LEFT JOIN shelves s ON b.shelf_id = s.id WHERE b.id = ${isPostgresDB() ? '$1' : '?'}`, [id]);
+    return await queryOne(`SELECT b.*, s.shelf_code, s.location FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id WHERE b.id = ${isPostgresDB() ? '$1' : '?'}`, [id]);
   }
 
   // Lowest free box number on a shelf: B01, B03 exist -> B02; B01..B03 exist -> B04
@@ -388,10 +388,10 @@ export class Box {
   // (e.g. S01-B03 -> T01-B05). Items reference the box by id, so they follow automatically.
   static async move(id, target_shelf_id) {
     const ph = (n) => (isPostgresDB() ? `$${n}` : '?');
-    const box = await queryOne(`SELECT * FROM boxes WHERE id = ${ph(1)}`, [id]);
+    const box = await queryOne(`SELECT * FROM containers WHERE id = ${ph(1)}`, [id]);
     if (!box) return null;
     const shelf = await Shelf.getById(target_shelf_id);
-    if (!shelf) throw new Error('Target shelf not found');
+    if (!shelf) throw new Error('Target location not found');
     if (box.shelf_id === shelf.id) return await Box.getWithShelf(id);
 
     const storage_id = await Box.nextStorageId(shelf);
@@ -399,14 +399,14 @@ export class Box {
     // Keep auto-generated names in sync with the new number; custom names are left alone
     const box_name = !box.box_name || box.box_name === box.storage_id ? storage_id : box.box_name;
     await exec(
-      `UPDATE boxes SET shelf_id = ${ph(1)}, storage_id = ${ph(2)}, box_name = ${ph(3)} WHERE id = ${ph(4)}`,
+      `UPDATE containers SET shelf_id = ${ph(1)}, storage_id = ${ph(2)}, box_name = ${ph(3)} WHERE id = ${ph(4)}`,
       [shelf.id, storage_id, box_name, id]
     );
     return await Box.getWithShelf(id);
   }
 
   static async getWithShelf(id) {
-    return await queryOne(`SELECT b.*, s.shelf_code, s.location FROM boxes b LEFT JOIN shelves s ON b.shelf_id = s.id WHERE b.id = ${isPostgresDB() ? '$1' : '?'}`, [id]);
+    return await queryOne(`SELECT b.*, s.shelf_code, s.location FROM containers b LEFT JOIN locations s ON b.shelf_id = s.id WHERE b.id = ${isPostgresDB() ? '$1' : '?'}`, [id]);
   }
 
   static async delete(id) {
@@ -417,7 +417,7 @@ export class Box {
       { sql: `UPDATE entries SET container_id = NULL WHERE container_id = ${mark}`, params: [id] },
       // The old tables keep their rows for one release; they must not hold the box back
       ...OLD_BOX_ITEM_TABLES.map((table) => ({ sql: `UPDATE ${table} SET box_id = NULL WHERE box_id = ${mark}`, params: [id] })),
-      { sql: `DELETE FROM boxes WHERE id = ${mark}`, params: [id] }
+      { sql: `DELETE FROM containers WHERE id = ${mark}`, params: [id] }
     ]));
     return { id };
   }
@@ -464,8 +464,8 @@ export class RCPart {
     let sql = `
       SELECT r.*, b.box_name, b.storage_id, s.location, 'rc_part' as source_type
       FROM rc_parts r
-      LEFT JOIN boxes b ON r.box_id = b.id
-      LEFT JOIN shelves s ON b.shelf_id = s.id
+      LEFT JOIN containers b ON r.box_id = b.id
+      LEFT JOIN locations s ON b.shelf_id = s.id
       WHERE 1=1
     `;
     const params = [];
@@ -498,8 +498,8 @@ export class RCPart {
   static async getById(id) {
     const sql = `SELECT r.*, b.box_name, b.storage_id, s.location
        FROM rc_parts r
-       LEFT JOIN boxes b ON r.box_id = b.id
-       LEFT JOIN shelves s ON b.shelf_id = s.id
+       LEFT JOIN containers b ON r.box_id = b.id
+       LEFT JOIN locations s ON b.shelf_id = s.id
        WHERE r.id = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [id]);
   }
@@ -668,8 +668,8 @@ export class Screw {
     let sql = `
       SELECT s.*, b.box_name, b.storage_id, sh.location, 'screw' as source_type
       FROM screws s
-      LEFT JOIN boxes b ON s.box_id = b.id
-      LEFT JOIN shelves sh ON b.shelf_id = sh.id
+      LEFT JOIN containers b ON s.box_id = b.id
+      LEFT JOIN locations sh ON b.shelf_id = sh.id
       WHERE 1=1
     `;
     const params = [];
@@ -707,8 +707,8 @@ export class Screw {
   static async getById(id) {
     const sql = `SELECT s.*, b.box_name, b.storage_id, sh.location
        FROM screws s
-       LEFT JOIN boxes b ON s.box_id = b.id
-       LEFT JOIN shelves sh ON b.shelf_id = sh.id
+       LEFT JOIN containers b ON s.box_id = b.id
+       LEFT JOIN locations sh ON b.shelf_id = sh.id
        WHERE s.id = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [id]);
   }
@@ -759,8 +759,8 @@ export class Nut {
     let sql = `
       SELECT n.*, b.box_name, b.storage_id, sh.location, 'nut' as source_type
       FROM nuts n
-      LEFT JOIN boxes b ON n.box_id = b.id
-      LEFT JOIN shelves sh ON b.shelf_id = sh.id
+      LEFT JOIN containers b ON n.box_id = b.id
+      LEFT JOIN locations sh ON b.shelf_id = sh.id
       WHERE 1=1
     `;
     const params = [];
@@ -794,8 +794,8 @@ export class Nut {
   static async getById(id) {
     const sql = `SELECT n.*, b.box_name, b.storage_id, sh.location
        FROM nuts n
-       LEFT JOIN boxes b ON n.box_id = b.id
-       LEFT JOIN shelves sh ON b.shelf_id = sh.id
+       LEFT JOIN containers b ON n.box_id = b.id
+       LEFT JOIN locations sh ON b.shelf_id = sh.id
        WHERE n.id = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [id]);
   }
@@ -846,8 +846,8 @@ export class Bearing {
     let sql = `
       SELECT b.*, bo.box_name, bo.storage_id, sh.location, 'bearing' as source_type
       FROM bearings b
-      LEFT JOIN boxes bo ON b.box_id = bo.id
-      LEFT JOIN shelves sh ON bo.shelf_id = sh.id
+      LEFT JOIN containers bo ON b.box_id = bo.id
+      LEFT JOIN locations sh ON bo.shelf_id = sh.id
       WHERE 1=1
     `;
     const params = [];
@@ -880,8 +880,8 @@ export class Bearing {
   static async getById(id) {
     const sql = `SELECT b.*, bo.box_name, bo.storage_id, sh.location
        FROM bearings b
-       LEFT JOIN boxes bo ON b.box_id = bo.id
-       LEFT JOIN shelves sh ON bo.shelf_id = sh.id
+       LEFT JOIN containers bo ON b.box_id = bo.id
+       LEFT JOIN locations sh ON bo.shelf_id = sh.id
        WHERE b.id = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [id]);
   }
@@ -932,8 +932,8 @@ export class OilPaste {
     let sql = `
       SELECT o.*, bo.box_name, bo.storage_id, sh.location, 'oil_paste' as source_type
       FROM oil_pastes o
-      LEFT JOIN boxes bo ON o.box_id = bo.id
-      LEFT JOIN shelves sh ON bo.shelf_id = sh.id
+      LEFT JOIN containers bo ON o.box_id = bo.id
+      LEFT JOIN locations sh ON bo.shelf_id = sh.id
       WHERE 1=1
     `;
     const params = [];
@@ -977,8 +977,8 @@ export class OilPaste {
   static async getById(id) {
     const sql = `SELECT o.*, bo.box_name, bo.storage_id, sh.location
        FROM oil_pastes o
-       LEFT JOIN boxes bo ON o.box_id = bo.id
-       LEFT JOIN shelves sh ON bo.shelf_id = sh.id
+       LEFT JOIN containers bo ON o.box_id = bo.id
+       LEFT JOIN locations sh ON bo.shelf_id = sh.id
        WHERE o.id = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [id]);
   }
@@ -1029,8 +1029,8 @@ export class Battery {
     let sql = `
       SELECT b.*, bo.box_name, bo.storage_id, sh.location, 'battery' as source_type
       FROM batteries b
-      LEFT JOIN boxes bo ON b.box_id = bo.id
-      LEFT JOIN shelves sh ON bo.shelf_id = sh.id
+      LEFT JOIN containers bo ON b.box_id = bo.id
+      LEFT JOIN locations sh ON bo.shelf_id = sh.id
       WHERE 1=1
     `;
     const params = [];
@@ -1074,8 +1074,8 @@ export class Battery {
   static async getById(id) {
     const sql = `SELECT b.*, bo.box_name, bo.storage_id, sh.location
        FROM batteries b
-       LEFT JOIN boxes bo ON b.box_id = bo.id
-       LEFT JOIN shelves sh ON bo.shelf_id = sh.id
+       LEFT JOIN containers bo ON b.box_id = bo.id
+       LEFT JOIN locations sh ON bo.shelf_id = sh.id
        WHERE b.id = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [id]);
   }
@@ -1144,8 +1144,8 @@ export class OtherItem {
     let sql = `
       SELECT o.*, bo.box_name, bo.storage_id, sh.location, 'other_item' as source_type
       FROM other_items o
-      LEFT JOIN boxes bo ON o.box_id = bo.id
-      LEFT JOIN shelves sh ON bo.shelf_id = sh.id
+      LEFT JOIN containers bo ON o.box_id = bo.id
+      LEFT JOIN locations sh ON bo.shelf_id = sh.id
       WHERE 1=1
     `;
     const params = [];
@@ -1179,8 +1179,8 @@ export class OtherItem {
     const sql = `
       SELECT o.*, bo.box_name, bo.storage_id, sh.location, 'other_item' as source_type
       FROM other_items o
-      LEFT JOIN boxes bo ON o.box_id = bo.id
-      LEFT JOIN shelves sh ON bo.shelf_id = sh.id
+      LEFT JOIN containers bo ON o.box_id = bo.id
+      LEFT JOIN locations sh ON bo.shelf_id = sh.id
       WHERE o.id = ${isPostgresDB() ? '$1' : '?'}
     `;
     return await queryOne(sql, [id]);
@@ -1234,8 +1234,8 @@ export class Cable {
     let sql = `
       SELECT c.*, b.box_name, b.storage_id, sh.location, 'cable' as source_type
       FROM cables c
-      LEFT JOIN boxes b ON c.box_id = b.id
-      LEFT JOIN shelves sh ON b.shelf_id = sh.id
+      LEFT JOIN containers b ON c.box_id = b.id
+      LEFT JOIN locations sh ON b.shelf_id = sh.id
       WHERE 1=1
     `;
     const params = [];
@@ -1264,8 +1264,8 @@ export class Cable {
   static async getById(id) {
     const sql = `SELECT c.*, b.box_name, b.storage_id, sh.location, 'cable' as source_type
        FROM cables c
-       LEFT JOIN boxes b ON c.box_id = b.id
-       LEFT JOIN shelves sh ON b.shelf_id = sh.id
+       LEFT JOIN containers b ON c.box_id = b.id
+       LEFT JOIN locations sh ON b.shelf_id = sh.id
        WHERE c.id = ${isPostgresDB() ? '$1' : '?'}`;
     return await queryOne(sql, [id]);
   }
@@ -1308,8 +1308,8 @@ export class WasherBearing {
       SELECT wb.*, c.name as category_name, b.box_name, b.storage_id, s.location, 'washer_bearing' as source_type
       FROM washers_bearings wb
       LEFT JOIN categories c ON wb.category_id = c.id
-      LEFT JOIN boxes b ON wb.box_id = b.id
-      LEFT JOIN shelves s ON b.shelf_id = s.id
+      LEFT JOIN containers b ON wb.box_id = b.id
+      LEFT JOIN locations s ON b.shelf_id = s.id
       WHERE 1=1
     `;
     const params = [];
@@ -1354,8 +1354,8 @@ export class WasherBearing {
     const sql = `SELECT wb.*, c.name as category_name, b.box_name, b.storage_id, s.location
        FROM washers_bearings wb
        LEFT JOIN categories c ON wb.category_id = c.id
-       LEFT JOIN boxes b ON wb.box_id = b.id
-       LEFT JOIN shelves s ON b.shelf_id = s.id
+       LEFT JOIN containers b ON wb.box_id = b.id
+       LEFT JOIN locations s ON b.shelf_id = s.id
        WHERE wb.id = ${isPostgresDB() ? '$1' : '?'}`;
 
     const row = await queryOne(sql, [id]);

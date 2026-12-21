@@ -85,8 +85,8 @@ test('a fresh database gets the built-in categories with their fields and option
 });
 
 test('old rows become entries that keep their id, container, quantity and notes', async () => {
-  await insert('shelves', { id: ids.shelf, shelf_code: 'S1', location: 'Garage' });
-  await insert('boxes', { id: ids.box, shelf_id: ids.shelf, storage_id: 'BX-1', box_name: 'Small parts' });
+  await insert('locations', { id: ids.shelf, shelf_code: 'S1', location: 'Garage' });
+  await insert('containers', { id: ids.box, shelf_id: ids.shelf, storage_id: 'BX-1', box_name: 'Small parts' });
   await insert('catalog_enums', { id: uuid(), enum_type: 'screw_size', value: 'M3' });
   await insert('catalog_enums', { id: uuid(), enum_type: 'screw_size', value: 'M4' });
   await insert('catalog_enums', { id: uuid(), enum_type: 'battery_company', value: 'Duracell' });

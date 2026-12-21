@@ -79,7 +79,7 @@ test('failed attempts are recorded with the reason, including refused content ty
   assert.equal(lastAudit().action, 'box.move');
   assert.equal(lastAudit().outcome, 'failure');
   assert.equal(lastAudit().status, 404);
-  assert.equal(lastAudit().reason, 'Box not found');
+  assert.equal(lastAudit().reason, 'Container not found');
   assert.equal(lastAudit().details.to_shelf_id, 's');
 
   const refused = await fetch(`${base}/api/backup/restore`, { method: 'POST', headers: { 'content-type': 'text/plain', origin: 'https://evil.example' }, body: 'x' });

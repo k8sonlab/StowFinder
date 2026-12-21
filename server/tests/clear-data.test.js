@@ -20,11 +20,11 @@ test('clear modes cover every table, respect foreign keys and roll back failed c
   const db = getDatabase();
   db.exec('PRAGMA foreign_keys = ON');
   const tables = ['entry_values', 'entries', 'category_field_options', 'category_fields', 'items', 'rc_parts', 'screws', 'nuts', 'bearings', 'washers_bearings',
-    'oil_pastes', 'batteries', 'other_items', 'cables', 'boxes', 'shelves', 'categories', 'catalog_enums'];
+    'oil_pastes', 'batteries', 'other_items', 'cables', 'containers', 'locations', 'categories', 'catalog_enums'];
   const seed = () => {
     db.exec(`
-      INSERT INTO shelves (id, shelf_code, location) VALUES ('s', 'S1', 'Test');
-      INSERT INTO boxes (id, shelf_id, storage_id) VALUES ('b', 's', 'S1-B01');
+      INSERT INTO locations (id, shelf_code, location) VALUES ('s', 'S1', 'Test');
+      INSERT INTO containers (id, shelf_id, storage_id) VALUES ('b', 's', 'S1-B01');
       INSERT INTO categories (id, name) VALUES ('c', 'Test');
       INSERT INTO catalog_enums (id, enum_type, value) VALUES ('e', 'test', 'Test');
       INSERT INTO items (id, name, item_type, box_id, category_id) VALUES ('i', 'Test', 'Other', 'b', 'c');
@@ -42,7 +42,7 @@ test('clear modes cover every table, respect foreign keys and roll back failed c
   const count = table => db.exec(`SELECT COUNT(*) FROM ${table}`)[0].values[0][0];
   seed();
   await clearApplicationData({ preserveLocations: true });
-  for (const table of tables) assert.equal(count(table), ['boxes', 'shelves'].includes(table) ? 1 : 0, table);
+  for (const table of tables) assert.equal(count(table), ['containers', 'locations'].includes(table) ? 1 : 0, table);
   await clearApplicationData();
   for (const table of tables) assert.equal(count(table), 0, table);
   seed();

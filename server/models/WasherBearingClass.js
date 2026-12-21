@@ -6,8 +6,8 @@ export class WasherBearing {
       SELECT wb.*, c.name as category_name, b.box_name, b.storage_id, s.location, 'washer_bearing' as source_type
       FROM washers_bearings wb
       LEFT JOIN categories c ON wb.category_id = c.id
-      LEFT JOIN boxes b ON wb.box_id = b.id
-      LEFT JOIN shelves s ON b.shelf_id = s.id
+      LEFT JOIN containers b ON wb.box_id = b.id
+      LEFT JOIN locations s ON b.shelf_id = s.id
       WHERE 1=1
     `;
     const params = [];
@@ -56,8 +56,8 @@ export class WasherBearing {
     const sql = `SELECT wb.*, c.name as category_name, b.box_name, b.storage_id, s.location
        FROM washers_bearings wb
        LEFT JOIN categories c ON wb.category_id = c.id
-       LEFT JOIN boxes b ON wb.box_id = b.id
-       LEFT JOIN shelves s ON b.shelf_id = s.id
+       LEFT JOIN containers b ON wb.box_id = b.id
+       LEFT JOIN locations s ON b.shelf_id = s.id
        WHERE wb.id = ${isPostgresDB() ? '$1' : '?'}`;
 
     const row = await queryOne(sql, [id]);

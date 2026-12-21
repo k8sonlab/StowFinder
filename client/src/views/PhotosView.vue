@@ -1,7 +1,7 @@
 <template>
   <div class="photos-view">
     <h1>Location photos</h1>
-    <p class="intro">Upload a photo of a wall or shelf unit, then draw a square on it for each shelf or box. Tap a square later to jump straight to what is stored there.</p>
+    <p class="intro">Upload a photo of a wall or shelf unit, then draw a square on it for each location or container. Tap a square later to jump straight to what is stored there.</p>
 
     <form v-if="canWrite" class="upload" @submit.prevent="upload">
       <label class="file-pick">
@@ -82,7 +82,7 @@ const remove = async (photo) => {
   const name = photo.caption || 'this photo';
   const confirmed = await confirmAction({
     title: `Delete "${name}"?`,
-    message: photo.hotspot_count ? `Its ${photo.hotspot_count} squares are deleted too. Shelves and boxes are not affected.` : 'This cannot be undone.'
+    message: photo.hotspot_count ? `Its ${photo.hotspot_count} squares are deleted too. Locations and containers are not affected.` : 'This cannot be undone.'
   });
   if (!confirmed) return;
   try {

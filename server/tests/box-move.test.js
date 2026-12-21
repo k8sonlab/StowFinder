@@ -110,7 +110,7 @@ test('renaming a shelf renumbers its boxes; empty shelves can be deleted', async
   assert.equal(two.storage_id, 'RS21-B02');
   assert.equal(two.box_name, 'Custom name');
 
-  await assert.rejects(Shelf.delete(shelf.id), /still has boxes/);
+  await assert.rejects(Shelf.delete(shelf.id), /still has containers/);
   await Box.delete(b1.id);
   await Box.delete(b2.id);
   assert.deepEqual(await Shelf.delete(shelf.id), { id: shelf.id });

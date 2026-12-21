@@ -255,7 +255,7 @@ export async function migrateBuiltInCategories({ force = false, rebuild = false 
   const copy = force || firstRun;
   const existingIds = copy && !firstRun ? new Set((await query('SELECT id FROM entries')).map((entry) => entry.id)) : new Set();
   const categoryIds = [];
-  const boxIds = new Set((await query('SELECT id FROM boxes')).map((box) => box.id));
+  const boxIds = new Set((await query('SELECT id FROM containers')).map((box) => box.id));
   const seen = new Set();
   const statements = [];
   const summary = {};

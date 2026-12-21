@@ -45,8 +45,8 @@
             <label>
               <span>Links to</span>
               <select :value="selected.target_type" @change="setType($event.target.value)">
-                <option value="shelf">Shelf</option>
-                <option value="box">Box</option>
+                <option value="shelf">Location</option>
+                <option value="box">Container</option>
                 <option value="none">Label only</option>
               </select>
             </label>
@@ -110,7 +110,7 @@ const route = useRoute();
 const router = useRouter();
 const { canWrite } = useAuth();
 
-const TYPE_NAMES = { shelf: 'Shelf', box: 'Box', photo: 'Photo' };
+const TYPE_NAMES = { shelf: 'Location', box: 'Container', photo: 'Photo' };
 
 const photo = ref(null);
 const loading = ref(true);
@@ -171,7 +171,7 @@ const loadTargets = async () => {
     boxes.value = (b.data || []).slice().sort((a, c) => a.storage_id.localeCompare(c.storage_id, undefined, { numeric: true }));
     photos.value = p.data || [];
   } catch (failure) {
-    notifyError(errorMessage(failure, 'Could not load shelves and boxes.'));
+    notifyError(errorMessage(failure, 'Could not load locations and containers.'));
   }
 };
 

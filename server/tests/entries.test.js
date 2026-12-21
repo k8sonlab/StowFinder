@@ -404,7 +404,7 @@ test('backups carry categories, fields, options and items, and old backups still
 test('a 1.x backup restores its old items as entries, and a v2 backup never brings back deleted items', async () => {
   await runMigrations();
   const legacy = JSON.parse(JSON.stringify(await createBackup()));
-  assert.equal(legacy.version, 3);
+  assert.equal(legacy.version, 4);
   for (const table of ['category_fields', 'category_field_options', 'entries', 'entry_values']) delete legacy.tables[table];
   legacy.version = 1;
   const batteryId = '11111111-1111-4111-8111-111111111111';
@@ -734,4 +734,37 @@ test('a transaction statement can verify its result and roll everything back whe
   await exec(`DELETE FROM categories WHERE name = '${marker}'`);
   // A statement that returns no row is verified against an empty row
   await execTransaction([{ sql: `SELECT id FROM categories WHERE name = '${marker}'`, params: [], verify: (row) => (row.id === undefined ? null : new Error('unexpected')) }]);
+});
+
+test('an install from before v2 gets its shelves and boxes renamed to locations and containers, keeping the rows', async () => {
+  await runMigrations();
+  await clearApplicationData();
+  await exec("INSERT INTO locations (id, shelf_code, location) VALUES ('11111111-1111-4111-8111-aaaaaaaaaaaa', 'OLD', 'Attic')");
+  await exec("INSERT INTO containers (id, shelf_id, storage_id) VALUES ('11111111-1111-4111-8111-bbbbbbbbbbbb', '11111111-1111-4111-8111-aaaaaaaaaaaa', 'OLD-B01')");
+  // Make the database look like 1.x: the tables carry their old names
+  await exec('ALTER TABLE containers RENAME TO boxes');
+  await exec('ALTER TABLE locations RENAME TO shelves');
+  await runMigrations();
+  assert.deepEqual((await query('SELECT shelf_code FROM locations')).map((row) => row.shelf_code), ['OLD']);
+  assert.deepEqual((await query('SELECT storage_id, shelf_id FROM containers')).map((row) => [row.storage_id, row.shelf_id]), [['OLD-B01', '11111111-1111-4111-8111-aaaaaaaaaaaa']]);
+  await assert.rejects(query('SELECT id FROM shelves'));
+  await assert.rejects(query('SELECT id FROM boxes'));
+  // Running the migrations again changes nothing
+  await runMigrations();
+  assert.equal((await query('SELECT id FROM containers')).length, 1);
+  assert.equal((await ok('GET', '/locations/boxes')).length, 1);
+});
+
+test('a backup made before 2.0 with the old table names restores into locations and containers', async () => {
+  await runMigrations();
+  await clearApplicationData();
+  const backup = JSON.parse(JSON.stringify(await createBackup()));
+  backup.version = 3;
+  backup.tables.shelves = [{ id: '22222222-2222-4222-8222-aaaaaaaaaaaa', shelf_code: 'BAK', location: 'Cellar', notes: null }];
+  backup.tables.boxes = [{ id: '22222222-2222-4222-8222-bbbbbbbbbbbb', shelf_id: '22222222-2222-4222-8222-aaaaaaaaaaaa', storage_id: 'BAK-B01' }];
+  delete backup.tables.locations;
+  delete backup.tables.containers;
+  await restoreBackup(parseBackup(Buffer.from(JSON.stringify(backup))));
+  assert.deepEqual((await query('SELECT shelf_code FROM locations')).map((row) => row.shelf_code), ['BAK']);
+  assert.deepEqual((await query('SELECT storage_id FROM containers')).map((row) => row.storage_id), ['BAK-B01']);
 });
