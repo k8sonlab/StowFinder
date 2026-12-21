@@ -46,7 +46,7 @@ A field has a `type` of `text`, `dropdown`, `boolean`, `expiry`, `integer` or `d
 | `POST /api/fields/:id/options` | add a dropdown value (`value`) |
 | `PUT /api/fields/options/:optionId` | rename a value (items using it follow) or change `sort_order` |
 | `DELETE /api/fields/options/:optionId` | remove a value; `409` and `in_use` while items use it unless `?force=true`, which clears it from them |
-| `GET /api/entries` | list; filters `category_id`, `container_id` and `search` (notes, every field value, category, container) |
+| `GET /api/entries` | list; filters `category_id`, `container_id` and `search` (notes, every field value, category, container; space-separated words are ANDed, each may match any of them, `"quoted text"` matches as a phrase, at most 10 terms) |
 | `GET /api/entries/:id` | one item |
 | `POST /api/entries` | create: `category_id`, optional `quantity`, `notes`, `container_id`, and `values` as an object keyed by field key |
 | `PUT /api/entries/:id` | change what is sent; in `values` a blank value clears that field; the category cannot change |

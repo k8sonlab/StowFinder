@@ -18,7 +18,7 @@ Items belong to a **category**. StowFinder starts with Screws, Nuts, Bearings, W
 
 The **Items** page has the categories in a list on the left (on a phone, under **☰ Categories**), each with its own emoji. **All** shows every item. Each category shows the columns that matter for that kind of part.
 
-- **Search** across all categories by name, size, model, notes and other parameters. Results appear shortly after you stop typing; press Enter to search at once.
+- **Search** across all categories by name, size, model, notes and other parameters. Results appear shortly after you stop typing; press Enter to search at once. Type several words and every word must match, each in any field, the notes, the category or the container (`torch 2450` finds an item with "torch" in its name and 2450 in a value). Put words in double quotes to match them as one phrase (`"for the"`).
 - **Sort** by clicking a column heading, and page through long lists at the bottom.
 - The container column shows where the item is stored; use it to go straight to the location.
 
@@ -103,7 +103,7 @@ Open the site in Chrome over HTTPS, then cog menu → **Install app** (or Chrome
 | "Offline" notice | Check the connection; data is never cached |
 | Can't edit / no Backup tab | Your account level is Read, or you are not an administrator |
 | A quantity edit is rejected | Someone else changed it; review the new value and save again |
-| Search finds nothing | Search is case-insensitive; try a shorter term or another category |
+| Search finds nothing | Search is case-insensitive and every word must match; try fewer words or a shorter term |
 
 ## Locked out?
 
