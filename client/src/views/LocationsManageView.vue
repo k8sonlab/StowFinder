@@ -569,7 +569,8 @@ onMounted(async () => {
   padding-bottom: 10px;
 }
 
-.types-section .item-content { display: flex; align-items: center; gap: 8px; }
+.types-section .item-content { flex-direction: row; align-items: center; gap: 8px; }
+.types-section .item-content small { margin-top: 0; }
 .type-code {
   display: inline-grid;
   place-items: center;
@@ -580,7 +581,9 @@ onMounted(async () => {
   color: var(--accent);
   font-weight: 700;
 }
-.manage-form .code-input, .code-input { flex: 0 0 56px; min-width: 56px; width: 56px; text-align: center; text-transform: uppercase; }
+.manage-form .code-input, .types-section .edit-row .code-input { flex: 0 0 56px; min-width: 56px; width: 56px; text-align: center; text-transform: uppercase; }
+.manage-item .edit-row { flex-wrap: wrap; }
+.edit-row .type-change input { flex: none; padding: 0; }
 .type-change { display: flex; flex-direction: column; gap: 4px; flex-basis: 100%; font-size: 0.9rem; }
 .type-change label { display: flex; align-items: center; gap: 6px; }
 .type-change .warning { background: var(--warning-soft); color: var(--warning); border-radius: var(--radius-sm); padding: 8px 10px; margin: 4px 0 0; }
