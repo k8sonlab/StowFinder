@@ -187,6 +187,9 @@ export const authService = {
   logout() {
     return api.post('/auth/logout', {});
   },
+  updateProfile(display_name) {
+    return api.put('/auth/profile', { display_name });
+  },
   changePassword(current_password, new_password) {
     return api.post('/auth/password', { current_password, new_password });
   },

@@ -178,7 +178,7 @@ test('signing in sets a long-lived, httpOnly, same-site cookie that keeps you si
   const browser = client();
   const login = await browser('POST', '/api/auth/login', { username: ' BOSS ', password: PASSWORD });
   assert.equal(login.status, 200);
-  assert.deepEqual(Object.keys(login.json.user).sort(), ['id', 'role', 'username']);
+  assert.deepEqual(Object.keys(login.json.user).sort(), ['display_name', 'id', 'role', 'username']);
   assert.equal(login.json.user.username, 'boss');
   assert.match(login.setCookie, /HttpOnly/);
   assert.match(login.setCookie, /SameSite=Lax/);
@@ -442,7 +442,7 @@ test('first run: the session says setup is needed, and the first administrator c
 
   const created = await browser('POST', '/api/auth/setup', { username: ' Owner ', password: PASSWORD });
   assert.equal(created.status, 201);
-  assert.deepEqual(created.json.user, { id: created.json.user.id, username: 'owner', role: 'admin' });
+  assert.deepEqual(created.json.user, { id: created.json.user.id, username: 'owner', display_name: '', role: 'admin' });
   assert.ok(created.setCookie.startsWith(auth.COOKIE_NAME));
 
   const session = (await browser('GET', '/api/auth/session')).json;
@@ -472,4 +472,24 @@ test('first run: setup checks the username and password, and needs a JSON body',
   assert.equal((await browser('POST', '/api/auth/setup', { username: 'owner', password: 'short' })).status, 400);
   assert.equal((await browser('POST', '/api/auth/setup', undefined)).status, 415);
   assert.equal(await User.count(), 0);
+});
+
+test('you can set the name shown for your account, and it comes back with the session', async () => {
+  const browser = await loginAs('boss', 'admin');
+  assert.equal((await browser('GET', '/api/auth/session')).json.user.display_name, '');
+  const saved = await browser('PUT', '/api/auth/profile', { display_name: '  Vassilis  ' });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.user.display_name, 'Vassilis');
+  assert.equal((await browser('GET', '/api/auth/session')).json.user.display_name, 'Vassilis');
+  assert.ok(audits.some((line) => line.action === 'auth.profile_change'));
+
+  // An empty name clears it; one that is too long is refused
+  assert.equal((await browser('PUT', '/api/auth/profile', { display_name: '' })).json.user.display_name, '');
+  const long = await browser('PUT', '/api/auth/profile', { display_name: 'x'.repeat(101) });
+  assert.equal(long.status, 400);
+});
+
+test('changing the display name needs a signed-in account', async () => {
+  const anonymous = client();
+  assert.equal((await anonymous('PUT', '/api/auth/profile', { display_name: 'Nobody' })).status, 401);
 });

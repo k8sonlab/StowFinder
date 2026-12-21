@@ -65,64 +65,25 @@
       </form>
     </section>
 
-    <section v-if="auth.user" class="card" aria-labelledby="account-heading">
-      <h2 id="account-heading">My account</h2>
-      <p class="muted">Signed in as <strong>{{ auth.user.username }}</strong> ({{ LEVEL_LABELS[auth.user.role] }}). This device stays signed in for up to {{ SESSION_DAYS }} days of use.</p>
-      <div v-if="auth.oidc.enabled" class="stack google">
-        <h3>{{ auth.oidc.provider }} sign-in</h3>
-        <p v-if="googleNotice" class="notice" :class="googleNotice.type" role="status">{{ googleNotice.text }}</p>
-        <template v-if="auth.oidc.linked_email !== null">
-          <p class="muted">Linked to <strong>{{ auth.oidc.linked_email || `a ${auth.oidc.provider} account` }}</strong>. You can sign in with it instead of your password.</p>
-          <div class="row"><button type="button" class="btn-secondary" :disabled="busy" @click="unlinkGoogle">Unlink</button></div>
-        </template>
-        <template v-else>
-          <p class="muted">Link your {{ auth.oidc.provider }} account to sign in with one click.</p>
-          <div class="row"><a class="btn-secondary link" :href="authService.oidcStartUrl('link')">Link {{ auth.oidc.provider }} account</a></div>
-        </template>
-      </div>
-
-      <form class="stack" @submit.prevent="changePassword">
-        <label for="current-password">Current password</label>
-        <input id="current-password" v-model="passwords.current" type="password" autocomplete="current-password" required />
-        <label for="new-password">New password (at least {{ PASSWORD_MIN }} characters)</label>
-        <input id="new-password" v-model="passwords.next" type="password" autocomplete="new-password" :minlength="PASSWORD_MIN" required />
-        <p class="muted">Changing the password signs out your other devices.</p>
-        <div class="row">
-          <button type="submit" class="btn-primary" :disabled="busy">Change password</button>
-          <button type="button" class="btn-secondary" @click="logOut">Sign out</button>
-        </div>
-      </form>
-    </section>
-
-    <p v-if="!auth.user && !isAdmin" class="muted">Sign in to see your account and settings.</p>
+    <p v-if="!isAdmin" class="muted">Only administrators can change the settings and accounts. Your own details are under <router-link :to="{ name: 'account' }">My account</router-link>.</p>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { useRoute } from 'vue-router';
-import { googleMessage } from '../utils/googleMessages.js';
-import { settingsService, usersService, authService } from '../services/api.js';
-import { loadSession, signOut, useAuth } from '../composables/useAuth.js';
+import { settingsService, usersService } from '../services/api.js';
+import { loadSession, useAuth } from '../composables/useAuth.js';
 import { confirmAction, errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
 
 const ROLES = ['read', 'write', 'admin'];
 const LEVEL_LABELS = { read: 'Read', write: 'Write', admin: 'Admin' };
 const PASSWORD_MIN = 10;
-const SESSION_DAYS = 90;
 
 const { state: auth, isAdmin } = useAuth();
-const route = useRoute();
-// Back from the provider after trying to link: say how it went
-const googleNotice = computed(() => {
-  if (route.query.oidc === 'linked') return { type: 'good', text: 'Your account is linked.' };
-  return route.query.oidc_error ? { type: 'bad', text: googleMessage(route.query.oidc_error) } : null;
-});
 const users = ref([]);
 const settings = reactive({ login_enabled: false, anonymous_access: 'write' });
 const busy = ref(false);
 const draft = reactive({ username: '', password: '', role: 'write' });
-const passwords = reactive({ current: '', next: '' });
 
 const hasAdmin = computed(() => users.value.some((user) => user.role === 'admin' && !user.disabled));
 const canTurnLoginOn = computed(() => settings.login_enabled || hasAdmin.value);
@@ -210,31 +171,10 @@ async function removeUser(user) {
   await load();
 }
 
-async function changePassword() {
-  const ok = await run(() => authService.changePassword(passwords.current, passwords.next), 'Could not change the password.');
-  if (ok) {
-    passwords.current = '';
-    passwords.next = '';
-    notifyInfo('Password changed.');
-  }
-}
-
-async function unlinkGoogle() {
-  const ok = await run(() => authService.unlinkGoogle(), 'Could not unlink the account.');
-  if (ok) {
-    await loadSession();
-    notifyInfo('Unlinked.');
-  }
-}
-
 async function unlinkUserGoogle(user) {
   const ok = await run(() => usersService.unlinkGoogle(user.id), 'Could not unlink the account.');
   if (ok) notifyInfo(`${user.username} can no longer sign in with ${auth.oidc.provider}.`);
   await load();
-}
-
-async function logOut() {
-  await run(() => signOut(), 'Could not sign out.');
 }
 
 onMounted(load);
