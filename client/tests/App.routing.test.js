@@ -111,6 +111,15 @@ describe('category list', () => {
   });
 });
 
+describe('category addresses', () => {
+  it('gives categories whose names look alike their own address', async () => {
+    categoriesService.getAll.mockResolvedValue({ data: [{ id: 'c-a', name: 'RC Parts' }, { id: 'c-b', name: 'RC-Parts' }, { id: 'c-c', name: '🤖' }] });
+    const { wrapper } = await mountAt('/items/rc-parts-2');
+    expect(wrapper.findAll('nav a').map((link) => link.attributes('href'))).toEqual(['/items', '/items/rc-parts', '/items/rc-parts-2', '/items/category']);
+    expect(wrapper.get('.selected').text()).toBe('c-b');
+  });
+});
+
 describe('app routing', () => {
   it('shows every category plus the fixed links in the navigation', async () => {
     const { wrapper } = await mountAt('/items');
