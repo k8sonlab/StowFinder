@@ -1,0 +1,55 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommitTypeAll(chore)", ":semanticCommitScope(deps)"],
+  "timezone": "Europe/Athens",
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 2,
+  "labels": ["dependencies"],
+  "dependencyDashboard": true,
+  "lockFileMaintenance": { "enabled": true, "schedule": ["before 6am on the first day of the month"] },
+  "enabledManagers": ["npm", "dockerfile", "github-actions", "helm-values"],
+  "ignorePaths": ["**/node_modules/**"],
+  "packageRules": [
+    {
+      "description": "Our own images are versioned by the release workflow, never by Renovate",
+      "matchPackageNames": ["ghcr.io/k8sonlab/**"],
+      "enabled": false
+    },
+    {
+      "description": "Minor and patch npm updates in one PR per area",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm minor and patch ({{baseDir}})"
+    },
+    {
+      "description": "Dev tooling (lint, test, build) never affects users",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["devDependencies"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm dev tooling ({{baseDir}})"
+    },
+    {
+      "description": "Docker base images",
+      "matchManagers": ["dockerfile"],
+      "groupName": "docker base images"
+    },
+    {
+      "description": "GitHub Actions",
+      "matchManagers": ["github-actions"],
+      "groupName": "github actions"
+    },
+    {
+      "description": "Keep Docker Node on the same line as CI (even-numbered LTS only)",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["node"],
+      "allowedVersions": "/^\\d*[02468](\\.|-|$)/"
+    }
+  ],
+  "vulnerabilityAlerts": {
+    "description": "Security fixes ship immediately as a patch release",
+    "schedule": ["at any time"],
+    "semanticCommitType": "fix",
+    "labels": ["dependencies", "security"]
+  }
+}
