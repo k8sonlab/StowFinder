@@ -112,8 +112,21 @@ const categories = ref([]);
 // The first view waits for the categories so a #/items/<slug> link loads its items once
 const ready = ref(false);
 
-const slugify = (name) => name.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
-const categoryRoute = (category) => ({ name: 'items', params: { category: slugify(category.name) } });
+const slugify = (name) => name.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '') || 'category';
+// Names such as "RC Parts" and "RC-Parts" would give the same address, so the later one gets -2, -3 ...
+const slugs = computed(() => {
+  const taken = new Set();
+  const byId = new Map();
+  for (const category of categories.value) {
+    const base = slugify(category.name);
+    let slug = base;
+    for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`;
+    taken.add(slug);
+    byId.set(category.id, slug);
+  }
+  return byId;
+});
+const categoryRoute = (category) => ({ name: 'items', params: { category: slugs.value.get(category.id) ?? slugify(category.name) } });
 
 const isManagePage = computed(() => route.name === 'locations' || route.name === 'manage');
 const isAccountPage = computed(() => route.name === 'settings' || route.name === 'login');
@@ -121,7 +134,7 @@ const isAccountPage = computed(() => route.name === 'settings' || route.name ===
 const selectedCategory = computed(() => {
   const slug = route.params.category;
   if (!slug) return null;
-  return categories.value.find((cat) => slugify(cat.name) === slug)?.id ?? null;
+  return categories.value.find((cat) => slugs.value.get(cat.id) === slug)?.id ?? null;
 });
 
 const openCategory = (categoryId) => {
