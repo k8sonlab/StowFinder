@@ -78,7 +78,7 @@ router.delete('/:id', async (req, res) => {
     if (!category) {
       return res.status(404).json({ error: 'Category not found' });
     }
-    res.json({ message: 'Category deleted' });
+    res.json({ message: 'Category deleted', deleted_items: category.deleted_items, deleted_fields: category.deleted_fields });
   } catch (error) {
     sendApiError(res, error);
   }

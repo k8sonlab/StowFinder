@@ -22,7 +22,7 @@ if (process.env.TEST_DB_MODE === 'postgres') {
   process.env.DB_FILE = path.join(directory, 'inventory.db');
 }
 
-const { initializeDatabase, closeDatabase, query, exec, clearApplicationData, withDatabaseLock } = await import('../db.js');
+const { initializeDatabase, closeDatabase, query, exec, execTransaction, clearApplicationData, withDatabaseLock } = await import('../db.js');
 const { runMigrations } = await import('../migrations/run.js');
 const { errorHandler } = await import('../utils/httpErrors.js');
 const { createBackup, restoreBackup, parseBackup } = await import('../utils/backup.js');
@@ -569,7 +569,7 @@ test('merging a category previews the move, converts compatible fields and drops
   assert.equal((await ok('GET', `/entries/${entry.id}`)).category_id, source.category.id);
 
   const moved = await ok('POST', `/categories/${source.category.id}/move`, body);
-  assert.deepEqual([moved.moved, moved.deleted_source], [1, true]);
+  assert.deepEqual([moved.moved, moved.deleted_source, moved.source_after, moved.target_before, moved.target_after], [1, true, 0, 0, 1]);
   const after = await ok('GET', `/entries/${entry.id}`);
   assert.equal(after.id, entry.id);
   assert.equal(after.category_id, target.id);
@@ -613,7 +613,8 @@ test('deleting a category with items needs force and then deletes the items too'
   const { category, model } = await makeBatteries('Delete with items');
   const entry = await ok('POST', '/entries', { category_id: category.id, values: { model: 'x' } }, 201);
   assert.equal((await call('DELETE', `/categories/${category.id}`)).status, 409);
-  await ok('DELETE', `/categories/${category.id}?force=true`);
+  const deleted = await ok('DELETE', `/categories/${category.id}?force=true`);
+  assert.deepEqual([deleted.deleted_items, deleted.deleted_fields], [1, 6]);
   assert.equal((await call('GET', `/entries/${entry.id}`)).status, 404);
   assert.equal((await call('GET', `/fields/${model.id}`)).status, 404);
   assert.deepEqual(await query(`SELECT * FROM entry_values WHERE entry_id = '${entry.id}'`), []);
@@ -680,4 +681,19 @@ test('moving non-text values into a text field writes them as text and keeps wha
   await ok('POST', `/fields/${voltage.id}/migrate-delete`, { target_field_id: (await ok('POST', `/categories/${category.id}/fields`, { label: 'Volts text', type: 'text' }, 201)).id });
   assert.equal((await ok('GET', `/entries/${first.id}`)).values.volts_text, '1.5');
   assert.deepEqual(await query(`SELECT * FROM entry_values WHERE field_id = '${rechargeable.id}'`), []);
+});
+
+test('a transaction statement can verify its result and roll everything back when it does not hold', async () => {
+  const marker = `rollback-${Date.now()}`;
+  const count = async () => Number((await query(`SELECT COUNT(*) AS count FROM categories WHERE name = '${marker}'`))[0].count);
+  const id = '11111111-1111-4111-8111-111111111111';
+  const insert = { sql: process.env.DB_TYPE === 'postgres' ? 'INSERT INTO categories (id, name) VALUES ($1, $2)' : 'INSERT INTO categories (id, name) VALUES (?, ?)', params: [id, marker] };
+  const counting = { sql: `SELECT COUNT(*) AS count FROM categories WHERE name = '${marker}'`, params: [] };
+  await assert.rejects(execTransaction([insert, { ...counting, verify: (row) => (Number(row.count) === 0 ? null : new Error(`still ${row.count}`)) }]), /still 1/);
+  assert.equal(await count(), 0, 'the insert was rolled back');
+  await execTransaction([insert, { ...counting, verify: (row) => (Number(row.count) === 1 ? null : new Error('wrong')) }]);
+  assert.equal(await count(), 1);
+  await exec(`DELETE FROM categories WHERE name = '${marker}'`);
+  // A statement that returns no row is verified against an empty row
+  await execTransaction([{ sql: `SELECT id FROM categories WHERE name = '${marker}'`, params: [], verify: (row) => (row.id === undefined ? null : new Error('unexpected')) }]);
 });

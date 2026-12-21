@@ -104,8 +104,25 @@ export async function previewMove(sourceId, body) {
   return { source: source.name, target: target.name, entries, mapped, dropped, new_options: newOptions, delete_source: deleteSource };
 }
 
+const countEntries = async (categoryId) => {
+  const p = params();
+  return Number((await queryOne(`SELECT COUNT(*) AS count FROM entries WHERE category_id = ${p.add(categoryId)}`, p.values))?.count || 0);
+};
+
+// A statement that counts a category's items and stops (rolls back) the whole move when the count is not the expected one
+function expectCount(categoryId, expected, message, extra) {
+  const p = params();
+  return {
+    sql: `SELECT COUNT(*) AS count FROM entries WHERE category_id = ${p.add(categoryId)}`,
+    params: p.values,
+    verify: (row) => (Number(row.count) === expected ? null : new ApiError(message(Number(row.count)), 409, { ...extra, after: Number(row.count) }))
+  };
+}
+
 async function applyMove(sourceId, body) {
-  const { target, sourceFields, pairs, deleteSource } = await load(sourceId, body);
+  const { source, target, sourceFields, pairs, deleteSource } = await load(sourceId, body);
+  const before = await countEntries(sourceId);
+  const targetBefore = await countEntries(target.id);
   const statements = [];
 
   for (const { from, to, how } of pairs) {
@@ -143,16 +160,17 @@ async function applyMove(sourceId, body) {
 
   const move = params();
   statements.push({ sql: `UPDATE entries SET category_id = ${move.add(target.id)}, updated_at = ${NOW()} WHERE category_id = ${move.add(sourceId)}`, params: move.values });
+  // Safety checks inside the transaction: nothing may be left behind, and the target must have gained exactly what moved
+  statements.push(expectCount(sourceId, 0, (left) => `Nothing was changed: ${left} of ${before} items were still in ${source.name} after the move.`, { before }));
+  statements.push(expectCount(target.id, targetBefore + before, (now) => `Nothing was changed: ${target.name} would have ${now} items instead of ${targetBefore + before}.`, { before: targetBefore }));
 
   if (deleteSource) {
     statements.push(...CategoryField.deleteStatements(sourceFields.map((field) => field.id)));
     const gone = params();
     statements.push({ sql: `DELETE FROM categories WHERE id = ${gone.add(sourceId)}`, params: gone.values });
   }
-  const counted = params();
-  const entries = Number((await queryOne(`SELECT COUNT(*) AS count FROM entries WHERE category_id = ${counted.add(sourceId)}`, counted.values))?.count || 0);
   await execTransaction(statements);
-  return { moved: entries, target_id: target.id, deleted_source: deleteSource };
+  return { moved: before, source_before: before, source_after: 0, target_before: targetBefore, target_after: targetBefore + before, target_id: target.id, deleted_source: deleteSource };
 }
 
 export const moveCategory = (sourceId, body) => withDefinitionLock(() => applyMove(sourceId, body));

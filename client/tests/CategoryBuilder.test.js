@@ -163,10 +163,11 @@ describe('CategoryBuilder', () => {
 
   it('deletes an empty category at once and opens the choices for one that has items', async () => {
     await open();
-    categoriesService.delete.mockResolvedValueOnce({ data: {} });
+    categoriesService.delete.mockResolvedValueOnce({ data: { deleted_items: 0, deleted_fields: 3 } });
     await buttonNamed('Delete category').trigger('click');
     await flushPromises();
     expect(categoriesService.delete).toHaveBeenCalledWith('c1');
+    expect(toastTexts(wrapper)).toContain('Deleted Screws: 0 items and 3 fields.');
 
     categoriesService.delete.mockRejectedValueOnce(conflict(12));
     categoriesService.getFields.mockResolvedValue({ data: [] });

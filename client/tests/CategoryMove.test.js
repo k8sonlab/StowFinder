@@ -6,6 +6,7 @@ import { canMove, conversion, suggestMapping } from '../src/config/fieldConversi
 import { categoriesService, fieldsService } from '../src/services/api.js';
 import { resetNotifications } from '../src/composables/useNotifications.js';
 import { mountWithHost, toastTexts } from './helpers.js';
+import { deletedMessage } from '../src/config/categoryMessages.js';
 
 vi.mock('../src/services/api.js', () => ({
   categoriesService: { getFields: vi.fn(), movePreview: vi.fn(), move: vi.fn(), delete: vi.fn() },
@@ -34,6 +35,11 @@ describe('field conversion rules', () => {
   });
 });
 
+it('words the deletion result with its counts', () => {
+  expect(deletedMessage('X', { deleted_items: 3, deleted_fields: 1 })).toBe('Deleted X: 3 items and 1 field.');
+  expect(deletedMessage('X')).toBe('Deleted X: 0 items and 0 fields.');
+});
+
 describe('MoveCategoryModal', () => {
   const category = { id: 'c1', name: 'Old' };
   const categories = [category, { id: 'c2', name: 'New', emoji: '🆕' }];
@@ -51,8 +57,8 @@ describe('MoveCategoryModal', () => {
     resetNotifications();
     categoriesService.getFields.mockResolvedValue({ data: targetFields });
     categoriesService.movePreview.mockResolvedValue({ data: { entries: 5, target: 'New', dropped: [{ field_id: 's2', label: 'Voltage', values: 3 }], new_options: [{ field_id: 't1', label: 'Size', values: ['XL'] }] } });
-    categoriesService.move.mockResolvedValue({ data: { moved: 5 } });
-    categoriesService.delete.mockResolvedValue({ data: {} });
+    categoriesService.move.mockResolvedValue({ data: { moved: 5, source_after: 0, target_after: 17 } });
+    categoriesService.delete.mockResolvedValue({ data: { deleted_items: 1, deleted_fields: 2 } });
   });
 
   it('suggests the mapping, previews the move, and moves with the chosen mapping', async () => {
@@ -76,6 +82,7 @@ describe('MoveCategoryModal', () => {
     await button('Move 5 items').trigger('click');
     await flushPromises();
     expect(categoriesService.move).toHaveBeenCalledWith('c1', { target_id: 'c2', delete_source: false, mapping: [{ from_field_id: 's1', to_field_id: 't1' }, { from_field_id: 's2', to_field_id: 't2' }] });
+    expect(toastTexts(wrapper)).toContain('5 items moved from Old (now 0) to New (now 17).');
     expect(wrapper.findComponent(MoveCategoryModal).emitted('done')).toHaveLength(1);
   });
 
@@ -88,6 +95,7 @@ describe('MoveCategoryModal', () => {
     await remove.trigger('click');
     await flushPromises();
     expect(categoriesService.delete).toHaveBeenCalledWith('c1', true);
+    expect(toastTexts(wrapper)).toContain('Deleted Old: 1 item and 2 fields.');
     expect(wrapper.findComponent(MoveCategoryModal).emitted('done')).toHaveLength(1);
   });
 

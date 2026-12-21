@@ -88,7 +88,8 @@ import FieldMigrateModal from './FieldMigrateModal.vue';
 import { categoriesService, fieldsService } from '../services/api.js';
 import { useAuth } from '../composables/useAuth.js';
 import { categoriesChanged } from '../composables/categoryChanges.js';
-import { errorMessage, notifyError } from '../composables/useNotifications.js';
+import { errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
+import { deletedMessage } from '../config/categoryMessages.js';
 
 const TYPE_LABELS = { text: 'Text', dropdown: 'Dropdown menu', boolean: 'True / false', expiry: 'Expiration date', integer: 'Whole number', decimal: 'Decimal number' };
 const typeLabel = (type) => TYPE_LABELS[type] || type;
@@ -240,7 +241,8 @@ async function afterFieldMigrated() {
 async function removeCategory() {
   const category = selected.value;
   try {
-    await categoriesService.delete(category.id);
+    const { data } = await categoriesService.delete(category.id);
+    notifyInfo(deletedMessage(category.name, data));
   } catch (error) {
     const used = error?.response?.status === 409 ? error.response.data?.in_use : null;
     if (!used) return notifyError(errorMessage(error, 'Could not delete the category.'));

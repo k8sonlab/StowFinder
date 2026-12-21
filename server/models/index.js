@@ -206,15 +206,22 @@ export class Category {
       if (count > 0 && !force) throw new ApiError('This category still has items. Delete or move them first.', 409, { in_use: count });
       const mark = isPostgresDB() ? '$1' : '?';
       // Its field definitions go with it
+      const fieldCount = (await CategoryField.listForCategory(id)).length;
       await execTransaction([
         ...(count > 0 ? [
           { sql: `DELETE FROM entry_values WHERE entry_id IN (SELECT id FROM entries WHERE category_id = ${mark})`, params: [id] },
-          { sql: `DELETE FROM entries WHERE category_id = ${mark}`, params: [id] }
+          { sql: `DELETE FROM entries WHERE category_id = ${mark}`, params: [id] },
+          // Nothing may be left that points at the category when it goes
+          {
+            sql: `SELECT COUNT(*) AS count FROM entries WHERE category_id = ${mark}`,
+            params: [id],
+            verify: (row) => (Number(row.count) === 0 ? null : new ApiError(`Nothing was changed: ${Number(row.count)} of ${count} items were still in this category after deleting them.`, 409, { before: count, after: Number(row.count) }))
+          }
         ] : []),
         ...(await CategoryField.deleteStatementsForCategory(id)),
         { sql: `DELETE FROM categories WHERE id = ${isPostgresDB() ? '$1' : '?'}`, params: [id] }
       ]);
-      return { id };
+      return { id, deleted_items: count, deleted_fields: fieldCount };
     });
   }
 }

@@ -81,6 +81,7 @@ import ModalShell from './ModalShell.vue';
 import { categoriesService } from '../services/api.js';
 import { canMove, suggestMapping } from '../config/fieldConversion.js';
 import { errorMessage, notifyError, notifyInfo } from '../composables/useNotifications.js';
+import { deletedMessage } from '../config/categoryMessages.js';
 
 const props = defineProps({
   category: { type: Object, required: true },
@@ -91,6 +92,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['close', 'done']);
 
+const chosenTarget = computed(() => props.categories.find((cat) => cat.id === targetId.value));
 const others = computed(() => props.categories.filter((cat) => cat.id !== props.category.id));
 const action = ref(others.value.length > 0 ? 'move' : 'delete');
 const targetId = ref(others.value[0]?.id ?? '');
@@ -147,7 +149,7 @@ async function runMove() {
   busy.value = true;
   try {
     const { data } = await categoriesService.move(props.category.id, body());
-    notifyInfo(`${data.moved} item${data.moved === 1 ? '' : 's'} moved.`);
+    notifyInfo(`${data.moved} item${data.moved === 1 ? '' : 's'} moved from ${props.category.name} (now ${data.source_after}) to ${chosenTarget.value?.name ?? 'the new category'} (now ${data.target_after}).`);
     emit('done');
   } catch (error) {
     notifyError(errorMessage(error, 'Could not move the items.'));
@@ -159,7 +161,8 @@ async function runMove() {
 async function runDelete() {
   busy.value = true;
   try {
-    await categoriesService.delete(props.category.id, true);
+    const { data } = await categoriesService.delete(props.category.id, true);
+    notifyInfo(deletedMessage(props.category.name, data));
     emit('done');
   } catch (error) {
     notifyError(errorMessage(error, 'Could not delete the category.'));
