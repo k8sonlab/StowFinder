@@ -242,6 +242,23 @@ export class CategoryField {
     return CategoryField.getById(id);
   }
 
+  // Saves a new order for all the fields of a category at once: the list must hold every field of the category exactly once
+  static async reorder(categoryId, fieldIds) {
+    if (!isValidId(categoryId) || !(await queryOne(`SELECT id FROM categories WHERE id = ${isPostgresDB() ? '$1' : '?'}`, [categoryId]))) throw notFound('Category not found');
+    if (!Array.isArray(fieldIds) || fieldIds.some((id) => typeof id !== 'string')) throw bad('field_ids must be a list of field ids');
+    const current = await CategoryField.listForCategory(categoryId);
+    const known = new Set(current.map((field) => field.id));
+    if (new Set(fieldIds).size !== fieldIds.length || fieldIds.length !== known.size || fieldIds.some((id) => !known.has(id))) {
+      throw conflict('The list of fields changed. Reload the category and try again.');
+    }
+    const statements = fieldIds.map((id, position) => {
+      const p = params();
+      return { sql: `UPDATE category_fields SET sort_order = ${p.add(position)} WHERE id = ${p.add(id)} AND category_id = ${p.add(categoryId)}`, params: p.values };
+    });
+    if (statements.length > 0) await execTransaction(statements);
+    return CategoryField.listForCategory(categoryId);
+  }
+
   // A field with values is only deleted when the caller confirms with force, which removes those values too
   static async delete(id, { force = false } = {}) {
     const field = await CategoryField.getById(id);
@@ -622,7 +639,7 @@ export class Entry {
 }
 
 // Every operation that changes definitions or entries goes through the lock
-for (const name of ['create', 'update', 'delete', 'addOption', 'updateOption', 'removeOption']) {
+for (const name of ['create', 'update', 'delete', 'reorder', 'addOption', 'updateOption', 'removeOption']) {
   const original = CategoryField[name];
   CategoryField[name] = (...args) => withDefinitionLock(() => original.apply(CategoryField, args));
 }

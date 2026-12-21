@@ -45,6 +45,15 @@ router.get('/:id/fields', async (req, res) => {
   }
 });
 
+// Saves the order of all the fields at once: { field_ids: [...] } in display order
+router.put('/:id/fields/order', async (req, res) => {
+  try {
+    res.json(await CategoryField.reorder(req.params.id, req.body?.field_ids));
+  } catch (error) {
+    sendApiError(res, error);
+  }
+});
+
 router.post('/:id/fields', async (req, res) => {
   try {
     res.status(201).json(await CategoryField.create(req.params.id, req.body || {}));

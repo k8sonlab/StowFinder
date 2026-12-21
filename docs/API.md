@@ -41,6 +41,7 @@ A field has a `type` of `text`, `dropdown`, `boolean`, `expiry`, `integer` or `d
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/fields/:id` | one field with its options |
+| `PUT /api/categories/:id/fields/order` | save the order of all the fields at once: `{ "field_ids": [...] }` lists every field of the category exactly once (`409` when the list is out of date) |
 | `PUT /api/fields/:id` | change `label`, `is_important`, `is_required`, `sort_order`, thresholds; the type only while the field has no values (`409` with `in_use` otherwise) |
 | `DELETE /api/fields/:id` | delete; with values it answers `409` and `in_use` unless `?force=true`, which deletes the values too |
 | `POST /api/fields/:id/options` | add a dropdown value (`value`) |
