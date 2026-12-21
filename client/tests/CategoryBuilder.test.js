@@ -14,9 +14,9 @@ vi.mock('../src/services/api.js', () => ({
 
 const field = (id, label, type, extra = {}) => ({ id, key: label.toLowerCase(), label, type, is_important: false, yellow_days: null, red_days: null, options: [], ...extra });
 const FIELDS = [
-  field('f1', 'Size', 'dropdown', { is_important: true, options: [{ id: 'o1', value: 'M3' }, { id: 'o2', value: 'M4' }] }),
-  field('f2', 'Expires', 'expiry', { yellow_days: 90, red_days: 0 }),
-  field('f3', 'Notes2', 'text')
+  field('f1', 'Size', 'dropdown', { sort_order: 0, is_important: true, options: [{ id: 'o1', value: 'M3' }, { id: 'o2', value: 'M4' }] }),
+  field('f2', 'Expires', 'expiry', { sort_order: 1, yellow_days: 90, red_days: 0 }),
+  field('f3', 'Notes2', 'text', { sort_order: 2 })
 ];
 const conflict = (inUse) => ({ response: { status: 409, data: { error: 'in use', in_use: inUse } } });
 
@@ -115,6 +115,21 @@ describe('CategoryBuilder', () => {
     await flushPromises();
     expect(fieldsService.update).toHaveBeenCalledWith('f2', { sort_order: 0 });
     expect(fieldsService.update).toHaveBeenCalledWith('f1', { sort_order: 1 });
+  });
+
+  it('renumbers from the stored positions, so gaps left by deleted fields do not break the order', async () => {
+    categoriesService.getFields.mockResolvedValue({ data: [
+      field('f3', 'Third', 'text', { sort_order: 5 }),
+      field('f4', 'Fourth', 'text', { sort_order: 6 }),
+      field('f5', 'Fifth', 'text', { sort_order: 7 })
+    ] });
+    await open();
+    await byLabel('Move Fifth up').trigger('click');
+    await flushPromises();
+    // Every field gets its place in the new order: Third 0, Fifth 1, Fourth 2
+    expect(fieldsService.update).toHaveBeenCalledWith('f3', { sort_order: 0 });
+    expect(fieldsService.update).toHaveBeenCalledWith('f5', { sort_order: 1 });
+    expect(fieldsService.update).toHaveBeenCalledWith('f4', { sort_order: 2 });
   });
 
   it('deletes an unused field at once and asks before deleting one that has values', async () => {

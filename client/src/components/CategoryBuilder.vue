@@ -178,15 +178,18 @@ async function setImportant(field, value) {
   await loadFields();
 }
 
-// Positions are rewritten for the two fields that swap, so equal sort numbers cannot leave the order unchanged
+// The whole list is renumbered 0..n after the swap, so gaps left by deleted fields and equal numbers cannot
+// leave the order unchanged; only the fields whose stored position differs are saved
 async function move(index, step) {
   const other = index + step;
   if (other < 0 || other >= fields.value.length) return;
+  const reordered = [...fields.value];
+  [reordered[index], reordered[other]] = [reordered[other], reordered[index]];
   try {
-    await Promise.all([
-      fieldsService.update(fields.value[index].id, { sort_order: other }),
-      fieldsService.update(fields.value[other].id, { sort_order: index })
-    ]);
+    await Promise.all(reordered
+      .map((field, position) => ({ field, position }))
+      .filter(({ field, position }) => field.sort_order !== position)
+      .map(({ field, position }) => fieldsService.update(field.id, { sort_order: position })));
   } catch (error) {
     notifyError(errorMessage(error, 'Could not move the field.'));
   }

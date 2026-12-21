@@ -15,6 +15,9 @@ vi.mock('../src/services/api.js', () => ({
 vi.mock('../src/views/ItemsView.vue', () => ({ default: { name: 'ItemsStub', render: () => h('div', { class: 'items-stub' }) } }));
 vi.mock('../src/views/SettingsView.vue', () => ({ default: { name: 'SettingsStub', render: () => h('div', { class: 'settings-stub' }) } }));
 
+// The link text without its leading emoji
+const linkName = (link) => link.text().replace(link.get('.emoji').text(), '');
+
 enableAutoUnmount(afterEach);
 
 const session = (overrides) => ({ data: { login_enabled: false, anonymous_access: 'admin', access: 'admin', user: null, ...overrides } });
@@ -66,7 +69,7 @@ describe('App with login', () => {
     expect(wrapper.find('.login-card').exists()).toBe(false);
     expect(wrapper.find('.items-stub').exists()).toBe(true);
     expect(categoriesService.getAll).toHaveBeenCalledTimes(1);
-    expect(wrapper.findAll('nav a').map((link) => link.text())).toEqual(['Items', 'Screws']);
+    expect(wrapper.findAll('nav a').map(linkName)).toEqual(['All', 'Screws']);
   });
 
   it('falls back to the sign-in form when the server ends the session', async () => {
@@ -95,12 +98,13 @@ describe('App with login', () => {
     expect(wrapper.find('header h1 svg.brand-logo').exists()).toBe(true);
   });
 
-  it('shows the app version in the page footer and not inside the settings menu', async () => {
+  it('shows the app version under the category menu and the credit in the footer', async () => {
     authService.getSession.mockResolvedValue(session({}));
     const { wrapper } = await mountApp();
     const footer = wrapper.get('footer.app-footer');
-    expect(footer.text()).toMatch(/^StowFinder · (dev|v\d+\.\d+\.\d+)/);
-    expect(footer.text()).toContain('© V. Aretakis');
+    expect(wrapper.get('.sidebar .app-version').text()).toMatch(/^(dev|v\d+\.\d+\.\d+)/);
+    expect(footer.text()).toMatch(/^StowFinder · © K8s OnLab/);
+    expect(footer.text()).not.toMatch(/v\d+\.\d+\.\d+/);
     expect(footer.get('a').attributes('href')).toBe('https://github.com/k8sonlab/StowFinder');
     await wrapper.get('.settings-toggle').trigger('click');
     expect(wrapper.get('.settings-panel').text()).not.toContain('StowFinder');
