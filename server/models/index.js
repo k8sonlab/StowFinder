@@ -4,6 +4,9 @@ import { ApiError, CategoryField, Entry, isValidId, withDefinitionLock } from '.
 
 const NOW = () => isPostgresDB() ? 'NOW()' : "datetime('now')";
 
+// The per-kind tables of StowFinder 1.x: nothing reads them any more, but their rows may still reference a category
+const OLD_ITEM_TABLES = ['items', 'rc_parts', 'screws', 'nuts', 'bearings', 'washers_bearings', 'oil_pastes', 'batteries', 'other_items', 'cables'];
+
 export class Category {
   static async getAll() {
     // Other Items is the generic catch-all, so it always comes first
@@ -76,6 +79,8 @@ export class Category {
       // Its field definitions go with it
       const fieldCount = (await CategoryField.listForCategory(id)).length;
       await execTransaction([
+        // The old 1.x tables still point at their category (a foreign key on PostgreSQL); let go of it first
+        ...OLD_ITEM_TABLES.map((table) => ({ sql: `UPDATE ${table} SET category_id = NULL WHERE category_id = ${mark}`, params: [id] })),
         ...(count > 0 ? [
           { sql: `DELETE FROM entry_values WHERE entry_id IN (SELECT id FROM entries WHERE category_id = ${mark})`, params: [id] },
           { sql: `DELETE FROM entries WHERE category_id = ${mark}`, params: [id] },

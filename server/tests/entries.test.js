@@ -667,6 +667,17 @@ test('deleting a category with items needs force and then deletes the items too'
   assert.equal((await call('DELETE', `/categories/${category.id}?force=true`)).status, 404);
 });
 
+test('a category that old 1.x item rows still point at can be deleted', async () => {
+  const category = await ok('POST', '/categories', { name: 'Washers & Bearings' }, 201);
+  const marks = process.env.DB_TYPE === 'postgres' ? ['$1', '$2', '$3'] : ['?', '?', '?'];
+  await exec(`INSERT INTO items (id, name, item_type, category_id) VALUES (${marks[0]}, ${marks[1]}, 'Washers', ${marks[2]})`, ['22222222-2222-4222-8222-222222222222', 'Old washer', category.id]);
+  await ok('DELETE', `/categories/${category.id}`);
+  assert.equal((await ok('GET', '/categories')).some((row) => row.id === category.id), false);
+  // the old row stays, no longer attached to a category
+  const old = await query(`SELECT category_id FROM items WHERE id = ${marks[0]}`, ['22222222-2222-4222-8222-222222222222']);
+  assert.equal(old[0].category_id, null);
+});
+
 test('a field is deleted after its values move to another field or into the notes', async () => {
   const { category, company, model, expiry, mah, rechargeable } = await makeBatteries('Field migration');
   const text = await ok('POST', `/categories/${category.id}/fields`, { label: 'Remarks', type: 'text' }, 201);
