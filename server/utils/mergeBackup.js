@@ -85,7 +85,7 @@ export async function mergeBackup(backup, { dryRun = false } = {}) {
     fieldMap.set(row.id, { id: row.id, type: row.type });
     fieldByKey.set(`${categoryId}/${row.key}`, { id: row.id, type: row.type });
     statements.push(insert('category_fields', {
-      id: row.id, category_id: categoryId, key: row.key, label: row.label, type: row.type, is_important: row.is_important, is_required: row.is_required ?? (isPostgresDB() ? false : 0), is_core: row.is_core ?? (isPostgresDB() ? false : 0),
+      id: row.id, category_id: categoryId, key: row.key, label: row.label, type: row.type, is_important: row.is_important, is_required: row.is_required ?? (isPostgresDB() ? false : 0), is_core: row.is_core ?? (isPostgresDB() ? false : 0), is_hidden: row.is_hidden ?? (isPostgresDB() ? false : 0),
       yellow_days: row.yellow_days, red_days: row.red_days, sort_order: row.sort_order
     }));
     summary.fields += 1;

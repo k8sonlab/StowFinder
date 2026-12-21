@@ -57,6 +57,7 @@
               <span class="type">{{ typeLabel(field.type) }}</span>
               <span v-if="field.is_required" class="type">required</span>
               <span v-if="field.is_core" class="type">name</span>
+              <span v-if="field.is_hidden" class="type">hidden</span>
               <span v-if="canWrite" class="field-actions">
                 <button type="button" class="btn-icon" :disabled="index === 0" :aria-label="`Move ${field.label} up`" @click="move(index, -1)">↑</button>
                 <button type="button" class="btn-icon" :disabled="index === shownFields.length - 1" :aria-label="`Move ${field.label} down`" @click="move(index, 1)">↓</button>
@@ -71,8 +72,12 @@
                   Important
                 </label>
                 <label v-if="canWrite" class="check">
-                  <input type="checkbox" :checked="field.is_required" :aria-label="`${field.label} is required`" @change="setRequired(field, $event.target.checked)" />
+                  <input type="checkbox" :checked="field.is_required" :disabled="field.is_hidden" :aria-label="`${field.label} is required`" @change="setRequired(field, $event.target.checked)" />
                   Required
+                </label>
+                <label v-if="canWrite && field.is_core" class="check" :title="field.is_required ? 'A required field cannot be hidden' : ''">
+                  <input type="checkbox" :checked="field.is_hidden" :disabled="field.is_required" :aria-label="`${field.label} is hidden`" @change="setHidden(field, $event.target.checked)" />
+                  Hidden
                 </label>
                 <span v-if="canWrite" class="field-actions">
                   <button type="button" class="btn-secondary" :aria-label="`Edit ${field.label}`" @click="editing = field.id">Edit</button>
@@ -261,6 +266,15 @@ async function saveField(field, payload) {
 async function setRequired(field, value) {
   try {
     await fieldsService.update(field.id, { is_required: value });
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not change the field.'));
+  }
+  await loadFields();
+}
+
+async function setHidden(field, value) {
+  try {
+    await fieldsService.update(field.id, { is_hidden: value });
   } catch (error) {
     notifyError(errorMessage(error, 'Could not change the field.'));
   }

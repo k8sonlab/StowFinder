@@ -89,7 +89,7 @@ import { computed, ref, watch } from 'vue';
 import QuantityEditor from './QuantityEditor.vue';
 import { useAuth } from '../composables/useAuth.js';
 import { loadLocationPhotos, photoLinkFor } from '../composables/useLocationPhotos.js';
-import { columnsForFields, entryName, fieldSortKey, sortEntries } from '../config/entryFields.js';
+import { columnsForFields, entryName, fieldSortKey, sortEntries, visibleFields } from '../config/entryFields.js';
 
 const PAGE_SIZE = 20;
 const { canWrite } = useAuth();
@@ -111,7 +111,7 @@ const emit = defineEmits(['update:modelValue', 'edit', 'delete', 'view-notes', '
 const page = computed(() => props.modelValue);
 const goToPage = (number) => emit('update:modelValue', number);
 
-const columns = computed(() => columnsForFields(props.fields));
+const columns = computed(() => columnsForFields(visibleFields(props.fields)));
 const storageText = (item) => item.storage_id || item.box_name || '-';
 
 // Until the user picks a column, each layout sorts by its own default
@@ -119,7 +119,8 @@ const chosenSort = ref(null);
 const sortOrder = ref('asc');
 // The first important field, else the first field
 const defaultSortKey = computed(() => {
-  const field = props.fields.find((item) => item.is_important) ?? props.fields[0];
+  const shown = visibleFields(props.fields);
+  const field = shown.find((item) => item.is_important) ?? shown[0];
   return field ? fieldSortKey(field.key) : 'quantity';
 });
 const sortBy = computed(() => chosenSort.value ?? defaultSortKey.value);
