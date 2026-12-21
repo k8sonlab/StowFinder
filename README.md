@@ -276,7 +276,7 @@ In another terminal, run `cd client && npm run dev` from the project root and op
 - `GET /api/backup` - Downloads all inventory data (categories with their fields and options, items, locations, containers and location photos) as one JSON file. Add `?accounts=1` to include accounts, access levels, linked Google accounts and access settings (with password hashes).
 - `POST /api/backup/restore` - Replaces all inventory data with an uploaded backup. Send the file as the raw request body with `Content-Type: application/octet-stream`. The restore runs in one transaction, so a failed restore leaves your data unchanged. Add `?accounts=1` to replace the accounts from the file too (everybody is signed out afterwards).
 
-Both need an **administrator** and are on the **Manage → 💾 Backup** tab (cog menu → Admin → Backup & restore). See [Login, accounts and settings](#login-accounts-and-settings).
+Both need an **administrator** and are on the **Backup & restore** page (cog menu → Admin → Backup & restore). See [Login, accounts and settings](#login-accounts-and-settings).
 
 ### Categories and fields
 Under `/api/categories` and `/api/fields`: create, rename, reorder and delete categories and their fields, edit dropdown values, and move or merge a category into another with a field mapping preview. See the [API reference](docs/API.md).
