@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  blankValues, columnsForFields, sortOptions, daysUntil, entryName, expiryStatus, fieldSortKey, sortCompare, sortEntries, valuesFromEntry, valuesPayload
+  blankValues, cardParts, columnsForFields, sortOptions, daysUntil, entryName, expiryStatus, fieldSortKey, sortCompare, sortEntries, valuesFromEntry, valuesPayload
 } from '../src/config/entryFields.js';
 
 const field = (key, type, extra = {}) => ({ id: `f-${key}`, key, label: key.toUpperCase(), type, is_important: false, ...extra });
@@ -139,5 +139,52 @@ describe('sortOptions', () => {
     expect(sortOptions(options).map((option) => option.value)).toEqual(['alu', 'Black', 'M2', 'M10', 'zinc']);
     expect(options[0].value).toBe('zinc');
     expect(sortOptions(undefined)).toEqual([]);
+  });
+});
+
+describe('cardParts', () => {
+  const name = field('name', 'text', { is_core: true, is_important: true });
+  const type = field('type', 'text', { is_important: true });
+  const length = field('length', 'text', { is_important: true });
+  const color = field('color', 'text');
+  const flanged = field('flanged', 'boolean', { is_important: true });
+  const expires = field('expires', 'expiry', { is_important: true, yellow_days: 30, red_days: 0 });
+  const fields = [name, type, length, color, flanged, expires];
+  const entry = (values) => ({ values });
+
+  it('uses the Name as the title and the other filled important fields as the summary', () => {
+    const parts = cardParts(fields, entry({ name: 'USB-C', type: 'Lightning', length: '1 m', color: 'White', flanged: true, expires: '2020-01-01' }));
+    expect(parts.title).toBe('USB-C');
+    expect(parts.summary.map((part) => part.text)).toEqual(['Lightning', '1 m', 'FLANGED', 'Jan 1, 2020']);
+    expect(parts.summary[3].status).toBe('expired');
+    expect(parts.details).toEqual([{ key: 'color', label: 'COLOR', text: 'White', status: '' }]);
+  });
+
+  it('falls back to the first important field when the Name is empty or hidden', () => {
+    expect(cardParts(fields, entry({ name: null, type: 'HDMI', length: '2 m' })).title).toBe('HDMI');
+    expect(cardParts([{ ...name, is_hidden: true }, type, length], entry({ name: 'Hidden', type: 'HDMI' })).title).toBe('HDMI');
+  });
+
+  it('falls back to any filled field, and to no title when nothing is filled', () => {
+    expect(cardParts(fields, entry({ color: 'Red' })).title).toBe('Red');
+    const empty = cardParts(fields, entry({ flanged: false }));
+    expect(empty).toEqual({ title: '', summary: [], details: [] });
+    expect(cardParts(fields, undefined).title).toBe('');
+  });
+
+  it('lets the chosen card title win, but never a date or yes/no field', () => {
+    const chosen = fields.map((item) => (item.key === 'color' ? { ...item, is_card_title: true } : item));
+    const parts = cardParts(chosen, entry({ name: 'USB-C', color: 'White', type: 'Lightning' }));
+    expect(parts.title).toBe('White');
+    expect(parts.summary.map((part) => part.text)).toEqual(['USB-C', 'Lightning']);
+    const wrong = fields.map((item) => (item.key === 'flanged' ? { ...item, is_card_title: true } : item));
+    expect(cardParts(wrong, entry({ name: 'USB-C', flanged: true })).title).toBe('USB-C');
+    // A chosen title with no value falls back too
+    expect(cardParts(chosen, entry({ name: 'USB-C' })).title).toBe('USB-C');
+  });
+
+  it('shows true/false fields as Yes in the details', () => {
+    const plain = [name, field('flanged', 'boolean')];
+    expect(cardParts(plain, entry({ name: 'W', flanged: true })).details[0].text).toBe('Yes');
   });
 });

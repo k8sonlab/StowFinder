@@ -59,6 +59,33 @@
       </tbody>
     </table>
 
+    <ul class="item-cards" aria-label="Items">
+      <li v-for="item in pageItems" :key="item.id" class="item-card" :class="{ open: openId === item.id }" :data-card-id="item.id">
+        <button type="button" class="card-main" :aria-expanded="openId === item.id" :aria-label="`${openId === item.id ? 'Close' : 'Open'} ${itemName(item)}`" @click="toggleCard(item)">
+          <span v-if="card(item).title" class="card-title">{{ card(item).title }}</span>
+          <span v-if="card(item).summary.length" class="card-summary">
+            <template v-for="(part, index) in card(item).summary" :key="part.key">
+              <span v-if="index > 0" aria-hidden="true"> · </span>
+              <span :class="part.status">{{ part.text }}</span>
+            </template>
+          </span>
+        </button>
+        <div v-if="openId === item.id" class="card-details">
+          <p v-for="part in card(item).details" :key="part.key" :class="part.status"><span class="detail-label">{{ part.label }}:</span> {{ part.text }}</p>
+          <p v-if="item.notes" class="card-notes">{{ item.notes }}</p>
+          <div v-if="canWrite" class="card-actions">
+            <button type="button" class="btn-secondary" @click="emit('edit', item)">Edit</button>
+            <button type="button" class="btn-secondary" @click="emit('delete', item)">Delete</button>
+          </div>
+        </div>
+        <div class="card-foot">
+          <router-link v-if="photoLink(item)" :to="photoLink(item)" class="photo-link card-place"><AppIcon name="image" />{{ storageText(item) }}</router-link>
+          <span v-else class="card-place">📍 {{ storageText(item) }}</span>
+          <QuantityEditor :key="item.id" :item="item" @updated="emit('quantity-updated', item, $event)" />
+        </div>
+      </li>
+    </ul>
+
     <div v-if="items.length > 0" class="pagination">
       <div class="pagination-info">
         Showing {{ (page - 1) * PAGE_SIZE + 1 }} - {{ Math.min(page * PAGE_SIZE, items.length) }} of {{ items.length }} items
@@ -89,7 +116,7 @@ import { computed, ref, watch } from 'vue';
 import QuantityEditor from './QuantityEditor.vue';
 import { useAuth } from '../composables/useAuth.js';
 import { loadLocationPhotos, photoLinkFor } from '../composables/useLocationPhotos.js';
-import { columnsForFields, entryName, fieldSortKey, sortEntries, visibleFields } from '../config/entryFields.js';
+import { cardParts, columnsForFields, entryName, fieldSortKey, sortEntries, visibleFields } from '../config/entryFields.js';
 
 const PAGE_SIZE = 20;
 const { canWrite } = useAuth();
@@ -172,6 +199,11 @@ const notesMatchSearch = (item) => {
 const isBlank = (value) => value === '-' || value === '' || value === null || value === undefined;
 
 const itemName = entryName;
+
+// Phone cards: one card is open at a time and shows the rest of the item
+const openId = ref(null);
+const toggleCard = (item) => { openId.value = openId.value === item.id ? null : item.id; };
+const card = (item) => cardParts(props.fields, item);
 </script>
 
 <style scoped>
@@ -237,13 +269,15 @@ const itemName = entryName;
   font-weight: 500;
 }
 
-.expiration-date.expired {
+.expiration-date.expired,
+.item-card .expired {
   background-color: var(--danger-soft);
   color: var(--danger-hover);
   font-weight: 600;
 }
 
-.expiration-date.expiring-soon {
+.expiration-date.expiring-soon,
+.item-card .expiring-soon {
   background-color: var(--warning-soft);
   color: var(--warning);
   font-weight: 600;
@@ -444,6 +478,13 @@ const itemName = entryName;
   display: none;
 }
 
+.item-cards {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 /* Phones: every row becomes a card, so storage and quantity are never hidden off-screen */
 @media (max-width: 768px) {
   .mobile-sort {
@@ -464,85 +505,84 @@ const itemName = entryName;
     min-height: 44px;
   }
 
-  .items-table,
-  .items-table tbody {
-    display: block;
-  }
-
-  .items-table thead {
+  .items-table {
     display: none;
   }
 
-  .items-table tr.item-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem 0.75rem;
-    padding: 0.75rem;
+  .item-cards {
+    display: block;
+  }
+
+  .item-card {
     margin-bottom: 0.6rem;
+    padding: 0.5rem 0.75rem 0.65rem;
     border: 1px solid var(--border);
     border-left: 4px solid var(--edge, var(--border));
     border-radius: 8px;
+    background: var(--surface);
   }
 
-  .items-table .item-row td:first-child {
-    box-shadow: none;
+  .card-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    width: 100%;
+    min-height: 44px;
+    padding: 0.25rem 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    text-align: left;
+    font: inherit;
   }
 
-  .items-table td,
-  .items-table td.size,
-  .items-table td.company,
-  .items-table td.model,
-  .items-table td.type,
-  .items-table td.mah,
-  .items-table td.rechargeable,
-  .items-table td.expiration-date {
-    display: block;
-    padding: 0;
-    white-space: normal;
+  .card-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+  }
+
+  .card-summary {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+  }
+
+  .card-details {
+    padding: 0.25rem 0 0.5rem;
     font-size: 0.9rem;
   }
 
-  /* First column is the item's title; the other attributes are small "label: value" chips */
-  .items-table td:first-child {
-    flex: 1 1 100%;
-    font-size: 1.1rem;
+  .card-details p {
+    margin: 0.15rem 0;
+  }
+
+  .detail-label {
+    color: var(--text-muted);
+  }
+
+  .card-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .card-actions button {
+    min-height: 44px;
+    flex: 1;
+  }
+
+  .card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .card-place {
     font-weight: 700;
     color: var(--text);
-  }
-
-  .items-table td[data-label]:not(:first-child):not(.storage):not(.quantity)::before {
-    content: attr(data-label) ': ';
-    color: var(--text-muted);
-    font-size: 0.8rem;
-  }
-
-  /* Blank attributes are hidden instead of showing "Head Type: -" */
-  .items-table td.empty:not(:first-child) {
-    display: none;
-  }
-
-  .items-table td.storage {
-    flex: 1 1 100%;
-    margin-top: 0.25rem;
-  }
-
-  .items-table td.storage::before {
-    content: '📍 ';
-  }
-
-  .items-table td.quantity {
-    margin-right: auto;
-  }
-
-  .items-table td.details:empty,
-  .items-table td.details .details-cell:empty {
-    display: none;
-  }
-
-  .items-table td.actions {
-    display: flex;
-    gap: 0.25rem;
   }
 
   .btn-icon,

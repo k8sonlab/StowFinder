@@ -83,6 +83,7 @@ function fieldFromRow(row, options = []) {
     is_required: toBoolean(row.is_required),
     is_core: toBoolean(row.is_core),
     is_hidden: toBoolean(row.is_hidden),
+    is_card_title: toBoolean(row.is_card_title),
     yellow_days: row.yellow_days ?? null,
     red_days: row.red_days ?? null,
     sort_order: row.sort_order,
@@ -227,14 +228,26 @@ export class CategoryField {
     if (willBeRequired && willBeHidden) throw bad('A required field cannot be hidden');
     if (body.sort_order !== undefined) sets.push(`sort_order = ${p.add(wholeNumber(body.sort_order, 'sort_order', { min: -1000000, max: 1000000 }))}`);
 
-    let type = field.type;
+    // The title of an item card on phones: one field per category, so choosing one clears the previous choice
     const statements = [];
+    if (body.is_card_title !== undefined) {
+      const makeTitle = Boolean(body.is_card_title);
+      if (makeTitle && ['boolean', 'expiry'].includes(field.type)) throw bad('A yes/no or expiration date field cannot be the card title');
+      sets.push(`is_card_title = ${p.add(makeTitle)}`);
+      if (makeTitle) {
+        const others = params();
+        statements.push({ sql: `UPDATE category_fields SET is_card_title = ${others.add(false)} WHERE category_id = ${others.add(field.category_id)} AND id <> ${others.add(id)}`, params: others.values });
+      }
+    }
+
+    let type = field.type;
     if (body.type !== undefined && body.type !== field.type) {
       if (!FIELD_TYPES.includes(body.type)) throw bad(`type must be one of: ${FIELD_TYPES.join(', ')}`);
       const used = await CategoryField.countValues(id);
       if (used > 0) throw conflict('This field already has values, so its type cannot be changed', { in_use: used });
       type = body.type;
       sets.push(`type = ${p.add(type)}`);
+      if (['boolean', 'expiry'].includes(type)) sets.push(`is_card_title = ${p.add(false)}`);
       if (field.type === 'dropdown') {
         const dropOptions = params();
         statements.push({ sql: `DELETE FROM category_field_options WHERE field_id = ${dropOptions.add(id)}`, params: dropOptions.values });

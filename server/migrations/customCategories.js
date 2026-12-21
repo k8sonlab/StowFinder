@@ -34,6 +34,7 @@ export async function createCustomCategorySchema() {
       is_required ${bool} NOT NULL DEFAULT ${falseValue},
       is_core ${bool} NOT NULL DEFAULT ${falseValue},
       is_hidden ${bool} NOT NULL DEFAULT ${falseValue},
+      is_card_title ${bool} NOT NULL DEFAULT ${falseValue},
       yellow_days INTEGER,
       red_days INTEGER,
       sort_order INTEGER NOT NULL DEFAULT 0,
@@ -86,10 +87,12 @@ export async function createCustomCategorySchema() {
     await exec(`ALTER TABLE category_fields ADD COLUMN IF NOT EXISTS is_required ${bool} NOT NULL DEFAULT ${falseValue}`);
     await exec(`ALTER TABLE category_fields ADD COLUMN IF NOT EXISTS is_core ${bool} NOT NULL DEFAULT ${falseValue}`);
     await exec(`ALTER TABLE category_fields ADD COLUMN IF NOT EXISTS is_hidden ${bool} NOT NULL DEFAULT ${falseValue}`);
+    await exec(`ALTER TABLE category_fields ADD COLUMN IF NOT EXISTS is_card_title ${bool} NOT NULL DEFAULT ${falseValue}`);
   } else {
     const fieldColumns = new Set((await query('PRAGMA table_info(category_fields)')).map((column) => column.name));
     if (!fieldColumns.has('is_required')) await exec(`ALTER TABLE category_fields ADD COLUMN is_required ${bool} NOT NULL DEFAULT ${falseValue}`);
     if (!fieldColumns.has('is_core')) await exec(`ALTER TABLE category_fields ADD COLUMN is_core ${bool} NOT NULL DEFAULT ${falseValue}`);
     if (!fieldColumns.has('is_hidden')) await exec(`ALTER TABLE category_fields ADD COLUMN is_hidden ${bool} NOT NULL DEFAULT ${falseValue}`);
+    if (!fieldColumns.has('is_card_title')) await exec(`ALTER TABLE category_fields ADD COLUMN is_card_title ${bool} NOT NULL DEFAULT ${falseValue}`);
   }
 }

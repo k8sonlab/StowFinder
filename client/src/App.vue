@@ -57,7 +57,7 @@
             <span class="emoji" aria-hidden="true">{{ cat.emoji || '📁' }}</span>{{ cat.name }}
           </router-link>
         </nav>
-        <div class="sidebar-about">
+        <div class="sidebar-about" :class="{ open: menuOpen }">
           <span class="app-version">{{ appVersion }}</span>
           <p class="app-credit">StowFinder · © K8s OnLab</p>
           <a class="app-license" href="https://github.com/k8sonlab/StowFinder" target="_blank" rel="noopener">AGPL-3.0</a>
@@ -426,6 +426,15 @@ main {
   }
 
   nav.open {
+    display: flex;
+  }
+
+  /* The version and credit only show while the category menu is open */
+  .sidebar-about {
+    display: none;
+  }
+
+  .sidebar-about.open {
     display: flex;
   }
 
