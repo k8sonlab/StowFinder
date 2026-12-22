@@ -81,6 +81,14 @@ export const categoriesService = {
   },
   move(id, body) {
     return api.post(`/categories/${id}/move`, body);
+  },
+  // body: { csv, mapping?, container_id? }
+  importPreview(id, body) {
+    return api.post(`/categories/${id}/import/preview`, body);
+  },
+  // body: { csv, mapping?, container_id?, on_new_option?, on_error? }
+  importCsv(id, body) {
+    return api.post(`/categories/${id}/import`, body);
   }
 };
 

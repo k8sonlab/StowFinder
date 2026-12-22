@@ -32,6 +32,14 @@ describe('API service', () => {
     expect(body(last())).toEqual({ value: 'Brass' });
   });
 
+  it('CSV import', async () => {
+    await categoriesService.importPreview('c1', { csv: 'a' });
+    expect(last()).toMatchObject({ method: 'post', url: '/categories/c1/import/preview' });
+    await categoriesService.importCsv('c1', { csv: 'a', on_error: 'skip' });
+    expect(last()).toMatchObject({ method: 'post', url: '/categories/c1/import' });
+    expect(body(last())).toEqual({ csv: 'a', on_error: 'skip' });
+  });
+
   it('categories and field options', async () => {
     await categoriesService.getAll();
     expect(last().url).toBe('/categories');

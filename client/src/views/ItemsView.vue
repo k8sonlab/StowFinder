@@ -29,6 +29,7 @@
       </select>
       <button v-if="canWrite" class="btn-primary" @click="openAddForm">+ Add Item</button>
       <button v-if="canWrite" class="btn-primary" @click="showBulkForm = true">+ Add Multiple</button>
+      <button v-if="canWrite && importCategory" class="btn-primary" @click="showImport = true">Import CSV</button>
     </div>
 
     <p v-if="error" class="items-error" role="alert">{{ error }}</p>
@@ -82,6 +83,15 @@
       @close="showBulkForm = false"
     />
 
+    <CsvImportModal
+      v-if="showImport && importCategory"
+      :category="importCategory"
+      :fields="currentFields"
+      :boxes="boxes"
+      @imported="load()"
+      @close="showImport = false"
+    />
+
     <EntryFormModal
       v-if="showForm"
       :item="editingItem"
@@ -102,6 +112,7 @@ import { routeLocationKey } from 'vue-router';
 import ItemsTable from '../components/ItemsTable.vue';
 import EntryFormModal from '../components/EntryFormModal.vue';
 import BulkEntryFormModal from '../components/BulkEntryFormModal.vue';
+import CsvImportModal from '../components/CsvImportModal.vue';
 import NotesModal from '../components/NotesModal.vue';
 import { entriesService, categoriesService, locationsService } from '../services/api.js';
 import { useItemsSearch } from '../composables/useItemsSearch.js';
@@ -243,6 +254,8 @@ const openNotes = (item) => {
 // Add and edit
 const showForm = ref(false);
 const showBulkForm = ref(false);
+const showImport = ref(false);
+const importCategory = computed(() => categories.value.find((category) => category.id === filterCategory.value) || null);
 const editingItem = ref(null);
 
 const openAddForm = () => {
