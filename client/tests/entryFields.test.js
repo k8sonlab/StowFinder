@@ -183,6 +183,19 @@ describe('cardParts', () => {
     expect(cardParts(chosen, entry({ name: 'USB-C' })).title).toBe('USB-C');
   });
 
+  it('joins several card title fields in field order, skipping the empty ones', () => {
+    const size = field('size', 'text');
+    const len = field('len', 'text');
+    const screws = [{ ...size, is_card_title: true }, { ...len, is_card_title: true }, field('head', 'text', { is_important: true })];
+    expect(cardParts(screws, entry({ size: 'M2', len: '10', head: 'Pan' }))).toEqual({
+      title: 'M2 - 10', summary: [{ key: 'head', label: 'HEAD', text: 'Pan', status: '' }], details: []
+    });
+    expect(cardParts(screws, entry({ size: 'M2', len: '12' })).title).toBe('M2 - 12');
+    expect(cardParts(screws, entry({ len: '12' })).title).toBe('12');
+    // Reordering the fields reorders the title
+    expect(cardParts([screws[1], screws[0]], entry({ size: 'M2', len: '10' })).title).toBe('10 - M2');
+  });
+
   it('shows true/false fields as Yes in the details', () => {
     const plain = [name, field('flanged', 'boolean')];
     expect(cardParts(plain, entry({ name: 'W', flanged: true })).details[0].text).toBe('Yes');
