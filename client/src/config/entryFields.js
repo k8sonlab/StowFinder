@@ -74,7 +74,7 @@ export function columnsForFields(fields) {
   }));
 }
 
-// What a phone card shows for an entry. The title is the field chosen as the card title, else the Name, else the
+// What a phone card shows for an entry. The title is the field(s) chosen as the card title (several are joined with " - " in field order), else the Name, else the
 // first important field with a value, else any field with a value; empty values are never shown.
 //   title    text of the title ('' when nothing is filled in)
 //   summary  the other important fields that have a value: [{ key, label, text, status }]
@@ -84,19 +84,22 @@ export function cardParts(fields, entry) {
   const valueOf = (field) => entry?.values?.[field.key];
   const filled = (field) => !isEmpty(valueOf(field)) && !(field.type === 'boolean' && !valueOf(field));
   const textual = (field) => !['boolean', 'expiry'].includes(field.type);
-  const title = shown.find((field) => field.is_card_title && textual(field) && filled(field))
-    ?? shown.find((field) => field.is_core && filled(field))
+  // Several fields can be marked as the title: they are joined in field order, e.g. "M2 - 10"
+  const chosen = shown.filter((field) => field.is_card_title && textual(field) && filled(field));
+  const titleFields = chosen.length > 0 ? chosen : [
+    shown.find((field) => field.is_core && filled(field))
     ?? shown.find((field) => field.is_important && textual(field) && filled(field))
-    ?? shown.find((field) => textual(field) && filled(field));
+    ?? shown.find((field) => textual(field) && filled(field))
+  ].filter(Boolean);
   const part = (field, inSummary) => ({
     key: field.key,
     label: field.label,
     text: field.type === 'boolean' ? (inSummary ? field.label : 'Yes') : cellText(field, valueOf(field)),
     status: field.type === 'expiry' ? expiryStatus(field, valueOf(field)) : ''
   });
-  const rest = shown.filter((field) => field !== title && filled(field));
+  const rest = shown.filter((field) => !titleFields.includes(field) && filled(field));
   return {
-    title: title ? cellText(title, valueOf(title)) : '',
+    title: titleFields.map((field) => cellText(field, valueOf(field))).join(' - '),
     summary: rest.filter((field) => field.is_important).map((field) => part(field, true)),
     details: rest.filter((field) => !field.is_important).map((field) => part(field, false))
   };

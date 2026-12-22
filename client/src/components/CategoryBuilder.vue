@@ -72,7 +72,7 @@
                   <input type="checkbox" :checked="field.is_important" :disabled="field.is_core" :aria-label="`${field.label} is important`" @change="setImportant(field, $event.target.checked)" />
                   Important
                 </label>
-                <label v-if="canWrite && !['boolean', 'expiry'].includes(field.type)" class="check" title="The big first line of an item card on phones">
+                <label v-if="canWrite && !['boolean', 'expiry'].includes(field.type)" class="check" title="The big first line of an item card on phones. Tick several fields to join them in the order of this list.">
                   <input type="checkbox" :checked="field.is_card_title" :aria-label="`${field.label} is the card title`" @change="setCardTitle(field, $event.target.checked)" />
                   Card title
                 </label>

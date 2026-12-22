@@ -228,16 +228,12 @@ export class CategoryField {
     if (willBeRequired && willBeHidden) throw bad('A required field cannot be hidden');
     if (body.sort_order !== undefined) sets.push(`sort_order = ${p.add(wholeNumber(body.sort_order, 'sort_order', { min: -1000000, max: 1000000 }))}`);
 
-    // The title of an item card on phones: one field per category, so choosing one clears the previous choice
+    // The title of an item card on phones: the fields marked here, joined in field order
     const statements = [];
     if (body.is_card_title !== undefined) {
       const makeTitle = Boolean(body.is_card_title);
-      if (makeTitle && ['boolean', 'expiry'].includes(field.type)) throw bad('A yes/no or expiration date field cannot be the card title');
+      if (makeTitle && ['boolean', 'expiry'].includes(field.type)) throw bad('A yes/no or expiration date field cannot be part of the card title');
       sets.push(`is_card_title = ${p.add(makeTitle)}`);
-      if (makeTitle) {
-        const others = params();
-        statements.push({ sql: `UPDATE category_fields SET is_card_title = ${others.add(false)} WHERE category_id = ${others.add(field.category_id)} AND id <> ${others.add(id)}`, params: others.values });
-      }
     }
 
     let type = field.type;
