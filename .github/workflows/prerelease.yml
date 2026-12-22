@@ -1,22 +1,26 @@
 name: Pre-release
 
-# Publishes a pre-release build (images and Helm chart) from the long-lived v2 branch,
-# for testing on a separate system. It never touches the stable version counter used by Tag Release.
+# Publishes a test build (images and Helm chart) of any branch, for trying a change on a separate system or a copy
+# of production before it is merged. It never touches the stable version counter used by Tag Release.
 #
-# Automatic: a squash merge into v2 is decided by a switch in the PR title scope, like Tag Release does on main.
-#   (beta) in the scope -> next X.Y.Z-beta.N  (work in progress), e.g. "feat(beta): ..." or "feat(items,beta): ..."
-#   (rc) in the scope   -> next X.Y.Z-rc.N    (feature complete), e.g. "fix(rc): ..." or "chore(rc): cut rc"
-#   no switch           -> no build
-# Manual: run the workflow on v2 with an exact version such as 2.0.0-beta.1 or 2.0.0-rc.1.
+# Run it by hand on the branch you want to test:
+#   gh workflow run prerelease.yml --ref my-branch                     -> next beta of the next minor, e.g. 2.4.0-beta.1
+#   gh workflow run prerelease.yml --ref my-branch -f kind=rc          -> next release candidate, e.g. 2.4.0-rc.1
+#   gh workflow run prerelease.yml --ref my-branch -f version=3.0.0-beta.1   -> exactly that version
 on:
-  push:
-    branches:
-      - v2
   workflow_dispatch:
     inputs:
+      kind:
+        description: 'beta (work in progress) or rc (feature complete); used when no version is given'
+        required: false
+        default: beta
+        type: choice
+        options:
+          - beta
+          - rc
       version:
-        description: 'Pre-release version, for example 2.0.0-beta.1 or 2.0.0-rc.1'
-        required: true
+        description: 'Exact version, for example 2.4.0-beta.1 (leave empty to use the next number)'
+        required: false
         type: string
 
 permissions:
@@ -38,38 +42,21 @@ jobs:
       - name: Determine the version
         id: version
         env:
-          EVENT: ${{ github.event_name }}
+          KIND: ${{ inputs.kind }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ "${GITHUB_REF}" != "refs/heads/v2" ]; then
-            echo "Pre-releases are only built from the v2 branch (this run is on ${GITHUB_REF})."
-            exit 1
-          fi
-
-          if [ "${EVENT}" = "workflow_dispatch" ]; then
-            VERSION="${INPUT_VERSION}"
+          if [ -n "${INPUT_VERSION}" ]; then
+            VERSION="${INPUT_VERSION#v}"
             if ! printf '%s' "${VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[0-9]+$'; then
-              echo "Version must look like 2.0.0-beta.1 or 2.0.0-rc.1 (got: ${VERSION})."
+              echo "Version must look like 2.4.0-beta.1 or 2.4.0-rc.1 (got: ${INPUT_VERSION})."
               exit 1
             fi
           else
-            # Squash merges make the PR title the commit subject on v2
-            SUBJECT=$(git log -1 --format=%s "$GITHUB_SHA")
-            if printf '%s\n' "$SUBJECT" | grep -Eq '^[a-z]+\(([^)]*,)?rc(,[^)]*)?\)!?:'; then
-              KIND=rc
-            elif printf '%s\n' "$SUBJECT" | grep -Eq '^[a-z]+\(([^)]*,)?beta(,[^)]*)?\)!?:'; then
-              KIND=beta
-            else
-              echo "No pre-release for: $SUBJECT"
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-
-            # The pre-release is for the next major version after the last stable release
+            # Based on the next minor version after the last stable release
             LAST=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)
             LAST=${LAST:-v0.0.0}
-            IFS=. read -r MAJOR _ _ <<< "${LAST#v}"
-            BASE="$((MAJOR + 1)).0.0"
+            IFS=. read -r MAJOR MINOR _ <<< "${LAST#v}"
+            BASE="${MAJOR}.$((MINOR + 1)).0"
 
             PREVIOUS=$(git tag --list "v${BASE}-${KIND}.*" | sed -E "s/^v${BASE//./\\.}-${KIND}\\.//" | grep -E '^[0-9]+$' | sort -n | tail -n1 || true)
             VERSION="${BASE}-${KIND}.$(( ${PREVIOUS:-0} + 1 ))"
@@ -80,12 +67,10 @@ jobs:
             echo "Tag ${TAG} already exists; use the next number."
             exit 1
           fi
-          echo "Publishing ${TAG}"
-          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "Publishing ${TAG} from ${GITHUB_REF_NAME}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Create the pre-release and start the build
-        if: steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
