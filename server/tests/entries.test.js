@@ -953,3 +953,55 @@ test('a backup made before 2.0 with the old table names restores into locations 
   assert.deepEqual((await query('SELECT shelf_code FROM locations')).map((row) => row.shelf_code), ['BAK']);
   assert.deepEqual((await query('SELECT storage_id FROM containers')).map((row) => row.storage_id), ['BAK-B01']);
 });
+
+test('CSV import preview checks a file against a category and writes nothing', async () => {
+  const { category, company, model } = await makeBatteries('CSV batteries');
+  const shelf = await ok('POST', '/locations/shelves', { shelf_code: 'CV', location: 'Attic' }, 201);
+  const box = await ok('POST', '/locations/boxes', { shelf_id: shelf.id, box_name: 'CSV box' }, 201);
+  const url = `/categories/${category.id}/import/preview`;
+  const csv = [
+    '\uFEFFCompany;Model;Quantity;Notes;Expiration;Voltage;Rechargeable;Container;Unknown column',
+    'Duracell;AA;4;"two, loose";2027-05-01;1,5;yes;CSV box;x',
+    'Varta;AAA;-1;;2027-13-40;abc;maybe;Nowhere;y',
+    ''
+  ].join('\r\n');
+  const result = await ok('POST', url, { csv });
+  assert.deepEqual(result.mapping.map((target) => target.to), ['field', 'field', 'quantity', 'notes', 'field', 'field', 'field', 'container', 'ignore']);
+  assert.equal(result.valid, 1);
+  assert.equal(result.invalid, 1);
+  assert.deepEqual(result.rows[0].values, { [company.key]: 'Duracell', [model.key]: 'AA', expiration: '2027-05-01', voltage: '1.5', rechargeable: true });
+  assert.equal(result.rows[0].quantity, 4);
+  assert.equal(result.rows[0].notes, 'two, loose');
+  assert.equal(result.rows[0].container_id, box.id);
+  assert.equal(result.rows[1].row, 3);
+  assert.ok(result.rows[1].errors.length >= 4, result.rows[1].errors.join('; '));
+  // Varta is not an option yet: reported for the caller to add or skip, not an error on its own
+  assert.deepEqual(result.new_options, [{ key: company.key, value: 'Varta', rows: [3] }]);
+  assert.equal((await ok('GET', `/entries?category_id=${category.id}`)).length, 0);
+
+  // A chosen mapping and one container for the whole file
+  const mapped = await ok('POST', url, { csv: 'a,b\nAA,3', mapping: [{ to: 'field', key: model.key }, { to: 'quantity' }], container_id: box.id });
+  assert.equal(mapped.valid, 1);
+  assert.equal(mapped.rows[0].container_id, box.id);
+  assert.equal(mapped.rows[0].quantity, 3);
+});
+
+test('CSV import preview requires required fields and refuses bad requests', async () => {
+  const category = await ok('POST', '/categories', { name: 'CSV strict', emoji: '📄' }, 201);
+  const part = await ok('POST', `/categories/${category.id}/fields`, { label: 'Part', type: 'text', is_required: true }, 201);
+  const url = `/categories/${category.id}/import/preview`;
+  const missing = await ok('POST', url, { csv: 'Part,Notes\n,hello\nbolt,' });
+  assert.equal(missing.invalid, 1);
+  assert.match(missing.rows[0].errors.join(), /required/);
+  assert.equal(missing.rows[1].errors.length, 0);
+
+  await ok('POST', url, {}, 400);
+  await ok('POST', url, { csv: 'Part\n' }, 400);
+  await ok('POST', url, { csv: 'Part\n"open' }, 400);
+  await ok('POST', url, { csv: 'Part\nbolt', mapping: [] }, 400);
+  await ok('POST', url, { csv: 'Part\nbolt', mapping: [{ to: 'field', key: 'nope' }] }, 400);
+  await ok('POST', url, { csv: 'A,B\nx,y', mapping: [{ to: 'notes' }, { to: 'notes' }] }, 400);
+  await ok('POST', url, { csv: 'Part\nbolt', container_id: randomUUID() }, 400);
+  await ok('POST', `/categories/${randomUUID()}/import/preview`, { csv: 'a\nb' }, 404);
+  assert.ok(part.key);
+});

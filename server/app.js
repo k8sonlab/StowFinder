@@ -35,6 +35,8 @@ export function createApp() {
   app.use(helmet());
   const origins = corsOriginsFromEnv();
   if (origins.length) app.use(cors({ origin: origins }));
+  // CSV imports send the whole file as JSON text, so they get a larger limit than the rest of the API
+  app.use('/api/categories/:id/import', bodyParser.json({ limit: '6mb' }));
   app.use(bodyParser.json());
   app.use(bodyParser.urlencoded({ extended: true }));
 

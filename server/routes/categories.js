@@ -3,6 +3,7 @@ import { Category } from '../models/index.js';
 import { CategoryField } from '../models/customCategories.js';
 import { moveCategory, previewMove } from '../models/categoryMove.js';
 import { sendError, sendApiError } from '../utils/httpErrors.js';
+import { previewCsvImport } from '../utils/csvImport.js';
 
 const router = express.Router();
 
@@ -57,6 +58,15 @@ router.put('/:id/fields/order', async (req, res) => {
 router.post('/:id/fields', async (req, res) => {
   try {
     res.status(201).json(await CategoryField.create(req.params.id, req.body || {}));
+  } catch (error) {
+    sendApiError(res, error);
+  }
+});
+
+// Checks a CSV file against this category and reports what an import would create (nothing is saved)
+router.post('/:id/import/preview', async (req, res) => {
+  try {
+    res.json(await previewCsvImport(req.params.id, req.body || {}));
   } catch (error) {
     sendApiError(res, error);
   }
