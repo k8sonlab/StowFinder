@@ -57,7 +57,7 @@ Releases are automatic. Maintainers do not tag by hand.
 
 ### Pre-releases (beta and release candidates)
 
-Large changes can be developed on the long-lived `v2` branch (PRs target `v2`, and CI runs there). Merging into `v2` never makes a stable release. Put a switch in the PR title scope to publish a test build when it merges: `feat(beta): ...` publishes the next `X.Y.Z-beta.N` (work in progress) and `fix(rc): ...` the next `X.Y.Z-rc.N` (feature complete). A title without a switch builds nothing. See [DEPLOYMENT.md](./DEPLOYMENT.md). When the work is done, `v2` is merged into `main` with a `feat!:` title, which releases the next major version.
+To try a change before it is merged, run the **Pre-release** workflow on your branch (`gh workflow run prerelease.yml --ref my-branch`). It publishes the next `X.Y.0-beta.N` (or `-rc.N` with `-f kind=rc`) images and Helm chart for testing, and never touches the stable version counter. See [DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ## Security
 
