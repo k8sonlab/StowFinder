@@ -252,7 +252,8 @@ caption { text-align: left; padding: 0.4rem; font-weight: 500; }
 .csv-summary { margin: 0; font-weight: 500; }
 .csv-choice { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border-strong); border-radius: 4px; }
 .csv-choice p, .csv-choice ul { margin: 0; }
-.csv-errors { padding-left: 1.25rem; max-height: 10rem; overflow-y: auto; }
+.csv-choice ul { padding-left: 1.25rem; }
+.csv-errors { max-height: 10rem; overflow-y: auto; }
 .csv-choice label { display: flex; align-items: center; gap: 0.5rem; }
 .csv-choice input { width: 1rem; height: 1rem; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); padding: 0.6rem 0.9rem; font: inherit; cursor: pointer; }
