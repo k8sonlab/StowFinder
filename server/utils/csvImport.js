@@ -1,5 +1,5 @@
 import { query, queryOne, isPostgresDB } from '../db.js';
-import { ApiError, CategoryField, isValidId, toStoredValue } from '../models/customCategories.js';
+import { ApiError, CategoryField, Entry, isValidId, toStoredValue } from '../models/customCategories.js';
 
 // CSV import, step 1: read a file and check it against a category without saving anything.
 
@@ -188,4 +188,33 @@ export async function previewCsvImport(categoryId, body = {}) {
   }
   const containers = mapping.some((target) => target.to === 'container') ? await query('SELECT id, box_name FROM containers') : [];
   return { headers, mapping, ...previewRows({ fields, rows, mapping, containerId, containers }) };
+}
+
+// Imports body.csv into the category: the same checks as the preview, then every row is saved in one transaction.
+//   on_new_option: 'add' | 'skip'  what to do with dropdown values that do not exist yet (required when there are any)
+//   on_error: 'stop' (default) | 'skip'  with 'stop', one bad row means nothing is imported
+// Returns { created, skipped }.
+export async function commitCsvImport(categoryId, body = {}) {
+  const preview = await previewCsvImport(categoryId, body);
+  const onError = body.on_error ?? 'stop';
+  const onNew = body.on_new_option;
+  if (!['stop', 'skip'].includes(onError)) throw new ApiError("on_error must be 'stop' or 'skip'", 400);
+  if (onNew !== undefined && !['add', 'skip'].includes(onNew)) throw new ApiError("on_new_option must be 'add' or 'skip'", 400);
+  if (preview.new_options.length > 0 && onNew === undefined) {
+    throw new ApiError("Some dropdown values do not exist yet: set on_new_option to 'add' or 'skip'", 400, { new_options: preview.new_options });
+  }
+
+  const skipped = new Set();
+  if (onNew === 'skip') for (const option of preview.new_options) option.rows.forEach((row) => skipped.add(row));
+  const failed = preview.rows.filter((row) => row.errors.length > 0);
+  if (failed.length > 0 && onError === 'stop') {
+    throw new ApiError(`${failed.length} row(s) have errors; nothing was imported`, 400, { errors: failed.map((row) => ({ row: row.row, errors: row.errors })) });
+  }
+  failed.forEach((row) => skipped.add(row.row));
+
+  const rows = preview.rows.filter((row) => !skipped.has(row.row));
+  if (rows.length === 0) throw new ApiError('There are no rows to import', 400);
+  const newOptions = onNew === 'add' ? preview.new_options.map(({ key, value }) => ({ key, value })) : [];
+  const { created } = await Entry.importRows(categoryId, rows, newOptions);
+  return { created, skipped: skipped.size };
 }

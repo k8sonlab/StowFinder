@@ -583,6 +583,53 @@ export class Entry {
     return Entry.getById(id);
   }
 
+  // Creates many items of one category in a single transaction (CSV import). rows: [{ values, quantity, notes,
+  // container_id }]. newOptions: [{ key, value }] dropdown values to define first. Any bad row fails the whole import.
+  static async importRows(categoryId, rows, newOptions = []) {
+    if (!isValidId(categoryId)) throw notFound('Category not found');
+    const categoryCheck = params();
+    if (!(await queryOne(`SELECT id FROM categories WHERE id = ${categoryCheck.add(categoryId)}`, categoryCheck.values))) throw notFound('Category not found');
+    const fields = await CategoryField.listForCategory(categoryId);
+    const statements = [];
+    for (const { key, value } of newOptions) {
+      const field = fields.find((item) => item.key === key && item.type === 'dropdown');
+      if (!field) throw bad(`Unknown dropdown field: ${key}`);
+      if (field.options.some((option) => option.value === value)) continue;
+      const clean = shortText(value, 'Value', 255);
+      statements.push(CategoryField.insertOption(field.id, clean, field.options.length));
+      field.options.push({ value: clean });
+    }
+    const containers = new Map();
+    const created = [];
+    for (const [index, row] of rows.entries()) {
+      const where = `Row ${row.row ?? index + 1}`;
+      try {
+        const quantity = row.quantity === undefined ? 0 : wholeNumber(row.quantity, 'Quantity');
+        if (row.notes !== undefined && row.notes !== null && typeof row.notes !== 'string') throw bad('notes must be text');
+        const containerId = isBlank(row.container_id) ? null : row.container_id;
+        if (containerId !== null && !containers.has(containerId)) containers.set(containerId, Boolean(await containerExists(containerId)));
+        if (containerId !== null && !containers.get(containerId)) throw bad('Container not found');
+        const values = parseValues(fields, row.values, { partial: false });
+        for (const field of fields.filter((item) => item.is_required)) {
+          if (!values.some((entry) => entry.field.id === field.id)) throw bad(`${field.label} is required`);
+        }
+        const id = uuidv4();
+        const p = params();
+        statements.push({
+          sql: `INSERT INTO entries (id, category_id, container_id, quantity, notes) VALUES (${[id, categoryId, containerId, quantity, row.notes ?? ''].map((v) => p.add(v)).join(', ')})`,
+          params: p.values
+        });
+        for (const { field, stored } of values) statements.push(insertValueStatement(id, field, stored));
+        created.push(id);
+      } catch (error) {
+        if (error instanceof ApiError) throw new ApiError(`${where}: ${error.message}`, error.status, error.extra);
+        throw error;
+      }
+    }
+    if (statements.length > 0) await execTransaction(statements);
+    return { created: created.length };
+  }
+
   // Only what is sent changes. In `values`, a blank value clears that field.
   static async update(id, body = {}) {
     const existing = await Entry.getById(id);
@@ -661,7 +708,7 @@ for (const name of ['create', 'update', 'delete', 'reorder', 'addOption', 'updat
   const original = CategoryField[name];
   CategoryField[name] = (...args) => withDefinitionLock(() => original.apply(CategoryField, args));
 }
-for (const name of ['create', 'update', 'delete']) {
+for (const name of ['create', 'update', 'delete', 'importRows']) {
   const original = Entry[name];
   Entry[name] = (...args) => withDefinitionLock(() => original.apply(Entry, args));
 }

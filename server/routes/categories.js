@@ -3,7 +3,7 @@ import { Category } from '../models/index.js';
 import { CategoryField } from '../models/customCategories.js';
 import { moveCategory, previewMove } from '../models/categoryMove.js';
 import { sendError, sendApiError } from '../utils/httpErrors.js';
-import { previewCsvImport } from '../utils/csvImport.js';
+import { commitCsvImport, previewCsvImport } from '../utils/csvImport.js';
 
 const router = express.Router();
 
@@ -67,6 +67,15 @@ router.post('/:id/fields', async (req, res) => {
 router.post('/:id/import/preview', async (req, res) => {
   try {
     res.json(await previewCsvImport(req.params.id, req.body || {}));
+  } catch (error) {
+    sendApiError(res, error);
+  }
+});
+
+// Imports a CSV file into this category: every row is saved in one transaction, or nothing is
+router.post('/:id/import', async (req, res) => {
+  try {
+    res.status(201).json(await commitCsvImport(req.params.id, req.body || {}));
   } catch (error) {
     sendApiError(res, error);
   }

@@ -1005,3 +1005,68 @@ test('CSV import preview requires required fields and refuses bad requests', asy
   await ok('POST', `/categories/${randomUUID()}/import/preview`, { csv: 'a\nb' }, 404);
   assert.ok(part.key);
 });
+
+test('CSV import saves every row in one transaction and can add new dropdown values', async () => {
+  const { category, company, model, rechargeable } = await makeBatteries('CSV commit');
+  const shelf = await ok('POST', '/locations/shelves', { shelf_code: 'CC', location: 'Hall' }, 201);
+  const box = await ok('POST', '/locations/boxes', { shelf_id: shelf.id, box_name: 'Commit box' }, 201);
+  const url = `/categories/${category.id}/import`;
+  const items = () => ok('GET', `/entries?category_id=${category.id}`);
+  const csv = 'Company,Model,Quantity,Notes,Rechargeable\nDuracell,AA,4,spare,yes\nVarta,AAA,2,,no\n';
+
+  // A value that is not a dropdown option yet needs an explicit choice, and nothing is written meanwhile
+  const undecided = await call('POST', url, { csv, container_id: box.id });
+  assert.equal(undecided.status, 400);
+  assert.deepEqual(undecided.json.new_options, [{ key: company.key, value: 'Varta', rows: [3] }]);
+  assert.equal((await items()).length, 0);
+
+  const skipped = await ok('POST', url, { csv, container_id: box.id, on_new_option: 'skip' }, 201);
+  assert.deepEqual(skipped, { created: 1, skipped: 1 });
+  assert.equal((await ok('GET', `/categories/${category.id}/fields`)).find((field) => field.key === company.key).options.length, 2);
+
+  const added = await ok('POST', url, { csv, container_id: box.id, on_new_option: 'add' }, 201);
+  assert.deepEqual(added, { created: 2, skipped: 0 });
+  const saved = await items();
+  assert.equal(saved.length, 3);
+  const varta = saved.find((item) => item.values[company.key] === 'Varta');
+  assert.equal(varta.values[model.key], 'AAA');
+  assert.equal(varta.values[rechargeable.key], false);
+  assert.equal(varta.quantity, 2);
+  assert.equal(varta.container_id, box.id);
+  assert.ok((await ok('GET', `/categories/${category.id}/fields`)).find((field) => field.key === company.key).options.some((option) => option.value === 'Varta'));
+});
+
+test('CSV import stops on a bad row unless told to skip it', async () => {
+  const category = await ok('POST', '/categories', { name: 'CSV rows', emoji: '📋' }, 201);
+  await ok('POST', `/categories/${category.id}/fields`, { label: 'Size', type: 'integer' }, 201);
+  const url = `/categories/${category.id}/import`;
+  const csv = 'Size,Quantity\n5,1\nabc,1\n7,x\n9,2';
+  const stopped = await call('POST', url, { csv });
+  assert.equal(stopped.status, 400);
+  assert.deepEqual(stopped.json.errors.map((error) => error.row), [3, 4]);
+  assert.equal((await ok('GET', `/entries?category_id=${category.id}`)).length, 0);
+
+  assert.deepEqual(await ok('POST', url, { csv, on_error: 'skip' }, 201), { created: 2, skipped: 2 });
+  assert.equal((await ok('GET', `/entries?category_id=${category.id}`)).length, 2);
+
+  await ok('POST', url, { csv: 'Size\nzzz', on_error: 'skip' }, 400);
+  await ok('POST', url, { csv, on_error: 'maybe' }, 400);
+  await ok('POST', url, { csv, on_new_option: 'maybe' }, 400);
+  await ok('POST', `/categories/${randomUUID()}/import`, { csv }, 404);
+});
+
+test('CSV import rolls back when a row fails while saving', async () => {
+  const category = await ok('POST', '/categories', { name: 'CSV rollback', emoji: '↩️' }, 201);
+  const field = await ok('POST', `/categories/${category.id}/fields`, { label: 'Kind', type: 'dropdown', options: ['A'] }, 201);
+  const { Entry } = await import('../models/customCategories.js');
+  await assert.rejects(
+    Entry.importRows(category.id, [{ row: 2, values: { [field.key]: 'A' } }, { row: 3, values: { [field.key]: 'B' } }], [{ key: field.key, value: 'C' }]),
+    /Row 3/
+  );
+  assert.equal((await ok('GET', `/entries?category_id=${category.id}`)).length, 0);
+  const options = (await ok('GET', `/categories/${category.id}/fields`)).find((item) => item.key === field.key).options;
+  assert.deepEqual(options.map((option) => option.value), ['A']);
+  await assert.rejects(Entry.importRows(category.id, [], [{ key: 'nope', value: 'x' }]), /Unknown dropdown/);
+  await assert.rejects(Entry.importRows(category.id, [{ values: {}, container_id: randomUUID() }]), /Container not found/);
+  await assert.rejects(Entry.importRows('not-a-category', []), /Category not found/);
+});
