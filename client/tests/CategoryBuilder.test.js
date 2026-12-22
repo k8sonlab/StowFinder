@@ -123,6 +123,15 @@ describe('CategoryBuilder', () => {
     expect(fieldsService.update).toHaveBeenLastCalledWith('f3', { is_important: true });
   });
 
+  it('picks the field that titles the item cards on phones, except dates and yes/no fields', async () => {
+    await open();
+    await byLabel('Notes2 is the card title').setValue(true);
+    await flushPromises();
+    expect(fieldsService.update).toHaveBeenLastCalledWith('f3', { is_card_title: true });
+    expect(wrapper.text()).not.toContain('is the card title');
+    expect(wrapper.findAll('input[aria-label$="is the card title"]').length).toBe(FIELDS.filter((item) => !['boolean', 'expiry'].includes(item.type)).length);
+  });
+
   it('marks a field required or optional from its row', async () => {
     await open();
     await byLabel('Notes2 is required').setValue(true);

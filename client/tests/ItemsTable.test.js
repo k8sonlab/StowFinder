@@ -241,3 +241,38 @@ describe('search hints', () => {
     expect(flags()).toEqual([false, false]);
   });
 });
+
+describe('phone cards', () => {
+  const NAMED = [field('name', 'Name', 'text', { is_core: true, is_important: true }), field('kind', 'Kind', 'text', { is_important: true }), field('note', 'Remark', 'text')];
+  const cable = { id: 'c1', quantity: 3, storage_id: 'B12', notes: 'bag', values: { name: null, kind: 'USB-C', note: 'blue' } };
+
+  it('shows the title, the summary and the container with the quantity, and hides empty values', () => {
+    const wrapper = mountTable({ fields: NAMED, items: [cable, { ...cable, id: 'c2', values: { name: 'HDMI', kind: null, note: null } }] });
+    const [first, second] = wrapper.findAll('.item-card');
+    expect(first.get('.card-title').text()).toBe('USB-C');
+    expect(first.find('.card-summary').exists()).toBe(false);
+    expect(first.get('.card-place').text()).toContain('B12');
+    expect(first.find('.card-details').exists()).toBe(false);
+    expect(second.get('.card-title').text()).toBe('HDMI');
+    const blank = mountTable({ fields: NAMED, items: [{ ...cable, values: {} }] });
+    expect(blank.get('.card-empty').text()).toBe('No details yet');
+    expect(blank.find('.card-title').exists()).toBe(false);
+  });
+
+  it('opens one card at a time with the rest of the item, notes and the edit and delete buttons', async () => {
+    const wrapper = mountTable({ fields: NAMED, items: [{ ...cable, values: { name: 'Cable', kind: 'USB-C', note: 'blue' } }, { ...cable, id: 'c2' }] });
+    const cards = ['c1', 'c2'].map((id) => wrapper.get(`[data-card-id="${id}"]`));
+    await cards[0].get('.card-main').trigger('click');
+    expect(cards[0].get('.card-details').text()).toContain('Remark: blue');
+    expect(cards[0].get('.card-details').text()).toContain('bag');
+    await cards[0].get('.card-actions button:first-child').trigger('click');
+    await cards[0].get('.card-actions button:last-child').trigger('click');
+    expect(wrapper.emitted('edit')[0][0].id).toBe('c1');
+    expect(wrapper.emitted('delete')[0][0].id).toBe('c1');
+    await cards[1].get('.card-main').trigger('click');
+    expect(cards[0].find('.card-details').exists()).toBe(false);
+    expect(cards[1].find('.card-details').exists()).toBe(true);
+    await cards[1].get('.card-main').trigger('click');
+    expect(cards[1].find('.card-details').exists()).toBe(false);
+  });
+});

@@ -118,6 +118,14 @@ describe('App with login', () => {
     expect(wrapper.get('.settings-panel').text()).not.toContain('StowFinder');
   });
 
+  it('marks the version and credit as open only while the category menu is open (CSS hides them on phones otherwise)', async () => {
+    authService.getSession.mockResolvedValue(session({}));
+    const { wrapper } = await mountApp();
+    expect(wrapper.get('.sidebar-about').classes()).not.toContain('open');
+    await wrapper.get('.sidebar-toggle').trigger('click');
+    expect(wrapper.get('.sidebar-about').classes()).toContain('open');
+  });
+
   it('tells a read-only visitor, and offers to sign in', async () => {
     authService.getSession.mockResolvedValue(session({ access: 'read' }));
     const { wrapper } = await mountApp('/items');

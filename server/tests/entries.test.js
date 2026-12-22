@@ -808,6 +808,27 @@ test('the Name field can be hidden unless it is required, and no other field can
   assert.equal((await ok('GET', `/categories/${category.id}/fields`)).find((field) => field.id === name.id).is_hidden, true);
 });
 
+test('one field per category can be the title of the item card', async () => {
+  const category = await ok('POST', '/categories', { name: 'Card title tests' }, 201);
+  const [name] = await ok('GET', `/categories/${category.id}/fields`);
+  const kind = await ok('POST', `/categories/${category.id}/fields`, { label: 'Kind', type: 'text' }, 201);
+  const day = await ok('POST', `/categories/${category.id}/fields`, { label: 'Day', type: 'expiry' }, 201);
+  assert.equal(name.is_card_title, false);
+
+  assert.equal((await ok('PUT', `/fields/${kind.id}`, { is_card_title: true })).is_card_title, true);
+  // Choosing another field moves the title
+  assert.equal((await ok('PUT', `/fields/${name.id}`, { is_card_title: true })).is_card_title, true);
+  const flags = (await ok('GET', `/categories/${category.id}/fields`)).map((field) => [field.key, field.is_card_title]);
+  assert.deepEqual(flags, [['name', true], ['kind', false], ['day', false]]);
+  // A date or yes/no field makes no sense as a title
+  assert.equal((await call('PUT', `/fields/${day.id}`, { is_card_title: true })).status, 400);
+  // Clearing it is allowed
+  assert.equal((await ok('PUT', `/fields/${name.id}`, { is_card_title: false })).is_card_title, false);
+  // A title field that becomes a date field stops being the title
+  await ok('PUT', `/fields/${kind.id}`, { is_card_title: true });
+  assert.equal((await ok('PUT', `/fields/${kind.id}`, { type: 'expiry' })).is_card_title, false);
+});
+
 test('a field is deleted after its values move to another field or into the notes', async () => {
   const { category, company, model, expiry, mah, rechargeable } = await makeBatteries('Field migration');
   const text = await ok('POST', `/categories/${category.id}/fields`, { label: 'Remarks', type: 'text' }, 201);

@@ -58,6 +58,7 @@
               <span v-if="field.is_required" class="type">required</span>
               <span v-if="field.is_core" class="type">name</span>
               <span v-if="field.is_hidden" class="type">hidden</span>
+              <span v-if="field.is_card_title" class="type">card title</span>
               <span v-if="canWrite" class="field-actions">
                 <button type="button" class="btn-icon" :disabled="index === 0" :aria-label="`Move ${field.label} up`" @click="move(index, -1)">↑</button>
                 <button type="button" class="btn-icon" :disabled="index === shownFields.length - 1" :aria-label="`Move ${field.label} down`" @click="move(index, 1)">↓</button>
@@ -70,6 +71,10 @@
                 <label v-if="canWrite" class="check">
                   <input type="checkbox" :checked="field.is_important" :disabled="field.is_core" :aria-label="`${field.label} is important`" @change="setImportant(field, $event.target.checked)" />
                   Important
+                </label>
+                <label v-if="canWrite && !['boolean', 'expiry'].includes(field.type)" class="check" title="The big first line of an item card on phones">
+                  <input type="checkbox" :checked="field.is_card_title" :aria-label="`${field.label} is the card title`" @change="setCardTitle(field, $event.target.checked)" />
+                  Card title
                 </label>
                 <label v-if="canWrite" class="check">
                   <input type="checkbox" :checked="field.is_required" :disabled="field.is_hidden" :aria-label="`${field.label} is required`" @change="setRequired(field, $event.target.checked)" />
@@ -275,6 +280,15 @@ async function setRequired(field, value) {
 async function setHidden(field, value) {
   try {
     await fieldsService.update(field.id, { is_hidden: value });
+  } catch (error) {
+    notifyError(errorMessage(error, 'Could not change the field.'));
+  }
+  await loadFields();
+}
+
+async function setCardTitle(field, value) {
+  try {
+    await fieldsService.update(field.id, { is_card_title: value });
   } catch (error) {
     notifyError(errorMessage(error, 'Could not change the field.'));
   }
